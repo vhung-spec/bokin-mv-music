@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, newKey } from '../api'
-import { useProject } from '../project'
+import { ACTIVE, useProject } from '../project'
 import type { MotionPlan } from '../types'
 import { Modal, ProviderSelect, money } from '../util'
 
@@ -56,7 +56,12 @@ export default function MotionDialog({ sceneIds, onClose }: { sceneIds: string[]
                     <td>{r.scene_seconds.toFixed(2)}s</td>
                     <td>{r.generate_seconds.toFixed(2)}s × {r.variants}</td>
                     <td>{[s?.data.motion.subject, s?.data.motion.environment, s?.data.motion.camera].filter(Boolean).join(' · ') || <span className="muted">(theo mô tả cảnh)</span>}</td>
-                    <td className="muted">{r.note}</td>
+                    <td className="muted">
+                      {r.note}
+                      {ctx.jobsFor(r.scene_id, ['video']).some((j) => ACTIVE.includes(j.status) || j.status === 'unknown') && (
+                        <div className="warn">Cảnh này đang có tác vụ tạo chuyển động chưa xong — gửi tiếp sẽ tạo thêm lượt mới.</div>
+                      )}
+                    </td>
                   </tr>
                 )
               })}

@@ -148,7 +148,8 @@ def test_late_result_goes_to_old_image(client, mock_url):
         v1 = approve_sketch(client, pid, sid)
         r = client.post(f"/api/projects/{pid}/motion/generate", json={"scene_ids": [sid], "provider": "comfyui", "variants": 1,
                                                                        "idempotency_key": key()}).json()
-        # trong lúc clip đang tạo, người dùng đổi sang ảnh v2
+        # trong lúc clip đang tạo, người dùng mở khóa và đổi sang ảnh v2
+        client.post(f"/api/projects/{pid}/scenes/{sid}/unlock")
         v2 = approve_sketch(client, pid, sid)
         assert v2 != v1
         wait_jobs(client, pid)

@@ -74,10 +74,20 @@ def main():
     ap.add_argument("--ref-server", default="http://127.0.0.1:8082", help="máy chủ ảnh cục bộ để tạo ảnh tham chiếu nhân vật")
     ap.add_argument("--out", default=str(ROOT / "docs" / "nghiem_thu" / "ket_qua.json"))
     ap.add_argument("--name", default="Mẹ Ơi Con Về")
+    ap.add_argument("--phase", choices=["all", "script", "media"], default="all",
+                    help="script: chỉ chạy các bước viết kịch bản; media: tiếp tục dự án --project từ bước ảnh")
+    ap.add_argument("--project", default=None)
     a = ap.parse_args()
     B = a.base.rstrip("/")
     REPORT["providers"] = {"script": a.script, "image": a.image, "video": a.video}
     T = time.time()
+    out = Path(a.out)
+    if a.phase == "media":
+        REPORT.update(json.loads(out.read_text(encoding="utf-8")))
+        pid = a.project or REPORT["project_id"]
+        bible = state(pid)["project"]["bible"]
+        REPORT["providers"] = {**REPORT.get("providers", {}), "image": a.image, "video": a.video}
+        return media_phase(a, pid, bible, T, out)
 
     st = api("POST", "/api/projects", json={"name": a.name, "brief": {
         "title": a.name, "idea": "MV bolero kể về người con xa quê trở về thăm mẹ", "genre": "Bolero",
@@ -131,6 +141,16 @@ def main():
     REPORT["sua_canh_03"] = state(pid)["scenes"][2]["data"]["image_prompt"]
     step("Sửa cảnh 03 bằng tiếng Việt + viết lại prompt", time.time())
 
+    if a.phase == "script":
+        REPORT["giay_pha_kich_ban"] = round(time.time() - T, 1)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(REPORT, ensure_ascii=False, indent=1), encoding="utf-8")
+        print("PROJECT", pid)
+        return
+    media_phase(a, pid, bible, T, out)
+
+
+def media_phase(a, pid, bible, T, out):
     # ảnh tham chiếu nhân vật mẹ (thay cho ảnh casting thật)
     mother = next((c for c in bible.get("characters", []) if "mẹ" in c.get("name", "").lower()), (bible.get("characters") or [{}])[0])
     if a.image in ("local_sd",):
@@ -229,6 +249,7 @@ def main():
     st = state(pid)
     s4 = scene_by_index(st, 4)
     newimg = max(s4["images"], key=lambda i: i["version"])
+    api("POST", f"/api/projects/{pid}/scenes/{s4['id']}/unlock")
     api("POST", f"/api/projects/{pid}/scenes/{s4['id']}/images/{newimg['id']}/approve")
     jj = api("POST", f"/api/projects/{pid}/motion/generate", json={"scene_ids": [s4["id"]], "provider": a.video,
                                                                     "variants": 1, "idempotency_key": key()})["jobs"]
@@ -259,8 +280,7 @@ def main():
                           "loi": sum(1 for x in jobs if x["kind"] == k and x["status"] != "succeeded"),
                           "chi_phi": round(sum((x.get("cost_estimate") or 0) for x in jobs if x["kind"] == k), 4)}
                       for k in sorted({x["kind"] for x in jobs})}
-    REPORT["tong_giay"] = round(time.time() - T, 1)
-    out = Path(a.out)
+    REPORT["giay_pha_media"] = round(time.time() - T, 1)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(REPORT, ensure_ascii=False, indent=1), encoding="utf-8")
     print("Đã ghi báo cáo", out)

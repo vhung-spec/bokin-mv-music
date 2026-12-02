@@ -1,0 +1,111 @@
+{
+ "thoi_luong_nhac": 267.867,
+ "so_canh": 36,
+ "canh_dung_clip": [
+  {
+   "canh": "04",
+   "loai": "dai_hon_canh_30fps_co_tieng",
+   "clip_giay": 13.34,
+   "canh_giay": 8.336
+  },
+  {
+   "canh": "09",
+   "loai": "ngan_hon_giu_khung_cuoi",
+   "clip_giay": 3.33,
+   "canh_giay": 6.664
+  },
+  {
+   "canh": "14",
+   "loai": "ngan_hon_lam_cham",
+   "clip_giay": 4.0,
+   "canh_giay": 6.664
+  },
+  {
+   "canh": "21",
+   "loai": "ti_le_4_3_cat_vung",
+   "clip_giay": 15.99,
+   "canh_giay": 13.328
+  }
+ ],
+ "file": "projects/pj_6a31e49cd6/exports/kiem-tra-dong-bo-4-phut_mv_20261202-053705.mp4",
+ "thoi_gian_xuat_giay": 93.4,
+ "ffprobe": [
+  {
+   "name": "Kích thước",
+   "ok": true,
+   "detail": "1920×1080"
+  },
+  {
+   "name": "Tốc độ khung hình",
+   "ok": true,
+   "detail": "24.0 fps"
+  },
+  {
+   "name": "Codec hình",
+   "ok": true,
+   "detail": "h264 High yuv420p"
+  },
+  {
+   "name": "Codec tiếng",
+   "ok": true,
+   "detail": "aac 48000 Hz"
+  },
+  {
+   "name": "Lệch hình/nhạc ≤ 1 khung",
+   "ok": true,
+   "detail": "hình 267.8750s, nhạc gốc 267.8670s, lệch 8.0 ms (0.19 khung)"
+  },
+  {
+   "name": "Tiếng trong MP4 đủ dài",
+   "ok": true,
+   "detail": "luồng tiếng 267.8660s"
+  }
+ ],
+ "ffprobe_dat": true,
+ "diem_cat": [
+  {
+   "giua_canh": "01→02",
+   "thoi_diem_s": 6.641,
+   "khung_du_kien": 159,
+   "khung_F-1_dung_mau_canh_truoc": true,
+   "khung_F_dung_mau_canh_sau": true,
+   "dat": true
+  },
+  {
+   "giua_canh": "18→19",
+   "thoi_diem_s": 126.642,
+   "khung_du_kien": 3039,
+   "khung_F-1_dung_mau_canh_truoc": true,
+   "khung_F_dung_mau_canh_sau": true,
+   "dat": true
+  },
+  {
+   "giua_canh": "35→36",
+   "thoi_diem_s": 251.658,
+   "khung_du_kien": 6040,
+   "khung_F-1_dung_mau_canh_truoc": true,
+   "khung_F_dung_mau_canh_sau": true,
+   "dat": true
+  }
+ ],
+ "do_lech_tieng": [
+  {
+   "tai_giay": 5.0,
+   "lech_ms": 0.0,
+   "tuong_quan": 0.9999
+  },
+  {
+   "tai_giay": 133.9,
+   "lech_ms": 0.0,
+   "tuong_quan": 0.9999
+  },
+  {
+   "tai_giay": 255.9,
+   "lech_ms": 0.0,
+   "tuong_quan": 0.9999
+  }
+ ],
+ "tieng_lien_tuc_dat": true,
+ "tong_dat": true,
+ "tong_giay": 137.9
+}

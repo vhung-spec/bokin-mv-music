@@ -99,7 +99,7 @@ export default function SceneImages({ scene }: { scene: Scene }) {
         <ProviderSelect list={providers} value={prov} onChange={setProv} />
         <label className="inline small">Số ảnh <select value={count} onChange={(e) => setCount(+e.target.value)}>{[1, 2, 3, 4].map((x) => <option key={x}>{x}</option>)}</select></label>
         <input className="seed" placeholder="seed (tùy chọn)" value={seed} onChange={(e) => setSeed(e.target.value.replace(/\D/g, ''))} />
-        <button className="primary" onClick={generate} disabled={busyClick || !pinfo?.available || (scene.image_locked && false)}>
+        <button className="primary" onClick={generate} disabled={busyClick || !pinfo?.available}>
           {scene.images.length ? 'Tạo thêm phương án ảnh' : 'Tạo ảnh'}
         </button>
         <button onClick={() => fileRef.current?.click()}>Tải ảnh có sẵn…</button>
@@ -130,7 +130,7 @@ export default function SceneImages({ scene }: { scene: Scene }) {
               <div key={im.id}>
                 <img src={im.url} alt="" />
                 <div className="small"><b>v{im.version}</b> · {im.provider} · seed {im.seed ?? '—'} {im.approved && <span className="ok">✓ đang duyệt</span>}</div>
-                {!im.approved && <button onClick={() => { ctx.run(api.approveImage(ctx.pid, scene.id, im.id)); setShowCmp(false) }}>Duyệt ảnh này</button>}
+                {!im.approved && <button disabled={scene.image_locked} title={scene.image_locked ? 'Mở khóa trước khi đổi ảnh' : ''} onClick={() => { ctx.run(api.approveImage(ctx.pid, scene.id, im.id)); setShowCmp(false) }}>Duyệt ảnh này</button>}
               </div>
             ))}
           </div>
@@ -148,7 +148,7 @@ function Version({ im, locked, checked, onCheck, onApprove }: { im: ImageVersion
       <div className="v-meta">
         <label className="small inline"><input type="checkbox" checked={checked} onChange={(e) => onCheck(e.target.checked)} /> <b>v{im.version}</b></label>
         <span className="small muted" title={im.prompt ?? ''}>{im.source === 'upload' ? 'tải lên' : im.source === 'copy' ? 'sao chép' : im.provider} · {timeAgo(im.created_at)}</span>
-        {im.approved ? <span className="ok small">✓ Đã duyệt</span> : <button className="small" onClick={onApprove} disabled={locked && false}>Duyệt ảnh</button>}
+        {im.approved ? <span className="ok small">✓ Đã duyệt</span> : <button className="small" onClick={onApprove} disabled={locked} title={locked ? 'Ảnh duyệt đang khóa — bấm Mở khóa trước' : ''}>Duyệt ảnh</button>}
       </div>
     </div>
   )

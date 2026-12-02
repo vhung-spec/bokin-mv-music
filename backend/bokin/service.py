@@ -581,6 +581,8 @@ def approve_image(pid: str, sid: str, iid: str) -> dict:
     im = D().get("images", iid)
     if not im or im["scene_id"] != sid:
         raise NotFound("Ảnh không thuộc cảnh này")
+    if s.get("image_locked") and s.get("approved_image_id") and s["approved_image_id"] != iid:
+        raise BadRequest("Ảnh duyệt của cảnh đang khóa. Bấm 'Mở khóa để đổi ảnh' trước khi duyệt ảnh khác.")
     vals: dict = {"approved_image_id": iid, "image_locked": 1, "updated_at": now()}
     if s.get("approved_clip_id"):
         cl = D().get("clips", s["approved_clip_id"])
