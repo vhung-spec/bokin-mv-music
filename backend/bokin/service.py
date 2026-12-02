@@ -932,28 +932,35 @@ def handle_script_job(ctx: JobContext) -> dict:
         if not scenes:
             raise ProviderError("Chưa có cảnh. Hãy chia cảnh theo nhạc hoặc tạo cảnh phác thảo trước.")
         ids = prm.get("scene_ids") or [s["id"] for s in scenes]
+        done = set(((job.get("result") or {}).get("done")) or [])  # tiếp tục sau gián đoạn
         segs_all = _segments_for(p, scenes)
-        segs = [s for s in segs_all if s["scene_id"] in ids]
+        segs = [s for s in segs_all if s["scene_id"] in ids and s["scene_id"] not in done]
         story = (p["story"] or {}).get("chosen") or {}
+
+        def persist(chunk: dict):
+            for sid, opts in chunk.items():
+                if sid not in ids:
+                    continue
+                s = get_scene(pid, sid)
+                data = dict(s["data"])
+                for o in opts:
+                    o["id"] = "op_" + uuid.uuid4().hex[:6]
+                    o["source"] = prov.name
+                keep = [o for o in data.get("options") or [] if o.get("source") == "user" or o.get("id") == data.get("chosen_option_id")]
+                data["options"] = keep + opts
+                D().update("scenes", sid, {"data": data, "updated_at": now()})
+                done.add(sid)
+            D().update("jobs", job["id"], {"result": {"done": sorted(done)}})
+            touch(pid)
+
         kw = dict(n=int(prm.get("n", 3)), feedback=prm.get("feedback", ""), seed=int(time.time()), all_segments=segs_all)
         if hasattr(prov, "chunk"):
             kw["progress"] = ctx.progress
-        res = prov.scene_options(p["brief"], story, p["bible"] or {}, segs, **kw)
-        n_done = 0
-        for sid, opts in res.items():
-            if sid not in ids:
-                continue
-            s = get_scene(pid, sid)
-            data = dict(s["data"])
-            for o in opts:
-                o["id"] = "op_" + uuid.uuid4().hex[:6]
-                o["source"] = prov.name
-            keep = [o for o in data.get("options") or [] if o.get("source") == "user" or o.get("id") == data.get("chosen_option_id")]
-            data["options"] = keep + opts
-            D().update("scenes", sid, {"data": data, "updated_at": now()})
-            n_done += 1
-        touch(pid)
-        return {"count": n_done, "message": f"Đã gợi ý phương án cho {n_done} cảnh"}
+            kw["on_chunk"] = persist
+            prov.scene_options(p["brief"], story, p["bible"] or {}, segs, **kw)
+        elif segs:
+            persist(prov.scene_options(p["brief"], story, p["bible"] or {}, segs, **kw))
+        return {"count": len(done), "done": sorted(done), "message": f"Đã gợi ý phương án cho {len(done)} cảnh"}
     if kind == "image_prompt":
         sid = prm["scene_id"]
         s = get_scene(pid, sid)

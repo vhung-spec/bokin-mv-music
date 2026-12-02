@@ -74,7 +74,7 @@ def main():
     ap.add_argument("--ref-server", default="http://127.0.0.1:8082", help="máy chủ ảnh cục bộ để tạo ảnh tham chiếu nhân vật")
     ap.add_argument("--out", default=str(ROOT / "docs" / "nghiem_thu" / "ket_qua.json"))
     ap.add_argument("--name", default="Mẹ Ơi Con Về")
-    ap.add_argument("--phase", choices=["all", "script", "media"], default="all",
+    ap.add_argument("--phase", choices=["all", "script", "scenes", "media"], default="all",
                     help="script: chỉ chạy các bước viết kịch bản; media: tiếp tục dự án --project từ bước ảnh")
     ap.add_argument("--project", default=None)
     a = ap.parse_args()
@@ -82,6 +82,13 @@ def main():
     REPORT["providers"] = {"script": a.script, "image": a.image, "video": a.video}
     T = time.time()
     out = Path(a.out)
+    if a.phase == "scenes":  # chạy lại từ bước gợi ý cảnh trên dự án có sẵn
+        REPORT.update(json.loads(out.read_text(encoding="utf-8")))
+        scenes_phase(a, a.project or REPORT["project_id"])
+        REPORT["giay_pha_kich_ban"] = round(sum(s["giay"] for s in REPORT["steps"]), 1)
+        out.write_text(json.dumps(REPORT, ensure_ascii=False, indent=1), encoding="utf-8")
+        print("PROJECT", a.project or REPORT["project_id"])
+        return
     if a.phase == "media":
         REPORT.update(json.loads(out.read_text(encoding="utf-8")))
         pid = a.project or REPORT["project_id"]
@@ -120,7 +127,17 @@ def main():
     st = api("POST", f"/api/projects/{pid}/scenes/segment", json={})
     segs = [(s["number"], s["start"], s["end"], s["label"]) for s in st["scenes"]]
     step("Chia cảnh theo nhạc", t, so_canh=len(segs), canh=segs)
+    scenes_phase(a, pid)
+    if a.phase == "script":
+        REPORT["giay_pha_kich_ban"] = round(time.time() - T, 1)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(REPORT, ensure_ascii=False, indent=1), encoding="utf-8")
+        print("PROJECT", pid)
+        return
+    media_phase(a, pid, bible, T, out)
 
+
+def scenes_phase(a, pid):
     t = time.time()
     j = api("POST", f"/api/projects/{pid}/script/scenes", json={"provider": a.script, "idempotency_key": key(), "n": a.options})
     wait([j["id"]], 7200)
@@ -136,18 +153,11 @@ def main():
     api("PATCH", f"/api/projects/{pid}/scenes/{s3['id']}", json={"data": {"desc": {
         "action": "Mẹ đặt hai chiếc bát sứ lên mâm, nhìn chiếc ghế tre trống rồi lặng lẽ cất một chiếc vào chạn",
         "shot_size": "trung cảnh"}}})
+    t = time.time()
     j = api("POST", f"/api/projects/{pid}/script/image_prompt", json={"provider": a.script, "idempotency_key": key(), "scene_id": s3["id"]})
     wait([j["id"]])
     REPORT["sua_canh_03"] = state(pid)["scenes"][2]["data"]["image_prompt"]
-    step("Sửa cảnh 03 bằng tiếng Việt + viết lại prompt", time.time())
-
-    if a.phase == "script":
-        REPORT["giay_pha_kich_ban"] = round(time.time() - T, 1)
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(json.dumps(REPORT, ensure_ascii=False, indent=1), encoding="utf-8")
-        print("PROJECT", pid)
-        return
-    media_phase(a, pid, bible, T, out)
+    step("Sửa cảnh 03 bằng tiếng Việt + viết lại prompt", t)
 
 
 def media_phase(a, pid, bible, T, out):

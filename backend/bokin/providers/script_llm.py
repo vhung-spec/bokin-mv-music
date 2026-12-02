@@ -18,6 +18,10 @@ from .. import prompts
 from .base import BaseProvider, ProviderError, ProviderNotConfigured
 
 
+class Truncated(ProviderError):
+    """Model bị cắt vì chạm giới hạn độ dài."""
+
+
 def parse_json(text: str) -> dict:
     t = (text or "").strip()
     t = re.sub(r"^```(?:json)?\s*|\s*```$", "", t, flags=re.S)
@@ -38,7 +42,7 @@ class LLMScriptProvider(BaseProvider):
     is_ai = True
     chunk = 4
 
-    def _call(self, user: str, schema: dict, name: str) -> dict:  # pragma: no cover
+    def _call(self, user: str, schema: dict, name: str, max_tokens: int | None = None) -> dict:  # pragma: no cover
         raise NotImplementedError
 
     def story_options(self, brief, lines, n=3, feedback="", seed=0):
@@ -51,7 +55,8 @@ class LLMScriptProvider(BaseProvider):
     def visual_bible(self, brief, story, lines):
         return self._call(prompts.bible_prompt(brief, story, lines), prompts.BIBLE_SCHEMA, "visual_bible")
 
-    def scene_options(self, brief, story, bible, segments, n=3, feedback="", seed=0, all_segments=None, progress=None):
+    def scene_options(self, brief, story, bible, segments, n=3, feedback="", seed=0, all_segments=None, progress=None,
+                      on_chunk=None):
         out: dict[str, list[dict]] = {}
         chunk = int(self.cfg.get("scenes_per_call") or self.chunk)
         bible_small = {k: v for k, v in (bible or {}).items() if not k.startswith("_")}
@@ -59,14 +64,20 @@ class LLMScriptProvider(BaseProvider):
             part = segments[i:i + chunk]
             if progress:
                 progress(0.1 + 0.85 * i / max(1, len(segments)), f"Đang viết gợi ý cảnh {i + 1}-{i + len(part)}/{len(segments)}")
-            data = self._call(prompts.scenes_prompt(brief, story, bible_small, part, n, feedback, all_segments),
-                              prompts.SCENES_SCHEMA, "scene_options")
+            budget = 400 + len(part) * n * 750  # giới hạn độ dài để model cục bộ không viết lan man
+            user = prompts.scenes_prompt(brief, story, bible_small, part, n, feedback, all_segments)
+            try:
+                data = self._call(user, prompts.SCENES_SCHEMA, "scene_options", max_tokens=budget)
+            except Truncated:
+                data = self._call(user, prompts.SCENES_SCHEMA, "scene_options", max_tokens=int(budget * 1.8))
             by_id = {s.get("scene_id"): s.get("options") or [] for s in data.get("scenes") or []}
             for k, s in enumerate(part):
                 opts = by_id.get(s["scene_id"])
                 if opts is None and k < len(data.get("scenes") or []):
                     opts = data["scenes"][k].get("options") or []
                 out[s["scene_id"]] = (opts or [])[:n]
+            if on_chunk:  # lưu ngay từng lô: gián đoạn giữa chừng không mất phần đã viết
+                on_chunk({s["scene_id"]: out[s["scene_id"]] for s in part})
         return out
 
     def image_prompt(self, bible, desc, brief) -> str:
@@ -99,10 +110,11 @@ class OpenAICompatScriptProvider(LLMScriptProvider):
         except Exception as e:  # noqa: BLE001
             return False, f"Không kết nối được {url}: {type(e).__name__}"
 
-    def _call(self, user, schema, name):
+    def _call(self, user, schema, name, max_tokens=None):
         url = (self.cfg.get("base_url") or "").rstrip("/") + "/chat/completions"
+        cap = int(self.cfg.get("max_tokens", 6000))
         body = {"model": self.cfg.get("model"), "temperature": float(self.cfg.get("temperature", 0.8)),
-                "max_tokens": int(self.cfg.get("max_tokens", 6000)),
+                "max_tokens": min(cap, max_tokens) if max_tokens else cap,
                 "messages": [{"role": "system", "content": prompts.SYSTEM_VI}, {"role": "user", "content": user}]}
         mode = self.cfg.get("json_mode", "json_object")
         if mode == "json_schema":
@@ -117,8 +129,14 @@ class OpenAICompatScriptProvider(LLMScriptProvider):
         if r.status_code >= 400:
             raise ProviderError(f"Model ngôn ngữ trả lỗi {r.status_code}: {r.text[:300]}")
         data = r.json()
-        msg = data["choices"][0]["message"]["content"]
-        res = parse_json(msg)
+        choice = data["choices"][0]
+        msg = choice["message"]["content"]
+        try:
+            res = parse_json(msg)
+        except ProviderError:
+            if choice.get("finish_reason") == "length":
+                raise Truncated("Phản hồi của model bị cắt vì quá dài.")
+            raise
         res["_usage"] = {**(data.get("usage") or {}), "seconds": round(time.time() - t0, 1), "model": data.get("model")}
         return res
 
@@ -147,7 +165,7 @@ class AnthropicScriptProvider(LLMScriptProvider):
         return anthropic.Anthropic(api_key=key, timeout=float(self.cfg.get("timeout", 300)),
                                    base_url=self.cfg.get("base_url") or None)
 
-    def _call(self, user, schema, name):
+    def _call(self, user, schema, name, max_tokens=None):
         import anthropic
         client = self._client()
         kwargs = dict(

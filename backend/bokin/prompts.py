@@ -72,7 +72,8 @@ def story_prompt(brief: dict, lines: list[dict], n: int = 3, feedback: str = "")
         "xen kẽ hiện tại với ký ức tuổi thơ.\n"
         "Mỗi cách kể gồm: title (tên ngắn), angle (kiểu kể), protagonist (nhân vật chính), point_of_view (điểm nhìn), "
         "opening (mở đầu), development (diễn biến), ending (kết thúc), key_images (3-5 hình ảnh then chốt quay được), "
-        "motif (một chi tiết/đạo cụ lặp lại xuyên MV, ví dụ chiếc bát thứ hai được cất đi ở đầu và đặt lại ở cuối)."
+        "motif (một chi tiết/đạo cụ lặp lại xuyên MV, ví dụ chiếc bát thứ hai được cất đi ở đầu và đặt lại ở cuối). "
+        "Mỗi trường tối đa 40 từ."
         + (f"\nYêu cầu thêm của người dựng: {feedback}" if feedback else "")
         + "\nTrả về JSON: {\"options\": [...]}."
     )
@@ -85,7 +86,7 @@ def bible_prompt(brief: dict, story: dict, lines: list[dict]) -> str:
         "'con_trai'; name; role; age; face (gương mặt cụ thể); hair; costume (trang phục cụ thể, đúng vùng miền và "
         "thời kỳ, ví dụ áo bà ba nâu, quần đen); notes), locations (key, name, description, details: kiến trúc, vật "
         "liệu, cây cối đúng vùng), props (key, name, description), era, region, palette (bảng màu), lighting, "
-        "camera_style, consistency_rules (các quy tắc không được đổi giữa các cảnh). Trả về JSON."
+        "camera_style, consistency_rules (các quy tắc không được đổi giữa các cảnh). Mỗi trường tối đa 20 từ. Trả về JSON."
     )
 
 
@@ -112,7 +113,8 @@ def scenes_prompt(brief: dict, story: dict, bible: dict, segments: list[dict], n
         "nhân vật theo ngoại hình+trang phục trong hồ sơ, hành động, bối cảnh, ánh sáng, bảng màu; không dùng tên "
         "riêng); motion_subject (chủ thể chuyển động gì), motion_environment (môi trường: gió, khói, nước…), "
         "motion_camera (máy quay: cố định, đẩy chậm vào, lia trái…). Đoạn intro/nhạc dạo/outro không lời vẫn cần cảnh "
-        "(phong cảnh, chi tiết, chuyển tiếp). Có thể lặp lại motif ở cảnh cuối."
+        "(phong cảnh, chi tiết, chuyển tiếp). Có thể lặp lại motif ở cảnh cuối.\n"
+        "VIẾT NGẮN GỌN: action tối đa 30 từ; image_prompt tối đa 55 từ tiếng Anh; các trường khác tối đa 12 từ."
         + (f"\nYêu cầu thêm của người dựng: {feedback}" if feedback else "")
         + "\nTrả về JSON: {\"scenes\": [{\"scene_id\": ..., \"options\": [...]}]}."
     )

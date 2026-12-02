@@ -1,0 +1,43 @@
+{
+ "started": "2026-12-02 06:05",
+ "project_id": "pj_d0e63e1d0a",
+ "providers": {
+  "script": "openai_compat"
+ },
+ "steps": [
+  {
+   "buoc": "Tạo dự án + nhập nhạc + lời LRC",
+   "giay": 0.8,
+   "duration": 57.867
+  },
+  {
+   "buoc": "Gợi ý 3 cách kể + chọn",
+   "giay": 295.0,
+   "so_cach_ke": 3,
+   "chon": "Mẹ Đứng Bên Hiên"
+  },
+  {
+   "buoc": "Hồ sơ hình ảnh",
+   "giay": 252.3,
+   "nhan_vat": [
+    "Người mẹ",
+    "Người con"
+   ]
+  },
+  {
+   "buoc": "Chia cảnh theo nhạc",
+   "giay": 0.0,
+   "so_canh": 8
+  },
+  {
+   "buoc": "Gợi ý phương án cảnh — lượt 1 (bị hủy: model viết quá dài, 3.442 token/2 cảnh, 13 phút)",
+   "giay": 772.3,
+   "loi": "huy_va_chay_lai"
+  },
+  {
+   "buoc": "Gợi ý phương án cảnh — lượt 2 (hủy: giới hạn 450 token/phương án quá thấp, mỗi lô bị cắt rồi chạy lại)",
+   "giay": 1027.0,
+   "loi": "huy_va_chay_lai"
+  }
+ ]
+}
