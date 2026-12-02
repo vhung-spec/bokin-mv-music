@@ -145,6 +145,28 @@ def delete_project(pid: str):
     return {"ok": True}
 
 
+@app.get("/api/projects/{pid}/bundle")
+def bundle(pid: str, exports: str = "latest"):
+    from . import bundle as bundle_mod
+    p = S.get_project(pid)
+    out = storage.data_dir() / "tmp" / f"{storage.slugify(p['name'])}_{pid}.bokin.zip"
+    bundle_mod.export_bundle(pid, out, exports)
+    return FileResponse(out, filename=out.name, media_type="application/zip")
+
+
+@app.post("/api/projects/import")
+def import_project(file: UploadFile = File(...)):
+    from . import bundle as bundle_mod
+    tmp = _tmp_upload(file, 4000)
+    try:
+        pid = bundle_mod.import_bundle(tmp)
+    except (ValueError, KeyError) as e:
+        raise HTTPException(400, str(e)) from e
+    finally:
+        tmp.unlink(missing_ok=True)
+    return S.project_state(pid)
+
+
 # ------------------------------------------------------------------ nhạc & lời
 
 @app.post("/api/projects/{pid}/audio")

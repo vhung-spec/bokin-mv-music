@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import type { ProjectSummary } from '../types'
 import { fmt, timeAgo, useToast } from '../util'
@@ -14,6 +14,19 @@ export default function Home() {
   const [form, setForm] = useState({ title: '', idea: '', genre: 'Bolero', mv_type: 'Kể chuyện', setting: '', region: REGIONS[0], era: ERAS[0], visual_style: STYLES[0] })
   const [busy, setBusy] = useState(false)
   const toast = useToast()
+  const importRef = useRef<HTMLInputElement>(null)
+  const doImport = async (f: File) => {
+    setBusy(true)
+    try {
+      const st = await api.importProject(f)
+      toast('Đã nhập dự án', 'ok')
+      window.location.hash = `#/p/${st.project.id}/canh`
+    } catch (e: any) {
+      toast(e.message, 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const load = () => api.projects().then(setList).catch((e) => toast(e.message, 'error'))
   useEffect(() => {
@@ -40,6 +53,9 @@ export default function Home() {
         <div className="brand">
           <span className="logo">▶</span> BOKIN MV Studio
         </div>
+        <span className="grow" />
+        <button className="ghost" disabled={busy} onClick={() => importRef.current?.click()}>Mở gói dự án (.bokin.zip)…</button>
+        <input ref={importRef} type="file" accept=".zip" hidden onChange={(e) => e.target.files?.[0] && doImport(e.target.files[0])} />
         <a className="btn ghost" href="#/cai-dat">Cài đặt dịch vụ</a>
       </header>
       <main className="home-main">

@@ -86,3 +86,30 @@ def test_full_flow(client):
     st = client.get(f"/api/projects/{pid}").json()
     s5b = next(s for s in st["scenes"] if s["id"] == s5["id"])
     assert s5b["approved_image_id"] == img_before and s5b["data"]["motion"]["environment"] == "gió nhẹ"
+
+    # đóng gói -> xóa -> mở lại: trạng thái giữ nguyên
+    before = client.get(f"/api/projects/{pid}").json()
+    z = client.get(f"/api/projects/{pid}/bundle")
+    assert z.status_code == 200 and len(z.content) > 10000
+    client.delete(f"/api/projects/{pid}")
+    assert client.get(f"/api/projects/{pid}").status_code == 404
+    st = client.post("/api/projects/import", files={"file": ("du_an.bokin.zip", z.content, "application/zip")}).json()
+    sig = lambda s: [(x["id"], x["start"], x["end"], x["approved_image_id"], x["approved_clip_id"], len(x["images"]), len(x["clips"])) for x in s["scenes"]]
+    assert sig(st) == sig(before)
+    assert client.get(st["scenes"][4]["approved_clip"]["url"]).status_code == 200
+
+
+def test_idea_first_then_audio(client):
+    """Bắt đầu từ ý tưởng khi chưa có nhạc, phác thảo cảnh, rồi gắn thời gian khi có nhạc."""
+    st = client.post("/api/projects", json={"name": "Chưa có nhạc", "brief": {"idea": "MV phong cảnh miền Tây"}}).json()
+    pid = st["project"]["id"]
+    st = client.post(f"/api/projects/{pid}/scenes/draft", json={"count": 5, "planned": 4}).json()
+    assert [s["start"] for s in st["scenes"]] == [0, 4, 8, 12, 16]
+    sid = st["scenes"][1]["id"]
+    st = client.post(f"/api/projects/{pid}/scenes/{sid}/cut", json={"end": 10}).json()  # cảnh 2 dài 6s, các cảnh sau dời theo
+    assert st["scenes"][2]["start"] == 10 and st["scenes"][4]["end"] == 22
+    ids = [s["id"] for s in st["scenes"]]
+    with open(SAMPLES / "me_oi_con_ve_57s.mp3", "rb") as f:
+        st = client.post(f"/api/projects/{pid}/audio", files={"file": ("a.mp3", f, "audio/mpeg")}).json()
+    assert [s["id"] for s in st["scenes"]] == ids  # giữ cảnh & thứ tự
+    assert st["scenes"][0]["start"] == 0 and abs(st["scenes"][-1]["end"] - st["project"]["audio"]["duration"]) < 1e-6

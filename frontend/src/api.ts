@@ -63,6 +63,11 @@ export const api = {
   project: (pid: string) => req<ProjectState>('GET', P(pid)),
   patchProject: (pid: string, patch: object) => req<ProjectState>('PATCH', P(pid), patch),
   deleteProject: (pid: string) => req<{ ok: boolean }>('DELETE', P(pid)),
+  importProject: (file: File) => {
+    const f = new FormData()
+    f.append('file', file)
+    return req<ProjectState>('POST', '/api/projects/import', undefined, f)
+  },
   uploadAudio: (pid: string, file: File) => {
     const f = new FormData()
     f.append('file', file)

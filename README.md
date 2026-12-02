@@ -1,0 +1,143 @@
+# BOKIN MV Studio
+
+Ứng dụng nội bộ của BOKIN Media để sản xuất MV nhạc Việt (MV kể chuyện và MV phong cảnh, ngang 16:9 cho YouTube).
+
+**Luồng chính:** Ý tưởng + bài hát → Chọn cách kể → Chọn cảnh → Tạo và duyệt ảnh → **Xem bản dựng bằng ảnh tĩnh trên nền
+nhạc** → Tạo chuyển động từ đúng ảnh đã duyệt → Chọn clip → Xuất MV (MP4 1920×1080, 24 fps, H.264/AAC) + bộ dựng Premiere.
+
+Điểm mấu chốt: người dựng xem toàn bài bằng ảnh tĩnh **trước** khi chạy video AI, nên đổi cảnh ở bước còn rẻ.
+
+- Báo cáo bàn giao và kết quả nghiệm thu: [`docs/BAO_CAO_BAN_GIAO.md`](docs/BAO_CAO_BAN_GIAO.md)
+- Đánh giá Mondo / Music2Visual / Qwen-Image / Wan2.2 và lý do chọn: [`docs/DANH_GIA_LUA_CHON.md`](docs/DANH_GIA_LUA_CHON.md)
+
+---
+
+## 1. Cài đặt và khởi động
+
+Yêu cầu: **Python 3.11+**, **FFmpeg + ffprobe**. Giao diện đã build sẵn trong `frontend/dist` (không cần Node.js).
+
+### Máy chủ Linux (khuyên dùng — nhân viên mở bằng trình duyệt trên Windows)
+```bash
+git clone https://github.com/vhung-spec/bokin-mv-music.git && cd bokin-mv-music
+sudo apt install -y ffmpeg          # nếu chưa có
+bash scripts/install.sh             # tạo backend/.venv, cài thư viện, tạo config.toml từ config.example.toml
+bash scripts/start.sh               # chạy ở 0.0.0.0:8000 (đổi trong config.toml)
+```
+Trên máy Windows trong mạng LAN: mở **Chrome/Edge** → `http://<IP-máy-chủ>:8000`
+(máy chủ cần mở cổng 8000, ví dụ `sudo ufw allow 8000/tcp`).
+
+### Chạy ngay trên một máy Windows
+```powershell
+winget install Python.Python.3.12
+winget install Gyan.FFmpeg          # mở lại PowerShell sau khi cài
+scripts\install.bat                 # lần đầu
+scripts\start.bat                   # mỗi lần dùng: tự mở http://localhost:8000
+```
+
+### Mở dự án mẫu
+Trang chủ → **Mở gói dự án (.bokin.zip)…** → chọn `samples/du_an_mau_me_oi_con_ve.bokin.zip`.
+Mỗi dự án có nút **Đóng gói** (góc trên) để mang sang máy khác với đủ ảnh, clip, phiên bản cũ và lịch sử.
+
+---
+
+## 2. Cấu hình ba dịch vụ
+
+Sửa `config.toml` (mẫu đầy đủ, có chú thích: [`config.example.toml`](config.example.toml)). **Khóa API chỉ đặt trong
+biến môi trường ở máy chủ**, giao diện không bao giờ nhận khóa. Trang **Cài đặt dịch vụ** trong app hiện trạng thái từng dịch vụ.
+
+| Dịch vụ | Lựa chọn | Cần gì |
+|---|---|---|
+| Viết ý tưởng / kịch bản | `template` (offline, không AI) | — |
+| | `openai_compat` — LLM cục bộ hoặc API chuẩn OpenAI | `base_url`, `model` (+ `OPENAI_API_KEY` nếu dịch vụ cần) |
+| | `anthropic` — Claude API (khuyên dùng cho tiếng Việt) | `ANTHROPIC_API_KEY` |
+| Tạo ảnh | `sketch` (thẻ phác thảo, không AI) | — |
+| | `local_sd` — AI chạy CPU, nhận ảnh tham chiếu | chạy `tools/local_image_server.py` |
+| | `comfyui` — Qwen-Image / Qwen-Image-Edit-2509 (3 ảnh tham chiếu) | ComfyUI trên GPU + workflow trong `workflows/comfyui/` |
+| | `elevenlabs` — Gemini 3.1 Flash Image / Seedream / GPT Image | `ELEVENLABS_API_KEY` có quyền `image_video_generation` |
+| Video từ ảnh | `local_motion` (chuyển động máy quay mô phỏng, **không AI**) | — |
+| | `comfyui` — Wan2.2 TI2V-5B (ảnh làm khung đầu) | ComfyUI trên GPU |
+| | `elevenlabs` — Veo 3.1 / Seedance 2 (`start_frame`, tắt tiếng model) | như trên |
+
+Ví dụ khởi động có khóa:
+```bash
+export ANTHROPIC_API_KEY=...      # Windows: set ANTHROPIC_API_KEY=...
+export ELEVENLABS_API_KEY=...
+bash scripts/start.sh
+```
+Đơn giá ước tính (bảng `[pricing]`) hiện trong hộp thoại xác nhận trước khi gửi: số cảnh, số giây cần tạo, chi phí.
+
+### AI chạy trên CPU (máy chủ không GPU)
+```bash
+python3 -m venv ~/bokin-ai && ~/bokin-ai/bin/pip install -r tools/requirements-local-ai.txt
+# LLM viết kịch bản (Qwen3-4B-Instruct, Apache-2.0, ~2,5 GB)
+~/bokin-ai/bin/hf download unsloth/Qwen3-4B-Instruct-2507-GGUF Qwen3-4B-Instruct-2507-Q4_K_M.gguf --local-dir models/qwen3-4b
+~/bokin-ai/bin/python -m llama_cpp.server --model models/qwen3-4b/Qwen3-4B-Instruct-2507-Q4_K_M.gguf \
+    --model_alias qwen3-4b --n_ctx 16384 --port 8081
+# Máy chủ ảnh (Dreamshaper-8-LCM + IP-Adapter Plus) — xem đầu file tools/local_image_server.py để tải model
+~/bokin-ai/bin/python tools/local_image_server.py --models models --port 8082
+```
+Rồi trong `config.toml`: `[script] provider = "openai_compat"`, `[image] provider = "local_sd"`.
+
+### ComfyUI (khi có GPU)
+Workflow ở định dạng API, có placeholder `{{PROMPT}} {{NEGATIVE}} {{SEED}} {{WIDTH}} {{HEIGHT}} {{IMAGE}} {{IMAGE_1..3}} {{FRAMES}} {{FPS}}`.
+Nếu bản ComfyUI của bạn dùng tên model/nút khác: mở workflow chạy được trong ComfyUI → *Export (API)* → thay giá trị bằng
+placeholder → trỏ `workflow = ...` tới file đó. App gửi `prompt_id` tất định theo mã tác vụ, nên khi mất kết nối vẫn tìm lại được yêu cầu cũ.
+
+---
+
+## 3. Dùng app (7 bước)
+
+1. **Bài hát** — tên, ý tưởng, thể loại, vùng miền, thời kỳ, phong cách. Tải WAV/MP3 (đọc thời lượng thật, waveform, phách).
+   Dán lời hoặc nhập TXT/LRC (giữ nguyên dấu; dòng `[Điệp khúc]` là nhãn đoạn). Lời chưa có mốc → mốc gợi ý **nháp** (chữ
+   nghiêng, nét đứt): bấm **Chạm nhịp** rồi nhấn `Enter` đúng lúc mỗi câu bắt đầu, hoặc kéo câu trên timeline.
+   Chưa có nhạc vẫn làm tiếp được (phác thảo cảnh trước, **Gắn thời gian theo nhạc** sau).
+2. **Cách kể** — **Gợi ý 3 cách kể** (nhân vật chính, điểm nhìn, mở đầu, diễn biến, kết thúc, hình ảnh chủ đạo), chọn / sửa /
+   tự viết. **Lập hồ sơ hình ảnh**: nhân vật (tuổi, gương mặt, trang phục), địa điểm, đạo cụ, thời kỳ, bảng màu, quy tắc nhất quán;
+   tải **ảnh tham chiếu** cho từng nhân vật/bối cảnh.
+3. **Chọn cảnh** — **Chia cảnh theo nhạc** (theo lời, đổi đoạn, nhạc dạo; bắt vào phách) → **Gợi ý cảnh** (2–3 phương án/cảnh:
+   câu hát, nhân vật, địa điểm, hành động nhìn thấy được, cỡ cảnh, nối cảnh trước/sau). Nghe riêng đoạn, chọn, sửa tiếng Việt,
+   gợi ý lại kèm yêu cầu, tự viết, kéo thả đổi thứ tự, tách, gộp; kéo điểm cắt trên timeline.
+4. **Tạo & duyệt ảnh** — mặc định 1 ảnh/cảnh, tạo thêm phương án, so sánh cạnh nhau, tải ảnh có sẵn; **Duyệt ảnh** = chọn và
+   khóa. Dải cảnh bên dưới để phát hiện đổi mặt/áo/lệch màu. Mọi phiên bản cũ được giữ.
+5. **Xem thử** — phát toàn bài với nhạc gốc và ảnh đã chốt; bấm thẻ cảnh để nhảy tới đoạn nhạc; xuất MP4 nháp 720p.
+6. **Chuyển động** — chọn một / nhiều / mọi cảnh đã duyệt ảnh; chỉ dẫn riêng cho chủ thể, môi trường, máy quay; hộp thoại xác
+   nhận số cảnh, số giây, chi phí; nhiều phiên bản từ cùng ảnh → **Chọn bản này**. Clip dài hơn cảnh: chọn đoạn trích. Ngắn hơn:
+   giữ khung cuối / làm chậm / chỉnh điểm cắt / tạo bản dài hơn. Có thể **giữ ảnh tĩnh có chủ đích**.
+7. **Xuất MV** — MP4 1920×1080, 24 fps, H.264/AAC, nhạc gốc liên tục, bỏ tiếng do model sinh, vùng cắt 16:9 theo người dựng;
+   kiểm tra ffprobe tự động; **bộ dựng Premiere** (nhạc gốc, clip đánh số, `timeline.csv` điểm vào/ra nguồn và timeline,
+   `timeline_premiere.xml`).
+
+**Tình huống "Giữ nguyên ảnh cảnh 05, chỉ đổi chuyển động thành gió nhẹ":** Bước 6 → bấm thẻ cảnh 05 → tab *Chuyển động* →
+ô *Môi trường* gõ "gió nhẹ" (ảnh không đổi) → **Tạo chuyển động…** → **Tạo** → **Chọn bản này** → **▶ Xem lại đoạn này** →
+Bước 7 **Xuất MV 1080p** (chỉ dựng lại đoạn cảnh 05, các cảnh khác dùng lại).
+
+Tự động lưu mọi thay đổi. Hàng đợi tác vụ lưu trạng thái + mã phía dịch vụ: tải lại trang vẫn theo dõi tiếp; bấm hai lần không
+tạo hai lượt; tác vụ tính phí bị gián đoạn lúc gửi chuyển sang "Chưa rõ" và có nút **Kiểm tra trạng thái** trước khi gửi lại.
+
+---
+
+## 4. Kiểm thử
+
+```bash
+cd backend && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest -q   # 5 bài, ~2 phút
+python tools/acceptance_run.py --script openai_compat --image local_sd --video local_motion --options 2   # app đang chạy
+python tools/sync_test.py         # bài 4 phút: ffprobe, đúng khung ở đầu/giữa/cuối, tương quan chéo nhạc
+python tools/mock_services.py     # máy chủ giả lập ComfyUI + ElevenLabs để thử tích hợp không tốn phí
+python tools/make_sample_song.py --variant short|long   # tạo lại nhạc mẫu (tổng hợp bằng code)
+```
+
+## 5. Cấu trúc mã
+
+```
+backend/bokin/   main.py (API) · service.py (nghiệp vụ) · jobs.py (hàng đợi bền) · render.py (FFmpeg, kiểm tra, Premiere)
+                 audio.py (ffprobe, waveform, nhịp) · lyrics.py · segmentation.py · prompts.py · bundle.py · db.py (SQLite)
+                 providers/ script_template · script_llm (OpenAI-compatible, Claude) · image_basic (phác thảo, CPU)
+                            remote (ComfyUI, ElevenLabs Flows) · video_local
+frontend/src/    pages/ steps/ editor/ components/ (Player, Timeline, SceneStrip, MotionDialog, JobsPanel, CropEditor)
+workflows/comfyui/  Qwen-Image, Qwen-Image-Edit-2509 (ảnh tham chiếu), Wan2.2 TI2V-5B (ảnh→video)
+tools/           nhạc mẫu, máy chủ ảnh CPU, giả lập dịch vụ, nghiệm thu, kiểm tra đồng bộ
+samples/         nhạc mẫu (tổng hợp bằng code + lời tự viết), LRC/TXT, gói dự án mẫu
+data/            (không commit) SQLite + media của các dự án
+```
+
+Giai đoạn sau (chưa làm): hát nhép, karaoke theo từng chữ, xuất video dọc.

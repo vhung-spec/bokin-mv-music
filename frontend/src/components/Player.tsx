@@ -29,7 +29,8 @@ export default function Player({ preferClips }: { preferClips: boolean }) {
     return () => ro.disconnect()
   }, [])
 
-  const cur: Scene | null = sceneAt(scenes, pb.time)
+  // chưa có nhạc: hiển thị cảnh đang chọn; có nhạc: cảnh tại đầu phát
+  const cur: Scene | null = ctx.state.project.audio ? sceneAt(scenes, pb.time) : ctx.scene ?? scenes[0] ?? null
   const clip = cur && mode === 'clip' && !cur.data.hold_still ? cur.approved_clip : null
   const img = cur?.current_image ?? null
   const crop = cur?.data.crop ?? null

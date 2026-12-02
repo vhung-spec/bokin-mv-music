@@ -1,0 +1,13 @@
+# Dịch vụ AI chạy trên CPU (không cần GPU) — cài trong môi trường Python RIÊNG
+# 1) Máy chủ ảnh: python tools/local_image_server.py --models <thu_muc_model>
+torch
+diffusers>=0.32
+transformers
+accelerate
+safetensors
+pillow
+fastapi
+uvicorn
+huggingface_hub
+# 2) LLM cục bộ chuẩn OpenAI: python -m llama_cpp.server --model <file.gguf> --port 8081
+llama-cpp-python[server]

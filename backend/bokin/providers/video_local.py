@@ -110,7 +110,7 @@ class LocalMotionProvider(BaseProvider):
                 # ánh xạ điểm đầu ra -> điểm nguồn (quay quanh tâm khung)
                 c0 = cx - ca * W / 2 + sa * H / 2
                 c1 = cy - sa * W / 2 - ca * H / 2
-                frame = src.transform((W, H), Image.AFFINE, (ca, -sa, c0, sa, ca, c1), resample=Image.BICUBIC)
+                frame = src.transform((W, H), Image.AFFINE, (ca, -sa, c0, sa, ca, c1), resample=Image.BILINEAR)
                 proc.stdin.write(frame.tobytes())  # type: ignore[union-attr]
                 if i % 12 == 0:
                     progress(0.05 + 0.9 * i / n, f"Đang dựng chuyển động {i}/{n} khung")

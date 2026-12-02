@@ -93,6 +93,9 @@ class OpenAICompatScriptProvider(LLMScriptProvider):
             if r.status_code < 500:
                 return True, f"Kết nối được {url} (model {self.cfg.get('model')})"
             return False, f"Máy chủ trả lỗi {r.status_code}"
+        except (httpx.ReadTimeout, httpx.WriteTimeout):
+            # đã kết nối nhưng máy chủ đang bận sinh văn bản (LLM cục bộ xử lý từng yêu cầu)
+            return True, f"Kết nối được {url} — đang bận xử lý yêu cầu khác (model {self.cfg.get('model')})"
         except Exception as e:  # noqa: BLE001
             return False, f"Không kết nối được {url}: {type(e).__name__}"
 

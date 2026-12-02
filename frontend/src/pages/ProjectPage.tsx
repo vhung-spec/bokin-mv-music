@@ -90,7 +90,7 @@ function ProjectInner(props: {
         const jobs = await api.jobs(pid)
         let changed = false
         for (const j of jobs) {
-          const prev = known.current[j.id] ?? 'queued' // job mới tạo (có thể đã xong trước lần hỏi đầu)
+          const prev = known.current[j.id] ?? j.status // job do trang này tạo đã được ghi 'queued' trong run()
           if (ACTIVE.includes(prev) && !ACTIVE.includes(j.status)) {
             changed = true
             if (j.status === 'succeeded') toast(j.message || 'Xong', 'ok')
@@ -126,6 +126,8 @@ function ProjectInner(props: {
         try {
           const r: any = await p
           if (r && r.project && r.scenes) setState(r)
+          if (r && r.kind && r.id && !known.current[r.id]) known.current[r.id] = 'queued'
+          if (r && Array.isArray(r.jobs)) for (const j of r.jobs) if (!known.current[j.id]) known.current[j.id] = 'queued'
           if (r && (r.jobs || r.kind)) setPollTick((x) => x + 1)
           if (okMsg) toast(okMsg, 'ok')
           return r
@@ -176,6 +178,7 @@ function ProjectInner(props: {
             ))}
           </nav>
           <SaveIndicator />
+          <a className="btn ghost small" href={`/api/projects/${pid}/bundle`} title="Tải gói .bokin.zip để mở lại dự án ở máy khác">Đóng gói</a>
           <button className={`jobs-btn ${active.length ? 'busy' : ''}`} onClick={() => setJobsOpen(true)}>
             Tác vụ {active.length ? `(${active.length} đang chạy)` : ''}
           </button>

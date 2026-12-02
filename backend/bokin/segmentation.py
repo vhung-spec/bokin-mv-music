@@ -40,7 +40,9 @@ def suggest_boundaries(duration: float, lines: list[dict], analysis: dict | None
     prev_section = None
     for i, l in enumerate(timed):
         bonus = 0.15
-        if l.get("section") != prev_section and i > 0:
+        if i == 0:
+            bonus = 0.9  # bắt đầu hát: hết intro
+        elif l.get("section") != prev_section:
             bonus = 1.0
         prev_section = l.get("section")
         add(l["start"] - 0.12, bonus)
@@ -50,8 +52,12 @@ def suggest_boundaries(duration: float, lines: list[dict], analysis: dict | None
                 add((l.get("end") or l["start"] + 2) + 0.2, 0.8)  # bắt đầu nhạc dạo
     if timed:
         add(timed[-1].get("end") or timed[-1]["start"] + 2.5, 0.6)  # vào outro
+    def inside_line(t: float) -> bool:
+        return any(l["start"] + 0.3 < t < (l.get("end") or l["start"] + 2) - 0.3 for l in timed)
+
     for n in analysis.get("novelty") or []:
-        add(n["t"], 0.5 * n.get("strength", 0.5))
+        if not inside_line(n["t"]):  # không cắt giữa câu hát
+            add(n["t"], 0.5 * n.get("strength", 0.5))
     if not timed:
         for t in analysis.get("downbeats") or []:
             add(t, 0.05)
