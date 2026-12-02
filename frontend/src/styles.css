@@ -333,3 +333,13 @@ progress { width: 120px; height: 6px; accent-color: var(--accent); }
 .user-chip.role-admin { border-color: var(--accent); }
 .user-chip.role-reviewer { border-color: var(--amber); color: var(--amber); }
 @media (max-width: 1640px) { .app .step:not(.active) .lbl { display: none; } }
+
+/* ---------------- dịch vụ trả phí + Google Flow thủ công */
+.flow-tools { display: inline-flex; gap: 6px; }
+.flow-helper { margin: 8px 0; }
+.flow-box { border: 1px dashed var(--line); border-radius: 6px; padding: 6px 10px; background: var(--panel2); }
+.flow-box ol { margin: 4px 0; padding-left: 18px; }
+.flow-box li { margin: 4px 0; }
+.prompt-preview { font-family: ui-monospace, Consolas, monospace; font-size: 11px; background: #0f1116; border-radius: 4px; padding: 6px; margin-top: 4px; white-space: pre-wrap; max-height: 120px; overflow: auto; }
+.model-list code { display: inline-block; margin: 2px 3px 0 0; }
+.model-list code.sel { background: var(--accent); color: white; }

@@ -4,6 +4,7 @@ import Player from '../components/Player'
 import SceneStrip from '../components/SceneStrip'
 import Timeline from '../components/Timeline'
 import MotionDialog from '../components/MotionDialog'
+import FlowImportDialog from '../components/FlowImportDialog'
 import { useProject } from '../project'
 import { ProviderSelect, usePlayback } from '../util'
 import Inspector from './Inspector'
@@ -168,6 +169,7 @@ function MotionToolbar({ checked, setChecked, onGenerate }: { checked: string[];
   const ctx = useProject()
   const ready = ctx.state.scenes.filter((s) => s.approved_image_id && !s.data.hold_still)
   const noClip = ready.filter((s) => !s.approved_clip_id)
+  const [flowOpen, setFlowOpen] = useState(false)
   return (
     <>
       <button onClick={() => setChecked(ready.map((s) => s.id))}>Chọn mọi cảnh đã duyệt ảnh ({ready.length})</button>
@@ -177,7 +179,12 @@ function MotionToolbar({ checked, setChecked, onGenerate }: { checked: string[];
         Tạo chuyển động cho {checked.length} cảnh…
       </button>
       <QaButton />
+      <span className="flow-tools" title="Google Flow không có API: tải gói ảnh khung đầu + prompt, làm trong Flow bằng credit gói Google AI, rồi nhập clip về">
+        <a className="btn" href={api.flowPackUrl(ctx.pid, checked)} download>Gói Google Flow ({checked.length || ready.length} cảnh)</a>
+        <button onClick={() => setFlowOpen(true)}>Nhập clip từ Google Flow…</button>
+      </span>
       <span className="muted small">Clip luôn được tạo từ đúng tệp ảnh đã duyệt. Cảnh "giữ ảnh tĩnh" sẽ bỏ qua.</span>
+      {flowOpen && <FlowImportDialog onClose={() => setFlowOpen(false)} />}
     </>
   )
 }

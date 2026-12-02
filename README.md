@@ -57,23 +57,33 @@ Mỗi dự án có nút **Đóng gói** (góc trên) để mang sang máy khác 
 Sửa `config.toml` (mẫu đầy đủ, có chú thích: [`config.example.toml`](config.example.toml)). **Khóa API chỉ đặt trong
 biến môi trường ở máy chủ**, giao diện không bao giờ nhận khóa. Trang **Cài đặt dịch vụ** trong app hiện trạng thái từng dịch vụ.
 
-| Dịch vụ | Lựa chọn | Cần gì |
-|---|---|---|
-| Viết ý tưởng / kịch bản | `template` (offline, không AI) | — |
-| | `openai_compat` — LLM cục bộ hoặc API chuẩn OpenAI | `base_url`, `model` (+ `OPENAI_API_KEY` nếu dịch vụ cần) |
-| | `anthropic` — Claude API (khuyên dùng cho tiếng Việt) | `ANTHROPIC_API_KEY` |
-| Tạo ảnh | `sketch` (thẻ phác thảo, không AI) | — |
-| | `local_sd` — AI chạy CPU, nhận ảnh tham chiếu | chạy `tools/local_image_server.py` |
-| | `comfyui` — Qwen-Image / Qwen-Image-Edit-2509 (3 ảnh tham chiếu) | ComfyUI trên GPU + workflow trong `workflows/comfyui/` |
-| | `elevenlabs` — Gemini 3.1 Flash Image / Seedream / GPT Image | `ELEVENLABS_API_KEY` có quyền `image_video_generation` |
-| Video từ ảnh | `local_motion` (chuyển động máy quay mô phỏng, **không AI**) | — |
-| | `comfyui` — Wan2.2 TI2V-5B (ảnh làm khung đầu) | ComfyUI trên GPU |
-| | `elevenlabs` — Veo 3.1 / Seedance 2 (`start_frame`, tắt tiếng model) | như trên |
+**Mặc định (config mẫu): AI thật trả phí qua API chính thức.**
+
+| Dịch vụ | Mặc định | Lựa chọn khác | Khóa cần đặt |
+|---|---|---|---|
+| Viết ý tưởng / kịch bản | `openai` — **ChatGPT** (OpenAI API, JSON đúng cấu trúc) | `anthropic` — **Claude** (`claude-opus-5-5`); `openai_compat` LLM cục bộ; `template` | `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` |
+| Tạo ảnh | `gemini` — **Google Gemini / Nano Banana Pro**, gửi kèm tới 6 ảnh tham chiếu nhân vật | `openai` — GPT Image; `elevenlabs`; `comfyui` (GPU); `local_sd` (CPU); `sketch` | `GEMINI_API_KEY` / `OPENAI_API_KEY` |
+| Video từ ảnh | `google` — **Google Veo, cùng model với Google Flow**, ảnh đã duyệt làm khung đầu | `elevenlabs` (Veo/Seedance, hát nhép); `comfyui` Wan2.2 (GPU); `local_motion` (không AI) | `GEMINI_API_KEY` |
+
+- `model = "auto"`: app hỏi danh mục model của nhà cung cấp (miễn phí) và chọn model mới nhất phù hợp; trang **Cài đặt
+  dịch vụ** → **Xem model khả dụng** cho biết đang dùng model nào. Muốn cố định thì ghi tên model trong `config.toml`.
+- Người dựng vẫn chọn được dịch vụ khác ngay trong hộp thoại tạo ảnh / tạo chuyển động / gợi ý.
+- Lỗi do tham số model không hỗ trợ (400, không tính phí) được tự bỏ tham số rồi gửi lại; bị chặn an toàn thì báo rõ
+  bằng tiếng Việt. Ảnh/video trả phí bị gián đoạn giữa lúc gửi chuyển "Chưa rõ", **không tự gửi lại** (không trả tiền 2 lần).
+
+**Google Flow:** Flow là ứng dụng web, **không có API**. App tích hợp theo hai cách:
+1. **Tự động (khuyên dùng):** dịch vụ `google` gọi chính các model Veo của Flow qua Gemini API. Lấy khóa ở Google AI Studio
+   (*Get API key*), bật thanh toán cho dự án Google Cloud. Tính phí theo giây video vào dự án Google Cloud — credit của gói
+   Google AI Pro/Ultra **không** dùng được cho API.
+2. **Thủ công (dùng credit gói Flow):** bước 6 → **Gói Google Flow** (ảnh khung đầu + prompt + hướng dẫn) → làm trong Flow →
+   đặt tên tệp tải về bắt đầu bằng mã cảnh (`C05.mp4`) → **Nhập clip từ Google Flow…**: app gắn đúng cảnh và đúng ảnh đã
+   duyệt. Mỗi cảnh cũng có mục *Làm cảnh này bằng Google Flow* (chép prompt, tải ảnh khung đầu, tải clip lên).
 
 Ví dụ khởi động có khóa:
 ```bash
-export ANTHROPIC_API_KEY=...      # Windows: set ANTHROPIC_API_KEY=...
-export ELEVENLABS_API_KEY=...
+export OPENAI_API_KEY=...         # Windows: set OPENAI_API_KEY=...
+export GEMINI_API_KEY=...
+export ANTHROPIC_API_KEY=...      # nếu dùng Claude
 bash scripts/start.sh
 ```
 Đơn giá ước tính (bảng `[pricing]`) hiện trong hộp thoại xác nhận trước khi gửi: số cảnh, số giây cần tạo, chi phí.

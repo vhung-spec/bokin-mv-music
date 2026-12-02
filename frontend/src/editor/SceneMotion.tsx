@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { api, newKey } from '../api'
 import { ACTIVE, useProject } from '../project'
 import type { ClipVersion, Scene } from '../types'
@@ -73,6 +73,7 @@ export default function SceneMotion({ scene, onMotion }: { scene: Scene; onMotio
         <input ref={fileRef} type="file" accept="video/*" hidden onChange={(e) => e.target.files?.[0] && ctx.run(api.uploadClip(ctx.pid, scene.id, e.target.files[0], img?.id ?? null), 'Đã tải clip lên')} />
         <button className="ghost" onClick={() => pb.playRange(scene.start, scene.end)}>▶ Xem lại đoạn này</button>
       </div>
+      <FlowHelper scene={scene} disabled={!img || d.hold_still} onUpload={() => fileRef.current?.click()} />
       {jobs.map((j) => (
         <div key={j.id} className="job-inline">
           {j.status === 'unknown' ? '⚠' : <span className="spinner" />} {j.message} <progress value={j.progress} max={1} />
@@ -135,6 +136,56 @@ function ClipCard({ c, scene }: { c: ClipVersion; scene: Scene }) {
           <button onClick={() => ctx.run(api.approveClip(ctx.pid, scene.id, c.id), `Đã chọn clip v${c.version}`)}>Chọn bản này</button>
         )}
       </div>
+    </div>
+  )
+}
+
+/** Làm cảnh này bằng Google Flow (thủ công, dùng credit gói Google AI): ảnh khung đầu + prompt + tải clip về. */
+function FlowHelper({ scene, disabled, onUpload }: { scene: Scene; disabled: boolean; onUpload: () => void }) {
+  const ctx = useProject()
+  const [info, setInfo] = useState<Awaited<ReturnType<typeof api.flowScene>> | null>(null)
+  const [copied, setCopied] = useState(false)
+  const open = async () => {
+    if (info) return setInfo(null)
+    try {
+      setInfo(await api.flowScene(ctx.pid, scene.id))
+    } catch (e: any) {
+      alert(e.message)
+    }
+  }
+  const copy = async () => {
+    if (!info) return
+    try {
+      await navigator.clipboard.writeText(info.prompt)
+    } catch {
+      const t = document.createElement('textarea')
+      t.value = info.prompt
+      document.body.appendChild(t)
+      t.select()
+      document.execCommand('copy')
+      t.remove()
+    }
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
+  }
+  return (
+    <div className="flow-helper">
+      <button className="ghost small" disabled={disabled} onClick={open}>{info ? '▾' : '▸'} Làm cảnh này bằng Google Flow (thủ công)</button>
+      {info && (
+        <div className="flow-box small">
+          <ol>
+            <li>
+              <a href={info.image_url ?? '#'} download={`${info.code}_${scene.id}.png`}>Tải ảnh khung đầu {info.code}</a> → trong Flow chọn
+              <b> Frames to Video</b>, tải ảnh này làm khung đầu, tỷ lệ 16:9, thời lượng <b>{info.flow_seconds}s</b> (cảnh cần {info.seconds.toFixed(1)}s).
+            </li>
+            <li>Dán prompt: <button className="small" onClick={copy}>{copied ? '✓ Đã chép' : 'Chép prompt'}</button>
+              <div className="prompt-preview">{info.prompt}</div>
+            </li>
+            <li><a href={info.flow_url} target="_blank" rel="noreferrer">Mở Google Flow ↗</a> → tạo, tải MP4 về, đặt tên bắt đầu bằng <code>{info.code}</code>.</li>
+            <li><button className="small" onClick={onUpload}>Tải clip từ Flow lên cho cảnh này…</button> (gắn với ảnh đã duyệt hiện tại)</li>
+          </ol>
+        </div>
+      )}
     </div>
   )
 }

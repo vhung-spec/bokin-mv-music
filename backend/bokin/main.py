@@ -46,7 +46,7 @@ def _register_handlers() -> None:
         prov = job.get("provider") or ""
         if prov in ("sketch", "template"):
             return "fast"
-        if prov in ("comfyui", "elevenlabs", "anthropic", "youtube"):
+        if prov in ("comfyui", "elevenlabs", "anthropic", "youtube", "gemini", "google", "openai"):
             return "remote"
         return "local"
     m.lane_of = lane
@@ -121,6 +121,22 @@ def settings():
     return {"providers": {svc: list_providers(svc) for svc in ("script", "image", "video")},
             "pricing": s.get("pricing"), "export": s.get("export"), "config_file": str(s.path),
             "config_exists": s.path.exists(), "data_dir": str(s.data_dir)}
+
+
+@app.get("/api/settings/models")
+def provider_models(service: str, provider: str):
+    """Danh sách model mà khóa API của dịch vụ được dùng (gọi danh mục model miễn phí của nhà cung cấp)."""
+    from .providers import get_provider
+    from .providers.base import ProviderError
+    prov = get_provider(service, provider)
+    if not hasattr(prov, "available_models"):
+        return {"models": [], "selected": prov.cfg.get("model"), "error": "Dịch vụ này không có danh mục model"}
+    try:
+        models = prov.available_models()
+        sel = prov.model() if hasattr(prov, "model") else prov.cfg.get("model")
+        return {"models": models, "selected": sel, "configured": prov.cfg.get("model", "auto")}
+    except ProviderError as e:
+        return {"models": [], "selected": None, "configured": prov.cfg.get("model", "auto"), "error": str(e)}
 
 
 @app.post("/api/settings/check-comfyui")
@@ -294,6 +310,21 @@ def cost_report_csv(month: str | None = None):
     from fastapi.responses import Response
     return Response(metrics.cost_csv(month), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="chi_phi_{month or "tat_ca"}.csv"'})
+
+
+# ------------------------------------------------------------------ Google Flow (thủ công)
+
+@app.get("/api/projects/{pid}/flow-pack")
+def flow_pack_download(pid: str, scenes: str = ""):
+    from . import flow_pack
+    out = flow_pack.build_pack(pid, [x for x in scenes.split(",") if x] or None)
+    return FileResponse(out, filename=out.name, media_type="application/zip")
+
+
+@app.get("/api/projects/{pid}/scenes/{sid}/flow")
+def flow_scene(pid: str, sid: str):
+    from . import flow_pack
+    return flow_pack.scene_info(pid, sid)
 
 
 # ------------------------------------------------------------------ YouTube

@@ -35,7 +35,7 @@ Cài đặt nhanh để dùng thử: xem [`README.md`](../README.md).
 | Thứ | Ở đâu | Ghi chú |
 |---|---|---|
 | Cấu hình | `config.toml` ở gốc repo (hoặc đường dẫn trong `BOKIN_CONFIG`) | Không chứa khóa API. Mẫu: `config.example.toml` |
-| Khóa API | Biến môi trường `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `OPENAI_API_KEY` | `.env` (Docker), `/etc/bokin-mv-studio.env` (systemd), biến của dịch vụ (Windows) |
+| Khóa API | Biến môi trường `OPENAI_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY` | `.env` (Docker), `/etc/bokin-mv-studio.env` (systemd), biến của dịch vụ (Windows) |
 | Thư mục dữ liệu | `data/` (đổi bằng `[server] data_dir` hoặc biến `BOKIN_DATA_DIR`) | Docker: `./data` trên máy chủ = `/data` trong container |
 | CSDL | `data/bokin.db` (SQLite, chế độ WAL) + `bokin.db-wal`, `bokin.db-shm` | **Không chép riêng `bokin.db`** — dữ liệu mới có thể còn nằm trong `-wal` (kể cả sau khi tắt app). Dùng `scripts/backup.*` |
 | Media dự án | `data/projects/<id>/{audio,refs,images,clips,exports}` | Giữ mọi phiên bản ảnh/clip, mọi MP4 đã xuất |
@@ -61,7 +61,9 @@ cat > .env <<EOF
 BOKIN_UID=$(id -u)
 BOKIN_GID=$(id -g)
 # BOKIN_PORT=8000
-# ANTHROPIC_API_KEY=...
+# OPENAI_API_KEY=...       (ChatGPT viết kịch bản, GPT Image)
+# GEMINI_API_KEY=...       (ảnh Gemini + video Veo — model của Google Flow)
+# ANTHROPIC_API_KEY=...    (Claude, nếu dùng)
 # ELEVENLABS_API_KEY=...
 EOF
 chmod 600 .env                            # .env chứa khóa API: chỉ chủ sở hữu đọc được
@@ -141,7 +143,7 @@ sudo -u bokin bash /opt/bokin-mv-music/scripts/install.sh        # tạo backend
 
 # Khóa API (nếu dùng) — file chỉ root đọc, systemd nạp trước khi hạ quyền xuống user bokin
 sudo install -m 600 -o root -g root /dev/null /etc/bokin-mv-studio.env
-sudo nano /etc/bokin-mv-studio.env       # ANTHROPIC_API_KEY=...   (mỗi dòng KEY=giá-trị, không "export")
+sudo nano /etc/bokin-mv-studio.env       # OPENAI_API_KEY=... GEMINI_API_KEY=... (mỗi dòng KEY=giá-trị, không "export")
 
 sudo cp /opt/bokin-mv-music/deploy/bokin-mv-studio.service /etc/systemd/system/
 sudo systemctl daemon-reload
@@ -184,7 +186,7 @@ nssm set BokinMVStudio AppDirectory "$repo\backend"
 nssm set BokinMVStudio DisplayName "BOKIN MV Studio"
 nssm set BokinMVStudio Start SERVICE_AUTO_START
 # Biến môi trường: lệnh này GHI ĐÈ toàn bộ danh sách -> luôn ghi đủ mọi biến trong một lệnh
-nssm set BokinMVStudio AppEnvironmentExtra PYTHONUTF8=1 ANTHROPIC_API_KEY=sk-... ELEVENLABS_API_KEY=...
+nssm set BokinMVStudio AppEnvironmentExtra PYTHONUTF8=1 OPENAI_API_KEY=sk-... GEMINI_API_KEY=... ANTHROPIC_API_KEY=...
 # Nhật ký ra tệp, xoay vòng 10 MB
 nssm set BokinMVStudio AppStdout "$logs\app.log"
 nssm set BokinMVStudio AppStderr "$logs\app.log"

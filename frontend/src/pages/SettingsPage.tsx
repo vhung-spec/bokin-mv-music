@@ -76,7 +76,10 @@ export default function SettingsPage() {
                         <td>{p.is_ai ? 'AI' : 'Không AI'}</td>
                         <td>{p.paid ? 'Có' : 'Không'}</td>
                         <td>{p.price ? `${p.price} ${s.pricing.currency}${svc === 'video' ? '/giây' : svc === 'image' ? '/ảnh' : '/lần'}` : '—'}</td>
-                        <td className={p.available ? 'ok' : 'warn'}>{p.available ? '✓ ' : '✗ '}{p.status}</td>
+                        <td className={p.available ? 'ok' : 'warn'}>
+                          {p.available ? '✓ ' : '✗ '}{p.status}
+                          {['gemini', 'google', 'openai'].includes(p.name) && <ModelList service={svc} provider={p.name} />}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -86,6 +89,31 @@ export default function SettingsPage() {
           </>
         )}
       </main>
+    </div>
+  )
+}
+
+function ModelList({ service, provider }: { service: string; provider: string }) {
+  const [d, setD] = useState<{ models: string[]; selected: string | null; configured?: string; error?: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  if (!d)
+    return (
+      <div>
+        <button className="ghost small" disabled={busy} onClick={async () => {
+          setBusy(true)
+          try { setD(await api.providerModels(service, provider)) } finally { setBusy(false) }
+        }}>{busy ? 'Đang hỏi nhà cung cấp…' : 'Xem model khả dụng'}</button>
+      </div>
+    )
+  return (
+    <div className="small model-list">
+      {d.error ? <span className="warn">{d.error}</span> : (
+        <>
+          <div>Cấu hình: <code>{d.configured}</code> → đang dùng <b>{d.selected}</b></div>
+          <div className="muted">Có {d.models.length} model: {d.models.slice(0, 40).map((m) => <code key={m} className={m === d.selected ? 'sel' : ''}>{m}</code>)}</div>
+          <div className="muted">Đổi model: sửa <code>model</code> trong mục [{service}.{provider}] của config.toml (để "auto" thì app tự chọn).</div>
+        </>
+      )}
     </div>
   )
 }

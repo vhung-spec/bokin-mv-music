@@ -8,10 +8,16 @@ from typing import Callable
 
 class ProviderError(RuntimeError):
     """Lỗi từ dịch vụ (thông điệp tiếng Việt, hiển thị cho người dùng)."""
+    definitive = False   # True: dịch vụ đã trả lời rõ ràng (không cần "Kiểm tra trạng thái")
+
+
+class ProviderRejected(ProviderError):
+    """Dịch vụ đã nhận và trả lời từ chối / không tạo được (lỗi tham số, chặn an toàn, hết hạn mức...)."""
+    definitive = True
 
 
 class ProviderNotConfigured(ProviderError):
-    pass
+    definitive = True
 
 
 Progress = Callable[[float, str], None]

@@ -158,3 +158,40 @@ Số liệu gốc nằm trong `docs/nghiem_thu/*.json`, ảnh chụp màn hình 
 
 PostgreSQL thay SQLite và lưu media trên MinIO/S3 chỉ cần khi chạy nhiều máy chủ; hiện một máy chủ + một worker là đủ cho
 quy mô nội bộ. Hàng đợi đã tách được ra tiến trình riêng (`[workers] embedded = false`).
+
+## 9. Dịch vụ AI trả phí (ảnh, video Google Flow, ChatGPT/Claude)
+
+Theo yêu cầu: ảnh tạo bằng AI thật trả phí, video tích hợp Google Flow, kịch bản bằng ChatGPT hoặc Claude. Cấu hình
+mẫu (`config.example.toml`) nay mặc định dùng các dịch vụ này.
+
+| Việc | Dịch vụ | Cách gọi | Đã kiểm tra |
+|---|---|---|---|
+| Kịch bản | **ChatGPT** (`openai`) — mặc định | OpenAI Chat Completions, Structured Outputs (JSON schema strict), `max_completion_tokens`, `reasoning_effort` | Giả lập: đúng định dạng, đúng `scene_id`, tự bỏ tham số model không nhận |
+| Kịch bản | **Claude** (`anthropic`) | SDK chính thức, `claude-opus-5-5`, JSON schema, effort, fallback phía máy chủ khi bị từ chối | Kiểm tra định dạng yêu cầu bằng transport giả (giai đoạn 1) |
+| Ảnh | **Google Gemini / Nano Banana Pro** (`gemini`) — mặc định | Gemini API `generateContent`, 16:9, 2K, gửi kèm tới 6 ảnh tham chiếu nhân vật/bối cảnh | Giả lập: ảnh tham chiếu gửi thật, cắt về 16:9, báo lỗi khi bị chặn an toàn |
+| Ảnh | **GPT Image** (`openai`) | `images/edits` (có ảnh tham chiếu) hoặc `images/generations` | Giả lập |
+| Video | **Google Veo — model của Google Flow** (`google`) — mặc định | Gemini API `predictLongRunning`, ảnh đã duyệt làm khung đầu, 1080p × 8 giây, theo dõi operation, tải video | Giả lập: đúng tệp ảnh đã duyệt, bấm 2 lần không gửi 2 lượt, tự bỏ tham số không hỗ trợ, video bị lọc báo rõ |
+| Video | **Google Flow thủ công** | Gói ảnh khung đầu + prompt + hướng dẫn; nhập nhiều clip, tự gắn cảnh theo mã `Cxx` | Chạy thật (không cần khóa) |
+
+**Google Flow không có API chính thức.** Hai đường tích hợp: (1) gọi chính model Veo của Flow qua Gemini API — tự động,
+tính phí theo giây vào dự án Google Cloud; (2) làm thủ công trong Flow bằng credit gói Google AI Pro/Ultra rồi nhập clip
+về. Không dùng các dịch vụ "Flow API" của bên thứ ba (điều khiển tài khoản Flow cá nhân): trái điều khoản của Google,
+có thể bị khóa tài khoản.
+
+**Tên model:** Google và OpenAI đổi tên model liên tục (cuối 2026: Veo 3.1 / Gemini Omni Flash; Nano Banana Pro / 2;
+GPT-5.x, GPT Image 2.x). Vì vậy `model = "auto"`: app đọc danh mục model của tài khoản (miễn phí) và chọn theo danh sách
+ưu tiên; trang **Cài đặt dịch vụ → Xem model khả dụng** cho biết model đang dùng. Dịch vụ video chỉ chọn model hỗ trợ
+`predictLongRunning` (giao thức Veo); nếu sau này Google chỉ còn model video theo giao thức khác, trang Cài đặt sẽ báo
+"không có model phù hợp" thay vì gọi sai.
+
+**An toàn chi phí:** yêu cầu bị từ chối vì tham số (400) không tính phí và được tự sửa rồi gửi lại một lần; ảnh/video
+trả phí đang gửi mà app tắt thì tác vụ chuyển "Chưa rõ", không tự gửi lại; ngân sách dự án chặn yêu cầu vượt mức.
+
+**Chưa gọi thật được trong phiên làm việc này:**
+- OpenAI: khóa đã lưu vào môi trường cloud nhưng máy chủ OpenAI vẫn báo thiếu xác thực (khóa chưa được chèn) — cần kiểm
+  tra lại khóa trong cài đặt môi trường.
+- Gemini: khóa dùng header `x-goog-api-key`, không lưu qua biểu mẫu được; phải thêm trong cài đặt môi trường.
+- Claude: khóa Anthropic chỉ đặt được dưới dạng biến môi trường `ANTHROPIC_API_KEY` trong cài đặt môi trường.
+
+Trên máy chủ của BOKIN: đặt `OPENAI_API_KEY`, `GEMINI_API_KEY` (và `ANTHROPIC_API_KEY` nếu dùng Claude) rồi mở
+**Cài đặt dịch vụ**: mỗi dịch vụ hiện "✓ Sẵn sàng — model …" là đã gọi được thật.

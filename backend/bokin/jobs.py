@@ -178,7 +178,8 @@ class JobManager:
             cur = ctx.job
             status = "failed"
             msg = str(e)[:1500]
-            if cur["status"] == "submitting" and cur["paid"] and not cur.get("provider_job_id"):
+            if cur["status"] == "submitting" and cur["paid"] and not cur.get("provider_job_id") \
+                    and not getattr(e, "definitive", False):
                 status = "unknown"
                 msg = f"Lỗi khi gửi, chưa rõ dịch vụ đã nhận hay chưa: {msg}"
             self.db.update("jobs", job_id, {"status": status, "error": msg, "message": msg[:300],

@@ -148,6 +148,24 @@ def new_id(prefix: str) -> str:
     return f"{prefix}_{secrets.token_hex(5)}"
 
 
+class Result:
+    """Kết quả câu lệnh đã đọc xong (an toàn khi dùng chung kết nối giữa nhiều luồng)."""
+
+    def __init__(self, cur: sqlite3.Cursor):
+        self.rows = cur.fetchall() if cur.description else []
+        self.rowcount = cur.rowcount
+        self.lastrowid = cur.lastrowid
+
+    def fetchone(self):
+        return self.rows[0] if self.rows else None
+
+    def fetchall(self):
+        return list(self.rows)
+
+    def __iter__(self):
+        return iter(self.rows)
+
+
 class Database:
     def __init__(self, path: Path):
         self.path = path
@@ -187,9 +205,11 @@ class Database:
                 out[k] = v
         return out
 
-    def execute(self, sql: str, params: Iterable[Any] = ()) -> sqlite3.Cursor:
+    def execute(self, sql: str, params: Iterable[Any] = ()) -> "Result":
+        # đọc hết kết quả TRONG khóa: kết nối dùng chung giữa các luồng tác vụ, đọc ngoài khóa có thể
+        # lẫn với câu lệnh của luồng khác
         with self.lock:
-            return self.conn.execute(sql, tuple(params))
+            return Result(self.conn.execute(sql, tuple(params)))
 
     def insert(self, table: str, values: dict) -> dict:
         vals = self._encode(table, values)

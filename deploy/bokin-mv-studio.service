@@ -26,7 +26,7 @@ WorkingDirectory=/opt/bokin-mv-music/backend
 Environment=PYTHONUNBUFFERED=1
 #Environment=BOKIN_CONFIG=/opt/bokin-mv-music/config.toml
 #Environment=BOKIN_DATA_DIR=/srv/bokin/data
-# Khóa API, mỗi dòng KEY=giá trị: ANTHROPIC_API_KEY=..., ELEVENLABS_API_KEY=..., OPENAI_API_KEY=...
+# Khóa API, mỗi dòng KEY=giá trị: OPENAI_API_KEY=..., GEMINI_API_KEY=..., ANTHROPIC_API_KEY=..., ELEVENLABS_API_KEY=...
 # Dấu "-" = không báo lỗi nếu chưa có file. File chỉ root đọc được (chmod 600).
 EnvironmentFile=-/etc/bokin-mv-studio.env
 ExecStart=/opt/bokin-mv-music/backend/.venv/bin/python -m bokin.main

@@ -1,4 +1,4 @@
-"""Máy chủ GIẢ LẬP ComfyUI + ElevenLabs Flows + YouTube để kiểm thử tích hợp (không tạo nội dung AI thật).
+"""Máy chủ GIẢ LẬP ComfyUI + ElevenLabs Flows + YouTube + Google Gemini API (ảnh, Veo) + OpenAI API để kiểm thử tích hợp (không tạo nội dung AI thật).
 
 - Kiểm tra định dạng yêu cầu (workflow không còn placeholder, ảnh đầu vào được tải lên,
   start_frame có ảnh, generate_audio=false...).
@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import base64
 import io
+import json
 import subprocess
 import tempfile
 import threading
@@ -257,6 +258,195 @@ async def yt_captions(request: Request):
     if not ok:
         raise HTTPException(400, "Thiếu phụ đề")
     return {"id": "cap1"}
+
+
+# ------------------------------------------------------------------ Google Gemini API (giả lập)
+GEMINI_MODELS = [
+    {"name": "models/gemini-3-pro-image-preview", "supportedGenerationMethods": ["generateContent"]},
+    {"name": "models/gemini-3.1-flash-image", "supportedGenerationMethods": ["generateContent"]},
+    {"name": "models/gemini-3-pro", "supportedGenerationMethods": ["generateContent", "countTokens"]},
+    {"name": "models/veo-3.1-generate-preview", "supportedGenerationMethods": ["predictLongRunning"]},
+    {"name": "models/veo-3.1-fast-generate-preview", "supportedGenerationMethods": ["predictLongRunning"]},
+]
+
+
+def _g_auth(request: Request):
+    if not request.headers.get("x-goog-api-key"):
+        raise HTTPException(401, "missing key")
+
+
+def _g_err(code: int, msg: str):
+    return JSONResponse({"error": {"code": code, "message": msg, "status": "INVALID_ARGUMENT"}}, status_code=code)
+
+
+@app.get("/v1beta/models")
+def g_models(request: Request):
+    _g_auth(request)
+    return {"models": GEMINI_MODELS}
+
+
+@app.post("/v1beta/models/{model_action}")
+async def g_model_action(model_action: str, request: Request):
+    _g_auth(request)
+    model, _, action = model_action.partition(":")
+    body = await request.json()
+    if action == "generateContent":
+        parts = body["contents"][0]["parts"]
+        imgs = [p for p in parts if "inline_data" in p or "inlineData" in p]
+        text = " ".join(p.get("text", "") for p in parts)
+        gc = body.get("generationConfig") or {}
+        _log("g_image", {"model": model, "refs": len(imgs), "aspect": (gc.get("imageConfig") or {}).get("aspectRatio"),
+                         "size": (gc.get("imageConfig") or {}).get("imageSize"), "modalities": gc.get("responseModalities"),
+                         "ref_bytes": [len(base64.b64decode((p.get("inline_data") or p.get("inlineData"))["data"])) for p in imgs]})
+        if "BLOCKME" in text:
+            return {"promptFeedback": {"blockReason": "SAFETY"}}
+        out = WORK / "output" / f"g_{uuid.uuid4().hex[:8]}.png"
+        _make_image(text[:200], out, size=(1408, 768))
+        return {"candidates": [{"content": {"parts": [{"text": "Here is the image"},
+                                                      {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(out.read_bytes()).decode()}}]},
+                                "finishReason": "STOP"}],
+                "usageMetadata": {"promptTokenCount": 1200, "candidatesTokenCount": 1120, "totalTokenCount": 2320}}
+    if action == "predictLongRunning":
+        inst = body["instances"][0]
+        params = body.get("parameters") or {}
+        if "seed" in params and STATE.get("veo_reject_seed", True):
+            return _g_err(400, 'Invalid JSON payload received. Unknown name "seed" at \'parameters\': Cannot find field.')
+        img = inst.get("image") or {}
+        if "inlineData" in img:
+            raw, form = base64.b64decode(img["inlineData"]["data"]), "inlineData"
+        elif "bytesBase64Encoded" in img:
+            raw, form = base64.b64decode(img["bytesBase64Encoded"]), "bytesBase64Encoded"
+        else:
+            return _g_err(400, "image is required for image-to-video")
+        dur = int(params.get("durationSeconds", 8))
+        if dur not in (4, 6, 8) or (params.get("resolution") == "1080p" and dur != 8):
+            return _g_err(400, f"durationSeconds {dur} not supported for resolution {params.get('resolution')}")
+        oid = uuid.uuid4().hex[:12]
+        src = WORK / "input" / f"veo_{oid}.png"
+        src.write_bytes(raw)
+        with LOCK:
+            STATE.setdefault("veo", {})[oid] = {"t": time.time(), "dur": dur, "prompt": inst.get("prompt", ""), "src": str(src)}
+        _log("g_veo", {"model": model, "image_form": form, "image_bytes": len(raw), "params": params,
+                       "prompt": inst.get("prompt", "")[:300]})
+        return {"name": f"models/{model}/operations/{oid}"}
+    return _g_err(404, f"unknown action {action}")
+
+
+@app.get("/v1beta/models/{model}/operations/{oid}")
+def g_operation(model: str, oid: str, request: Request):
+    _g_auth(request)
+    op = STATE.get("veo", {}).get(oid)
+    if not op:
+        raise HTTPException(404)
+    name = f"models/{model}/operations/{oid}"
+    if time.time() - op["t"] < STATE["delay"]:
+        return {"name": name, "done": False}
+    if "BLOCKME" in op["prompt"]:
+        return {"name": name, "done": True, "response": {"generateVideoResponse": {
+            "raiMediaFilteredCount": 1, "raiMediaFilteredReasons": ["Video bị lọc (giả lập)"]}}}
+    base = str(request.base_url).rstrip("/")
+    return {"name": name, "done": True, "response": {"@type": "type.googleapis.com/google.ai.generativelanguage.v1beta.PredictLongRunningResponse",
+            "generateVideoResponse": {"generatedSamples": [{"video": {"uri": f"{base}/v1beta/files/{oid}:download?alt=media"}}]}}}
+
+
+@app.get("/v1beta/files/{fid}")
+def g_download(fid: str, request: Request):
+    _g_auth(request)
+    oid = fid.split(":")[0]
+    op = STATE.get("veo", {}).get(oid)
+    if not op:
+        raise HTTPException(404)
+    out = WORK / "output" / f"veo_{oid}.mp4"
+    if not out.exists():
+        _make_video(Path(op["src"]), op["dur"] * 24, out)
+    return FileResponse(out, media_type="video/mp4")
+
+
+# ------------------------------------------------------------------ OpenAI API (giả lập)
+OPENAI_MODELS = ["gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gpt-image-2", "gpt-image-1.5", "text-embedding-3-large", "tts-1"]
+
+
+def _o_auth(request: Request):
+    if not (request.headers.get("authorization") or "").startswith("Bearer "):
+        raise HTTPException(401, "Missing bearer authentication in header")
+
+
+def _o_err(msg: str, param: str):
+    return JSONResponse({"error": {"message": msg, "type": "invalid_request_error", "param": param,
+                                   "code": "unsupported_parameter"}}, status_code=400)
+
+
+def _fake(schema: dict, ids: list[str], depth: int = 0):
+    t = schema.get("type")
+    if t == "object":
+        return {k: (ids.pop(0) if k == "scene_id" and ids else _fake(v, ids, depth + 1)) for k, v in schema["properties"].items()}
+    if t == "array":
+        n = len(ids) if ids and "scene_id" in json.dumps(schema["items"]) else 3
+        return [_fake(schema["items"], ids, depth + 1) for _ in range(n)]
+    return "Mẹ đặt bát cơm lên bàn (giả lập)"
+
+
+@app.get("/v1/models")
+def o_models(request: Request):
+    _o_auth(request)
+    return {"object": "list", "data": [{"id": m, "object": "model"} for m in OPENAI_MODELS]}
+
+
+@app.post("/v1/chat/completions")
+async def o_chat(request: Request):
+    _o_auth(request)
+    body = await request.json()
+    if "temperature" in body:
+        return _o_err("Unsupported value: 'temperature' does not support 0.8 with this model.", "temperature")
+    if "max_tokens" in body:
+        return _o_err("Unsupported parameter: 'max_tokens'. Use 'max_completion_tokens' instead.", "max_tokens")
+    rf = body.get("response_format") or {}
+    js = rf.get("json_schema") or {}
+    user = body["messages"][-1]["content"]
+    _log("o_chat", {"model": body.get("model"), "rf_type": rf.get("type"), "strict": js.get("strict"), "name": js.get("name"),
+                    "max_completion_tokens": body.get("max_completion_tokens"), "reasoning_effort": body.get("reasoning_effort"),
+                    "system_vi": "tiếng Việt" in body["messages"][0]["content"]})
+    import re as _re
+    ids = list(dict.fromkeys(_re.findall(r"sc_[0-9a-f]{6,}", user)))
+    content = json.dumps(_fake(js["schema"], ids), ensure_ascii=False) if js.get("schema") else "{}"
+    return {"id": "chatcmpl-mock", "model": body.get("model"), "choices": [{"index": 0, "finish_reason": "stop",
+            "message": {"role": "assistant", "content": content, "refusal": None}}],
+            "usage": {"prompt_tokens": 900, "completion_tokens": 700, "total_tokens": 1600}}
+
+
+def _o_image_resp(prompt: str):
+    out = WORK / "output" / f"o_{uuid.uuid4().hex[:8]}.png"
+    _make_image(prompt[:200], out, size=(1536, 1024))
+    return {"created": int(time.time()), "data": [{"b64_json": base64.b64encode(out.read_bytes()).decode()}],
+            "usage": {"input_tokens": 300, "output_tokens": 6000}}
+
+
+@app.post("/v1/images/generations")
+async def o_img_gen(request: Request):
+    _o_auth(request)
+    body = await request.json()
+    _log("o_image", {"mode": "generations", "model": body.get("model"), "size": body.get("size"), "refs": 0,
+                     "quality": body.get("quality")})
+    return _o_image_resp(body.get("prompt", ""))
+
+
+@app.post("/v1/images/edits")
+async def o_img_edit(request: Request):
+    _o_auth(request)
+    form = await request.form()
+    imgs = form.getlist("image[]")
+    if "input_fidelity" in form and STATE.get("openai_reject_fidelity"):
+        return _o_err("Unknown parameter: 'input_fidelity'.", "input_fidelity")
+    sizes = [len(await f.read()) for f in imgs]
+    _log("o_image", {"mode": "edits", "model": form.get("model"), "size": form.get("size"), "refs": len(imgs),
+                     "ref_bytes": sizes, "fidelity": form.get("input_fidelity")})
+    return _o_image_resp(form.get("prompt", ""))
+
+
+@app.post("/_mock/state")
+async def set_state(request: Request):
+    STATE.update(await request.json())
+    return {"ok": True}
 
 
 @app.get("/_files/{name}")

@@ -47,6 +47,14 @@ model = "veo-3.1-fast-generate-001"
 elevenlabs = 0.15
 [jobs]
 poll_seconds = 0.3
+[image.gemini]
+base_url = "{mock_url}"
+[video.google]
+base_url = "{mock_url}"
+[image.openai]
+base_url = "{mock_url}/v1"
+[script.openai]
+base_url = "{mock_url}/v1"
 [auth]
 enabled = false
 [youtube]
@@ -57,6 +65,8 @@ api_base = "{mock_url}"
     os.environ["BOKIN_DATA_DIR"] = tmp
     os.environ["BOKIN_CONFIG"] = str(cfg)
     os.environ["ELEVENLABS_API_KEY"] = "test-key"
+    os.environ["GEMINI_API_KEY"] = "test-gemini-key"
+    os.environ["OPENAI_API_KEY"] = "sk-test"
     from bokin import config, db, jobs
     config.reset_settings()
     db.reset_db()

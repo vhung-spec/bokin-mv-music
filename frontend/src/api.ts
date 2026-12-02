@@ -167,6 +167,11 @@ export const api = {
   ytThumbnail: (pid: string, scene_id: string | null, title: string) =>
     req<{ path: string; url: string }>('POST', `${P(pid)}/youtube/thumbnail`, { scene_id, title }),
   ytUpload: (pid: string, body: object) => req<Job>('POST', `${P(pid)}/youtube`, body),
+  flowScene: (pid: string, sid: string) =>
+    req<{ code: string; prompt: string; seconds: number; flow_seconds: number; image_url: string | null; image_id: string | null; flow_url: string }>('GET', `${P(pid)}/scenes/${sid}/flow`),
+  flowPackUrl: (pid: string, sceneIds: string[] = []) => `${P(pid)}/flow-pack${sceneIds.length ? `?scenes=${sceneIds.join(',')}` : ''}`,
+  providerModels: (service: string, provider: string) =>
+    req<{ models: string[]; selected: string | null; configured?: string; error?: string }>('GET', `/api/settings/models?service=${service}&provider=${provider}`),
   jobs: (pid: string, active = false) => req<Job[]>('GET', `${P(pid)}/jobs${active ? '?active=true' : ''}`),
   cancelJob: (jid: string) => req<Job>('POST', `/api/jobs/${jid}/cancel`),
   checkJob: (jid: string) => req<{ job: Job; found: boolean | null; message: string }>('POST', `/api/jobs/${jid}/check`),

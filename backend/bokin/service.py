@@ -751,6 +751,10 @@ def _media_job(ctx: JobContext, service: str, build_req, out_path: Path, timeout
         ctx.set_status("downloading", "Đang tải kết quả về")
         res = prov.fetch(pjid, out_path)
     else:
+        if prov.paid:
+            # dịch vụ trả phí chạy đồng bộ (không có mã yêu cầu): ghi "đang gửi" trước khi gọi để
+            # nếu app tắt giữa chừng thì tác vụ chuyển "Chưa rõ", KHÔNG tự gửi lại (tránh trả tiền hai lần)
+            ctx.mark_submitting()
         res = prov.run(req, out_path, ctx.progress)
     return prov, res
 

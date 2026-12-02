@@ -3,18 +3,21 @@ from __future__ import annotations
 
 from ..config import get_settings
 from .base import BaseProvider, ProviderError, ProviderNotConfigured  # noqa: F401
+from .google import GeminiImageProvider, GoogleVideoProvider
 from .image_basic import LocalSDImageProvider, SketchImageProvider
+from .openai_api import OpenAIImageProvider, OpenAIScriptProvider
 from .remote import ComfyImageProvider, ComfyVideoProvider, ElevenLabsImageProvider, ElevenLabsVideoProvider
 from .script_llm import AnthropicScriptProvider, OpenAICompatScriptProvider
 from .script_template import TemplateScriptProvider
 from .video_local import LocalMotionProvider
 
 REGISTRY: dict[str, dict[str, type[BaseProvider]]] = {
-    "script": {"template": TemplateScriptProvider, "openai_compat": OpenAICompatScriptProvider,
-               "anthropic": AnthropicScriptProvider},
-    "image": {"sketch": SketchImageProvider, "local_sd": LocalSDImageProvider, "comfyui": ComfyImageProvider,
-              "elevenlabs": ElevenLabsImageProvider},
-    "video": {"local_motion": LocalMotionProvider, "comfyui": ComfyVideoProvider, "elevenlabs": ElevenLabsVideoProvider},
+    "script": {"template": TemplateScriptProvider, "anthropic": AnthropicScriptProvider, "openai": OpenAIScriptProvider,
+               "openai_compat": OpenAICompatScriptProvider},
+    "image": {"sketch": SketchImageProvider, "gemini": GeminiImageProvider, "openai": OpenAIImageProvider,
+              "elevenlabs": ElevenLabsImageProvider, "comfyui": ComfyImageProvider, "local_sd": LocalSDImageProvider},
+    "video": {"local_motion": LocalMotionProvider, "google": GoogleVideoProvider, "elevenlabs": ElevenLabsVideoProvider,
+              "comfyui": ComfyVideoProvider},
 }
 
 

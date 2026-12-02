@@ -20,12 +20,20 @@ fade_seconds = 0.5      # độ dài hiệu ứng "mờ từ đen / về đen" k
 
 # ---------------------------------------------------------------------
 # 1) DỊCH VỤ VIẾT Ý TƯỞNG / KỊCH BẢN
+#    openai        : ChatGPT qua OpenAI API — cần OPENAI_API_KEY
+#    anthropic     : Claude qua Claude API — cần ANTHROPIC_API_KEY
+#    openai_compat : LLM cục bộ (llama.cpp / Ollama / LM Studio)
 #    template      : mẫu gợi ý offline, không dùng AI (luôn chạy được)
-#    openai_compat : LLM cục bộ (llama.cpp / Ollama / LM Studio) hoặc dịch vụ chuẩn OpenAI
-#    anthropic     : Claude API (khuyên dùng cho tiếng Việt) — cần ANTHROPIC_API_KEY
+#    (người dựng vẫn chọn được dịch vụ khác ngay trong hộp thoại, không cần sửa file)
 # ---------------------------------------------------------------------
 [script]
-provider = "template"
+provider = "openai"
+
+[script.openai]
+model = "auto"                # "auto" = model GPT mới nhất mà khóa được dùng; hoặc ghi cụ thể, vd "gpt-5.5"
+api_key_env = "OPENAI_API_KEY"
+reasoning_effort = "medium"   # low | medium | high (model không hỗ trợ thì app tự bỏ)
+max_tokens = 16000
 
 [script.openai_compat]
 base_url = "http://127.0.0.1:8081/v1"   # Ollama: http://127.0.0.1:11434/v1
@@ -45,13 +53,26 @@ max_tokens = 16000
 
 # ---------------------------------------------------------------------
 # 2) DỊCH VỤ TẠO ẢNH
-#    sketch     : thẻ phác thảo có chữ, không AI (luôn chạy được)
-#    local_sd   : AI chạy CPU trên máy chủ (tools/local_image_server.py)
-#    comfyui    : ComfyUI trên GPU, workflow Qwen-Image / Qwen-Image-Edit-2509
-#    elevenlabs : ElevenLabs Flows (Gemini 3.1 Flash Image, Seedream, GPT Image) — cần quyền image_video_generation
+#    gemini     : Google Gemini (Nano Banana) — ảnh AI trả phí, giữ mặt theo ảnh tham chiếu — cần GEMINI_API_KEY
+#    openai     : OpenAI GPT Image — ảnh AI trả phí — cần OPENAI_API_KEY
+#    elevenlabs : ElevenLabs Flows (Gemini / Seedream / GPT Image) — cần quyền image_video_generation
+#    comfyui    : ComfyUI trên GPU riêng (Qwen-Image)  ·  local_sd: AI chạy CPU  ·  sketch: phác thảo, không AI
 # ---------------------------------------------------------------------
 [image]
-provider = "sketch"
+provider = "gemini"
+
+[image.gemini]
+model = "auto"          # "auto" = ưu tiên gemini-3-pro-image (Nano Banana Pro); hoặc ghi cụ thể
+api_key_env = "GEMINI_API_KEY"
+image_size = "2K"       # 1K | 2K | 4K (4K đắt hơn)
+max_refs = 6            # số ảnh tham chiếu nhân vật/bối cảnh gửi kèm mỗi ảnh
+
+[image.openai]
+model = "auto"          # "auto" = GPT Image mới nhất của tài khoản
+api_key_env = "OPENAI_API_KEY"
+size = "1536x1024"      # app tự cắt về 16:9
+quality = "high"
+input_fidelity = "high" # giữ mặt theo ảnh tham chiếu (model không hỗ trợ thì app tự bỏ)
 
 [image.local_sd]
 url = "http://127.0.0.1:8082"
@@ -75,12 +96,21 @@ max_refs = 6
 
 # ---------------------------------------------------------------------
 # 3) DỊCH VỤ TẠO VIDEO TỪ ẢNH
-#    local_motion : chuyển động máy quay mô phỏng bằng FFmpeg, không AI (luôn chạy được)
-#    comfyui      : ComfyUI trên GPU, workflow Wan2.2 TI2V-5B (ảnh -> video)
-#    elevenlabs   : ElevenLabs Flows (Veo 3.1 / Seedance 2) — ảnh đã duyệt làm khung đầu
+#    google       : Google Veo — CÙNG MODEL VỚI GOOGLE FLOW, qua Gemini API (Flow không có API riêng).
+#                   Ảnh đã duyệt làm khung đầu. Tính phí theo giây vào dự án Google Cloud (credit gói
+#                   Google AI Pro/Ultra KHÔNG dùng được cho API — muốn dùng credit Flow thì làm thủ công
+#                   bằng "Gói Google Flow" ở bước 6). Cần GEMINI_API_KEY.
+#    elevenlabs   : ElevenLabs Flows (Veo 3.1 / Seedance 2; hát nhép Creatify)
+#    comfyui      : Wan2.2 trên GPU riêng  ·  local_motion: máy quay mô phỏng, KHÔNG phải AI
 # ---------------------------------------------------------------------
 [video]
-provider = "local_motion"
+provider = "google"
+
+[video.google]
+model = "auto"          # "auto" = ưu tiên veo-3.1-fast (rẻ, nhanh); bản chất lượng cao: ghi "veo-3.1-generate-preview"
+api_key_env = "GEMINI_API_KEY"
+resolution = "1080p"    # 1080p: mỗi clip 8 giây; 720p: 4/6/8 giây (rẻ hơn khi cảnh ngắn)
+person_generation = "allow_adult"
 
 [video.local_motion]
 max_seconds = 30
@@ -113,19 +143,24 @@ lipsync_resolution = "1080p"
 # ---------------------------------------------------------------------
 [pricing]
 currency = "USD"
+# Giá niêm yết tham khảo tháng 12/2026 — hãy đối chiếu bảng giá hiện hành của từng hãng.
 [pricing.image]
 sketch = 0
 local_sd = 0
 comfyui = 0
 elevenlabs = 0
+gemini = 0.134          # Nano Banana Pro, ảnh 1K–2K (4K ≈ 0.24)
+openai = 0.17           # GPT Image chất lượng cao 1536x1024 (ước tính)
 [pricing.video_per_second]
 local_motion = 0
 comfyui = 0
 elevenlabs = 0
+google = 0.12           # Veo 3.1 Fast 1080p; Veo 3.1 chất lượng cao ≈ 0.40/giây
 [pricing.script_per_call]
 template = 0
 openai_compat = 0
-anthropic = 0
+anthropic = 0.08
+openai = 0.05
 
 [workers]
 local = 1     # số tác vụ chạy cùng lúc trên CPU máy chủ
