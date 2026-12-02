@@ -130,6 +130,20 @@ anthropic = 0
 [workers]
 local = 1     # số tác vụ chạy cùng lúc trên CPU máy chủ
 remote = 4    # số yêu cầu đồng thời tới dịch vụ ngoài
+embedded = true   # false: chạy hàng đợi ở tiến trình riêng bằng "python -m bokin.worker" (docs/VAN_HANH.md 10.2)
+
+[auth]
+# Đăng nhập + phân quyền (Quản trị / Người dựng / Người duyệt). Lần đầu mở app sẽ tạo tài khoản quản trị.
+# Chỉ đặt false khi app chạy trên máy một người dùng.
+enabled = true
+
+[youtube]
+# OAuth của kênh (client id/secret + refresh token) đặt trong BIẾN MÔI TRƯỜNG, ở đây chỉ khai báo TÊN biến.
+client_id_env = "YOUTUBE_CLIENT_ID"
+client_secret_env = "YOUTUBE_CLIENT_SECRET"
+refresh_token_env = "YOUTUBE_REFRESH_TOKEN"
+default_privacy = "private"   # private | unlisted | public — mặc định riêng tư để duyệt lại trên YouTube
+category_id = "10"            # 10 = Âm nhạc
 
 [jobs]
 poll_seconds = 3

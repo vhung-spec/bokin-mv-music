@@ -549,6 +549,30 @@ def reorder_scenes(pid: str, order: list[str]) -> list[dict]:
     return alive_scenes(pid)
 
 
+# =================================================================== ngân sách
+
+def budget_status(pid: str) -> dict:
+    p = get_project(pid)
+    budget = (p.get("settings") or {}).get("budget")
+    spent = 0.0
+    for j in D().all("jobs", "project_id=?", (pid,)):
+        if j["status"] == "cancelled" and not j.get("provider_job_id"):
+            continue
+        spent += float(j.get("cost_estimate") or 0)
+    return {"budget": float(budget) if budget not in (None, "") else None, "spent": round(spent, 4),
+            "currency": get_settings().get("pricing", "currency"),
+            "remaining": round(float(budget) - spent, 4) if budget not in (None, "") else None}
+
+
+def check_budget(pid: str, extra: float) -> None:
+    if not extra:
+        return
+    b = budget_status(pid)
+    if b["budget"] is not None and b["spent"] + extra > b["budget"] + 1e-9:
+        raise BadRequest(f"Vượt ngân sách dự án: đã dùng {b['spent']:.2f} {b['currency']}, yêu cầu này ~{extra:.2f}, "
+                         f"ngân sách {b['budget']:.2f}. Quản trị có thể nâng ngân sách ở bước 7.")
+
+
 # =================================================================== ảnh
 
 def _thumb_rel(im: dict) -> str:
@@ -685,6 +709,7 @@ def request_images(pid: str, sid: str, provider: str | None, count: int, idem: s
     else:
         refs_used = refs[: prov.max_refs]
     jobs = []
+    check_budget(pid, price("image", prov.name) * max(1, min(int(count), 8)))
     base_seed = seed if seed is not None else random.randint(1, 2**31 - 1)
     for k in range(max(1, min(int(count), 8))):
         req = {"scene_id": sid, "prompt": text, "negative_prompt": data.get("negative_prompt") or "",
@@ -904,7 +929,7 @@ def motion_plan(pid: str, scene_ids: list[str], provider: str | None, variants: 
             "available": info["available"], "status": info["status"], "scenes": len(rows),
             "clips": len(rows) * variants, "seconds_total": round(total_sec, 2), "unit_price": unit,
             "currency": get_settings().get("pricing", "currency"), "cost_total": round(total_sec * unit, 4),
-            "rows": rows, "missing_image": missing}
+            "rows": rows, "missing_image": missing, "budget": budget_status(pid)}
 
 
 def request_motion(pid: str, scene_ids: list[str], provider: str | None, variants: int, idem: str) -> list[dict]:
@@ -913,6 +938,7 @@ def request_motion(pid: str, scene_ids: list[str], provider: str | None, variant
     plan = motion_plan(pid, scene_ids, provider, variants)
     if plan["missing_image"]:
         raise BadRequest("Các cảnh chưa duyệt ảnh: " + ", ".join(plan["missing_image"]))
+    check_budget(pid, plan["cost_total"])
     jobs = []
     for row in plan["rows"]:
         s = get_scene(pid, row["scene_id"])
@@ -982,6 +1008,7 @@ def request_extension(pid: str, sid: str, cid: str, provider: str | None, idem: 
                     "-frames:v", "1", "-update", "1", str(frame)])
     motion = dict(s["data"].get("motion") or {})
     gen = prov.plan_duration(need + 0.2)
+    check_budget(pid, gen * price("video", prov.name))
     req = {"scene_id": sid, "image_id": cl.get("image_id"), "image_version": None, "image_path": storage.rel(frame),
            "prompt": prompts.compose_motion_prompt(motion, s["data"].get("desc")) + ". Tiếp tục liền mạch hành động.",
            "motion": motion, "duration": gen, "scene_seconds": round(need, 2), "seed": random.randint(1, 2**31 - 1),
@@ -1370,9 +1397,14 @@ def project_state(pid: str) -> dict:
     exports = [{**e, "url": storage.media_url(e["path"])} for e in
                D().all("exports", "project_id=?", (pid,), order="created_at DESC")]
     jobs = D().all("jobs", "project_id=?", (pid,), order="created_at DESC LIMIT 80")
+    try:
+        comments = D().all("comments", "project_id=?", (pid,), order="created_at")
+    except Exception:  # noqa: BLE001 (bảng chưa tạo trong công cụ dòng lệnh)
+        comments = []
     audio = p.get("audio")
     if audio:
         audio = {**audio, "url": storage.media_url(audio["path"])}
     return {"project": {**{k: p[k] for k in ("id", "name", "brief", "lyrics", "story", "bible", "settings",
                                             "created_at", "updated_at", "rev")}, "audio": audio},
-            "scenes": out_scenes, "refs": refs, "exports": exports, "jobs": jobs}
+            "scenes": out_scenes, "refs": refs, "exports": exports, "jobs": jobs, "comments": comments,
+            "budget": budget_status(pid)}

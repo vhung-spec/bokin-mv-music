@@ -10,6 +10,8 @@ nhạc** → Tạo chuyển động từ đúng ảnh đã duyệt → Chọn cl
 - Báo cáo bàn giao và kết quả nghiệm thu: [`docs/BAO_CAO_BAN_GIAO.md`](docs/BAO_CAO_BAN_GIAO.md)
 - Đánh giá Mondo / Music2Visual / Qwen-Image / Wan2.2 và lý do chọn: [`docs/DANH_GIA_LUA_CHON.md`](docs/DANH_GIA_LUA_CHON.md)
 - Ảnh chụp 7 bước: [`docs/nghiem_thu/man_hinh/`](docs/nghiem_thu/man_hinh/)
+- Vận hành (Docker, dịch vụ Windows/Linux, HTTPS, sao lưu/khôi phục, tài khoản, YouTube): [`docs/VAN_HANH.md`](docs/VAN_HANH.md)
+- Dựng máy GPU chạy ComfyUI (Qwen-Image, Wan2.2, hát nhép S2V): [`deploy/gpu/README.md`](deploy/gpu/README.md)
 
 ![Màn hình dựng — bước Chuyển động, cảnh 05 giữ ảnh, đổi chuyển động "gió nhẹ"](docs/nghiem_thu/man_hinh/06_chuyen_dong_canh05.jpg)
 
@@ -28,6 +30,12 @@ bash scripts/start.sh               # chạy ở 0.0.0.0:8000 (đổi trong conf
 ```
 Trên máy Windows trong mạng LAN: mở **Chrome/Edge** → `http://<IP-máy-chủ>:8000`
 (máy chủ cần mở cổng 8000, ví dụ `sudo ufw allow 8000/tcp`).
+
+Hoặc bằng Docker: `cp config.example.toml config.toml && mkdir -p data && docker compose up -d --build` (chi tiết trong
+`docs/VAN_HANH.md`, gồm HTTPS bằng Caddy, sao lưu hằng ngày).
+
+**Lần đầu mở app** sẽ hiện màn hình **Tạo tài khoản quản trị**. Sau đó quản trị vào **Tài khoản** để tạo tài khoản
+*Người dựng* / *Người duyệt* cho từng người.
 
 ### Chạy ngay trên một máy Windows
 ```powershell
@@ -118,15 +126,29 @@ Bước 7 **Xuất MV 1080p** (chỉ dựng lại đoạn cảnh 05, các cảnh
 Tự động lưu mọi thay đổi. Hàng đợi tác vụ lưu trạng thái + mã phía dịch vụ: tải lại trang vẫn theo dõi tiếp; bấm hai lần không
 tạo hai lượt; tác vụ tính phí bị gián đoạn lúc gửi chuyển sang "Chưa rõ" và có nút **Kiểm tra trạng thái** trước khi gửi lại.
 
+### Tính năng bổ sung (giai đoạn 1–3)
+
+| Ở đâu | Tính năng |
+|---|---|
+| Bước 1 | **Karaoke từng chữ**: chế độ chạm nhịp từng chữ; **Căn lời tự động** bằng ElevenLabs Forced Alignment; tải **giọng hát tách** (stem) để căn/hát nhép chính xác hơn; chỉnh nhịp **×2 / ÷2** và **phách mạnh tại đầu phát**. |
+| Bước 2 | **Thư viện** nhân vật/bối cảnh/đạo cụ dùng lại giữa các dự án (kèm ảnh tham chiếu) + **phong cách mẫu** (bolero hoài cổ, quê hương miền Tây…). |
+| Bước 3–6 | **Kiểm tra chất lượng**: đếm khuôn mặt, độ giống ảnh tham chiếu nhân vật, khung đen, đứng hình → cảnh báo trên thẻ cảnh. **Hát nhép** (ảnh + đúng đoạn nhạc của cảnh). **Nối tiếp từ khung cuối** khi clip ngắn hơn cảnh. Chuyển cảnh **mờ từ đen / về đen**. Vùng cắt riêng cho từng tỷ lệ khung. |
+| Bước 7 | Xuất **16:9 / 9:16 dọc / 1:1**; **in chữ karaoke** (chữ đã hát đổi màu); luôn kèm `.srt`. **Ngân sách dự án** (quản trị đặt; yêu cầu tính phí vượt ngân sách bị chặn). **Đăng YouTube** (tiêu đề/mô tả điền sẵn, thumbnail 1280×720 từ ảnh cảnh, phụ đề tiếng Việt, mặc định riêng tư). |
+| Mọi bước | Nút **Góp ý**: góp ý gắn **mốc thời gian** (hiện dấu ✎ trên timeline), đánh dấu đã xử lý; thẻ **Nhật ký** ghi ai làm gì, lúc nào. |
+| Trang chủ | **Tài khoản** (quản trị): Quản trị / Người dựng / Người duyệt. **Số liệu thí điểm**: giờ từ ý tưởng đến MV, tỷ lệ duyệt ảnh đầu, lượt tạo lại, giây video/phút MV, chi phí/phút MV; **báo cáo chi phí theo tháng** (CSV). |
+| Cài đặt dịch vụ | **Kiểm tra workflow ComfyUI** với máy chủ GPU thật (nút có tồn tại, đủ file model, thông số hợp lệ). |
+
 ---
 
 ## 4. Kiểm thử
 
 ```bash
-cd backend && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest -q   # 13 bài, ~1–2 phút
+cd backend && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest -q   # ~4–5 phút
 python tools/acceptance_run.py --script openai_compat --image local_sd --video local_motion --options 2   # app đang chạy
 python tools/sync_test.py         # bài 4 phút: ffprobe, đúng khung ở đầu/giữa/cuối, tương quan chéo nhạc
-python tools/mock_services.py     # máy chủ giả lập ComfyUI + ElevenLabs để thử tích hợp không tốn phí
+python tools/mock_services.py     # máy chủ giả lập ComfyUI + ElevenLabs + YouTube để thử tích hợp không tốn phí
+python tools/check_comfyui.py --url http://<máy-GPU>:8188   # đối chiếu workflow với ComfyUI thật
+python tools/cleanup_cache.py [--apply]   # dọn cache dựng cũ (mặc định chỉ liệt kê)
 python tools/make_sample_song.py --variant short|long   # tạo lại nhạc mẫu (tổng hợp bằng code)
 ```
 
@@ -135,13 +157,17 @@ python tools/make_sample_song.py --variant short|long   # tạo lại nhạc m�
 ```
 backend/bokin/   main.py (API) · service.py (nghiệp vụ) · jobs.py (hàng đợi bền) · render.py (FFmpeg, kiểm tra, Premiere)
                  audio.py (ffprobe, waveform, nhịp) · lyrics.py · segmentation.py · prompts.py · bundle.py · db.py (SQLite)
+                 karaoke.py (ASS/SRT, căn lời) · qa.py · library.py · metrics.py (KPI, chi phí) · auth.py (tài khoản,
+                 phân quyền, nhật ký) · youtube.py · worker.py (hàng đợi ở tiến trình riêng, tùy chọn)
                  providers/ script_template · script_llm (OpenAI-compatible, Claude) · image_basic (phác thảo, CPU)
-                            remote (ComfyUI, ElevenLabs Flows) · video_local
+                            remote (ComfyUI, ElevenLabs Flows, hát nhép) · video_local · comfy_check
 frontend/src/    pages/ steps/ editor/ components/ (Player, Timeline, SceneStrip, MotionDialog, JobsPanel, CropEditor)
-workflows/comfyui/  Qwen-Image, Qwen-Image-Edit-2509 (ảnh tham chiếu), Wan2.2 TI2V-5B (ảnh→video)
+workflows/comfyui/  Qwen-Image, Qwen-Image-Edit-2509 (ảnh tham chiếu), Wan2.2 TI2V-5B (ảnh→video), Wan2.2 S2V (hát nhép)
+deploy/          Caddyfile (HTTPS), dịch vụ systemd, gpu/ (cài ComfyUI + model)
+scripts/         cài đặt/khởi động Linux + Windows, backup/restore (.sh + .ps1)
 tools/           nhạc mẫu, máy chủ ảnh CPU, giả lập dịch vụ, nghiệm thu, kiểm tra đồng bộ
 samples/         nhạc mẫu (tổng hợp bằng code + lời tự viết), LRC/TXT, gói dự án mẫu
 data/            (không commit) SQLite + media của các dự án
 ```
 
-Giai đoạn sau (chưa làm): hát nhép, karaoke theo từng chữ, xuất video dọc.
+Chưa làm (để sau khi có nhu cầu nhiều máy chủ): PostgreSQL thay SQLite, lưu media trên MinIO/S3, nhiều worker song song.

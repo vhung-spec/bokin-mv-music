@@ -1,0 +1,96 @@
+# BOKIN MV Studio — chạy bằng Docker Compose. Hướng dẫn đầy đủ: docs/VAN_HANH.md
+#
+# Lần đầu (trong thư mục repo):
+#   cp config.example.toml config.toml       # bắt buộc có file này (gắn vào /app/config.toml)
+#   mkdir -p data                            # dữ liệu nằm ở ./data trên máy chủ
+#   echo "BOKIN_UID=$(id -u)" >> .env; echo "BOKIN_GID=$(id -g)" >> .env   # user trong container = chủ ./data
+#   # khóa API (nếu dùng) cũng đặt trong .env:  ANTHROPIC_API_KEY=...  (chmod 600 .env)
+#   docker compose up -d --build
+#   docker compose ps                        # cột STATUS phải là "healthy"
+#
+# HTTPS (Caddy, tùy chọn):  docker compose --profile https up -d   — xem deploy/Caddyfile
+#
+# Biến đọc từ .env (tất cả đều có mặc định):
+#   BOKIN_PORT=8000          cổng HTTP trên máy chủ
+#   BOKIN_BIND=0.0.0.0       đặt 127.0.0.1 khi đã dùng Caddy để chỉ cho vào qua HTTPS
+#   BOKIN_UID / BOKIN_GID    UID/GID chạy app trong container (mặc định 1000)
+#   TZ=Asia/Ho_Chi_Minh      múi giờ (tên file MP4 xuất, nhật ký)
+#   BOKIN_SITE / BOKIN_TLS   cho Caddy (xem deploy/Caddyfile)
+
+name: bokin-mv-studio
+
+services:
+  app:
+    build:
+      context: .
+      args:
+        BOKIN_UID: ${BOKIN_UID:-1000}
+        BOKIN_GID: ${BOKIN_GID:-1000}
+    image: bokin-mv-studio:latest
+    restart: unless-stopped
+    init: true                     # tiến trình init nhỏ: chuyển tín hiệu tắt, dọn tiến trình ffmpeg con
+    stop_grace_period: 30s
+    ports:
+      - "${BOKIN_BIND:-0.0.0.0}:${BOKIN_PORT:-8000}:8000"
+    environment:
+      # Khóa API: chỉ ghi TÊN biến -> lấy giá trị từ shell hoặc từ .env, không ghi khóa vào file này
+      - ANTHROPIC_API_KEY
+      - ELEVENLABS_API_KEY
+      - OPENAI_API_KEY
+      - YOUTUBE_CLIENT_ID
+      - YOUTUBE_CLIENT_SECRET
+      - YOUTUBE_REFRESH_TOKEN
+      - TZ=${TZ:-Asia/Ho_Chi_Minh}
+    volumes:
+      # ./data:/data — SQLite + media của mọi dự án (sao lưu bằng scripts/backup.sh)
+      - type: bind
+        source: ./data
+        target: /data
+        bind:
+          create_host_path: false  # thiếu ./data thì báo lỗi rõ ràng thay vì tự tạo thư mục thuộc root
+      # ./config.toml:/app/config.toml:ro
+      - type: bind
+        source: ./config.toml
+        target: /app/config.toml
+        read_only: true
+        bind:
+          create_host_path: false  # thiếu config.toml thì báo lỗi (không tự tạo THƯ MỤC tên config.toml)
+      # Tùy chọn: dùng workflow ComfyUI đã sửa trên máy chủ thay cho bản trong image
+      # - ./workflows:/app/workflows:ro
+    extra_hosts:
+      # Dịch vụ AI chạy trên chính máy chủ (LLM :8081, ảnh :8082, ComfyUI :8188): trong config.toml dùng
+      # http://host.docker.internal:<cổng> thay cho http://127.0.0.1:<cổng>
+      - "host.docker.internal:host-gateway"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  caddy:
+    image: caddy:2.10-alpine
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      - BOKIN_SITE=${BOKIN_SITE:-localhost}
+      - BOKIN_TLS=${BOKIN_TLS:-internal}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data           # chứng chỉ (kể cả CA nội bộ khi dùng tls internal) — đừng xóa volume này
+      - caddy_config:/config
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  caddy_data:
+  caddy_config:

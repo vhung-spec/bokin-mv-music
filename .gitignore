@@ -9,3 +9,5 @@ frontend/node_modules/
 tools/.cache/
 *.part.mp4
 .pytest_cache/
+backups/
+frontend/tsconfig.tsbuildinfo

@@ -1,0 +1,36 @@
+# BOKIN MV Studio — reverse proxy HTTPS bằng Caddy 2 (service "caddy", profile "https" trong docker-compose.yml)
+#
+# Đặt hai biến trong .env cạnh docker-compose.yml rồi chạy:  docker compose --profile https up -d
+#
+# 1) Mạng LAN (mặc định) — chứng chỉ do CA nội bộ của Caddy cấp:
+#      BOKIN_SITE=192.168.1.10          # IP tĩnh của máy chủ, hoặc tên nội bộ như mv.bokin.lan (nhiều tên: "a, b")
+#      BOKIN_TLS=internal
+#    Trình duyệt sẽ cảnh báo cho tới khi cài chứng chỉ gốc của Caddy lên từng máy Windows
+#    (lấy ra bằng: docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./bokin-caddy-root.crt
+#     rồi cài vào "Trusted Root Certification Authorities" — xem docs/VAN_HANH.md mục HTTPS).
+#
+# 2) Tên miền công khai — chứng chỉ Let's Encrypt tự gia hạn:
+#      BOKIN_SITE=mv.bokin.vn           # bản ghi DNS A trỏ về IP công khai của máy chủ
+#      BOKIN_TLS=it@bokin.vn            # email nhận thông báo chứng chỉ (thay cho "internal")
+#    Cần mở cổng 80 và 443 từ Internet tới máy chủ.
+#    CẢNH BÁO: app CHƯA có đăng nhập — KHÔNG đưa ra Internet cho tới khi bật đăng nhập (docs/VAN_HANH.md).
+#
+# Ứng dụng phía sau: service "app" cổng 8000 (khi không dùng Docker, đổi thành 127.0.0.1:8000).
+
+{$BOKIN_SITE:localhost} {
+	tls {$BOKIN_TLS:internal}
+
+	# Không giới hạn kích thước tải lên ở đây: app tự giới hạn (nhạc/clip 500–2000 MB, gói dự án 4000 MB).
+	reverse_proxy app:8000
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		-Server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

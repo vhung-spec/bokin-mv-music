@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import type { Settings } from '../types'
+import { UserMenu } from '../auth'
 
 const SERVICE_NAMES: Record<string, string> = {
   script: 'Viết ý tưởng / kịch bản',
@@ -29,6 +30,8 @@ export default function SettingsPage() {
       <header className="topbar">
         <a className="brand" href="#/"><span className="logo">▶</span> BOKIN MV Studio</a>
         <span className="muted">Cài đặt dịch vụ</span>
+        <span className="grow" />
+        <UserMenu />
       </header>
       <main className="settings-main">
         {err && <p className="error">{err}</p>}

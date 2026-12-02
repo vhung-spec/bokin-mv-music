@@ -115,6 +115,7 @@ def all_metrics() -> dict:
                 a[f] += d[f]
     for a in agg.values():
         a["chi_phi"] = round(a["chi_phi"], 4)
+        a["giay_xu_ly"] = round(a["giay_xu_ly"], 1)
         a["ty_le_loi"] = round(a["loi"] / a["so_lan"], 3) if a["so_lan"] else 0
     minutes = sum(r["thoi_luong_giay"] for r in rows if r["canh_da_chon_clip"] or r["so_ban_xuat"]) / 60
     cost = sum(r["chi_phi_uoc_tinh"] for r in rows)
@@ -136,3 +137,37 @@ def metrics_csv() -> str:
     for r in all_metrics()["du_an"]:
         w.writerow([r.get(c) for c in CSV_COLS])
     return "﻿" + buf.getvalue()
+
+
+def cost_report(month: str | None = None) -> dict:
+    """Chi phí ước tính theo tháng (YYYY-MM), theo dự án và dịch vụ, gồm cả lượt lỗi."""
+    db = get_db()
+    names = {p["id"]: p["name"] + (" (đã xóa)" if p.get("archived") else "") for p in db.all("projects")}
+    rows: dict[tuple, dict] = {}
+    for j in db.all("jobs", "1=1", (), order="created_at"):
+        if month and not j["created_at"].startswith(month):
+            continue
+        if j["status"] == "cancelled" and not j.get("provider_job_id"):
+            continue
+        k = (j.get("project_id"), j["kind"], j.get("provider"))
+        r = rows.setdefault(k, {"project_id": k[0], "ten": names.get(k[0], "?"), "kind": k[1], "provider": k[2],
+                                "so_lan": 0, "loi": 0, "chi_phi": 0.0})
+        r["so_lan"] += 1
+        r["loi"] += j["status"] in ("failed", "unknown")
+        r["chi_phi"] += float(j.get("cost_estimate") or 0)
+    out = sorted(rows.values(), key=lambda r: (r["ten"], r["kind"]))
+    for r in out:
+        r["chi_phi"] = round(r["chi_phi"], 4)
+    months = sorted({j["created_at"][:7] for j in db.all("jobs")}, reverse=True)
+    return {"thang": month, "cac_thang": months, "dong": out, "tong": round(sum(r["chi_phi"] for r in out), 4)}
+
+
+def cost_csv(month: str | None = None) -> str:
+    rep = cost_report(month)
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["thang", "project_id", "ten", "kind", "provider", "so_lan", "loi", "chi_phi"])
+    for r in rep["dong"]:
+        w.writerow([month or "tat_ca", r["project_id"], r["ten"], r["kind"], r["provider"], r["so_lan"], r["loi"], r["chi_phi"]])
+    w.writerow([month or "tat_ca", "", "TỔNG", "", "", "", "", rep["tong"]])
+    return "\ufeff" + buf.getvalue()

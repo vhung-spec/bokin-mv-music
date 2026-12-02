@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import type { ProjectSummary } from '../types'
 import { fmt, timeAgo, useToast } from '../util'
+import { UserMenu, useAuth } from '../auth'
 
 export const GENRES = ['Bolero', 'Nhạc trữ tình', 'Nhạc quê hương', 'Ballad', 'Nhạc cách mạng', 'Pop', 'Nhạc thiếu nhi', 'Khác']
 export const REGIONS = ['Nam Bộ (miền Tây)', 'Nam Bộ (Sài Gòn)', 'Bắc Bộ (đồng bằng)', 'Hà Nội', 'Miền Trung', 'Huế', 'Tây Nguyên', 'Vùng cao phía Bắc', 'Không xác định']
@@ -15,6 +16,7 @@ export default function Home() {
   const [busy, setBusy] = useState(false)
   const toast = useToast()
   const importRef = useRef<HTMLInputElement>(null)
+  const auth = useAuth()
   const doImport = async (f: File) => {
     setBusy(true)
     try {
@@ -54,13 +56,14 @@ export default function Home() {
           <span className="logo">▶</span> BOKIN MV Studio
         </div>
         <span className="grow" />
-        <button className="ghost" disabled={busy} onClick={() => importRef.current?.click()}>Mở gói dự án (.bokin.zip)…</button>
+        <button className="ghost" disabled={busy || !auth.canEdit} onClick={() => importRef.current?.click()}>Mở gói dự án (.bokin.zip)…</button>
         <input ref={importRef} type="file" accept=".zip" hidden onChange={(e) => e.target.files?.[0] && doImport(e.target.files[0])} />
         <a className="btn ghost" href="#/thong-ke">Số liệu thí điểm</a>
         <a className="btn ghost" href="#/cai-dat">Cài đặt dịch vụ</a>
+        <UserMenu />
       </header>
       <main className="home-main">
-        <section className="card new-project">
+        {auth.canEdit && <section className="card new-project">
           <h2>Tạo dự án MV mới</h2>
           <p className="muted">Bắt đầu từ một ý tưởng ngắn. Có thể tải nhạc ngay hoặc để sau.</p>
           <label>Tên bài hát<input value={form.title} onChange={set('title')} placeholder="Ví dụ: Mẹ Ơi Con Về" /></label>
@@ -76,7 +79,7 @@ export default function Home() {
           <label>Bối cảnh<input value={form.setting} onChange={set('setting')} placeholder="Làng quê ven sông, mùa gặt" /></label>
           <label>Phong cách hình ảnh<select value={form.visual_style} onChange={set('visual_style')}>{STYLES.map((g) => <option key={g}>{g}</option>)}</select></label>
           <button className="primary big" disabled={busy} onClick={create}>Tạo dự án</button>
-        </section>
+        </section>}
         <section className="projects">
           <h2>Dự án gần đây</h2>
           {list === null && <p className="muted">Đang tải…</p>}

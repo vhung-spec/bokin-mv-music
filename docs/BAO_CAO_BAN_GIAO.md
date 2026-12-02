@@ -1,4 +1,4 @@
-# Báo cáo bàn giao — BOKIN MV Studio (bản 1.0)
+# Báo cáo bàn giao — BOKIN MV Studio (bản 1.1)
 
 Ngày 02/12/2026 · Nhánh `claude/bokin-mv-studio-v50vtl` · Repo `vhung-spec/bokin-mv-music`
 
@@ -101,7 +101,7 @@ Số liệu gốc nằm trong `docs/nghiem_thu/*.json`, ảnh chụp màn hình 
    ComfyUI rồi thay bằng placeholder (README có hướng dẫn).
 5. **RAM**: LLM cục bộ (khoảng 9 GB) và máy chủ ảnh (khoảng 8 GB) không chạy cùng lúc được trên máy 16 GB, phải bật lần lượt.
 6. Lời dạng TXT chỉ có mốc nháp; chỉnh bằng công cụ chạm nhịp. Vbee còn thiếu `App-Id` (không cần cho MV).
-7. Chưa làm, theo phạm vi giai đoạn này: hát nhép, karaoke từng chữ, video dọc, đăng nhập và phân quyền.
+7. Hát nhép, karaoke từng chữ, video dọc, đăng nhập/phân quyền: **đã làm ở giai đoạn 1–3** (mục 8).
 
 ## 7. Tệp bàn giao
 
@@ -113,3 +113,48 @@ Số liệu gốc nằm trong `docs/nghiem_thu/*.json`, ảnh chụp màn hình 
 | `docs/nghiem_thu/ket_qua_ai_cuc_bo.json`, `dong_bo_4phut.json` | Số liệu nghiệm thu |
 | `docs/nghiem_thu/anh/`, `docs/nghiem_thu/man_hinh/` | Bảng ảnh độ nhất quán, ảnh chụp 7 bước |
 | `config.example.toml`, `scripts/`, `README.md` | Cấu hình mẫu, lệnh cài/khởi động Linux + Windows, hướng dẫn |
+
+## 8. Giai đoạn 1–3 (phát triển tiếp, bản 1.1)
+
+### 8.1 Đã làm
+
+| Giai đoạn | Tính năng | Chạy thật hay giả lập |
+|---|---|---|
+| 1 | **Số liệu thí điểm** (trang *Số liệu thí điểm* + thẻ ở bước 7): giờ ý tưởng→MV, tỷ lệ duyệt ảnh đầu, lượt tạo lại, giây video và số ảnh cho mỗi phút MV, chi phí/phút MV, theo từng dịch vụ; CSV | **Thật**, tính trên dữ liệu dự án mẫu (1,67 giờ; 38 % duyệt ngay ảnh đầu; 11/8 lượt tạo lại; 131 s video/phút MV) |
+| 1 | **Bộ cài máy GPU** (`deploy/gpu/`): ComfyUI + model Qwen-Image, Qwen-Image-Edit-2509, Wan2.2 TI2V-5B, Wan2.2 S2V | Script viết xong, **chưa chạy trên GPU** |
+| 1 | **Kiểm tra workflow ComfyUI** (nút ở *Cài đặt dịch vụ*, `tools/check_comfyui.py`) | Đối chiếu với `object_info` lấy từ **mã nguồn ComfyUI thật** (không tải model); đã tìm và sửa lỗi workflow hát nhép (S2V cần 16 fps, ≤ 77 khung, 832×480) |
+| 1 | **Claude** cho kịch bản (`claude-opus-5-5`, JSON theo schema) | Kiểm tra đúng định dạng yêu cầu bằng transport giả; **chưa gọi API thật** (chưa có khóa) |
+| 2 | **Karaoke từng chữ**: chạm nhịp từng chữ, căn lời tự động (ElevenLabs Forced Alignment), in chữ đổi màu khi hát (ASS/libass), luôn kèm `.srt` | In chữ: **thật** (đã kiểm tra bằng ảnh, dấu tiếng Việt đúng). Căn lời ElevenLabs: **giả lập** |
+| 2 | Xuất **9:16 dọc** (720×1280 / 1080×1920) và **1:1**, vùng cắt riêng từng tỷ lệ | **Thật** (ffprobe) |
+| 2 | **Hát nhép**: gửi ảnh + đúng đoạn nhạc của cảnh (ưu tiên giọng hát tách) tới ElevenLabs Creatify Aurora hoặc ComfyUI Wan2.2 S2V | **Giả lập** (đúng giao thức; chưa có GPU/credit) |
+| 2 | **Nối tiếp clip** từ khung cuối, chuỗi nhiều clip trong một cảnh; **mờ từ đen / về đen** | **Thật** (FFmpeg) |
+| 2 | **Kiểm tra chất lượng**: số khuôn mặt, độ giống ảnh tham chiếu (CLIP), khung đen, đứng hình | **Thật** trên dự án mẫu: cảnh 08 bị cảnh báo 2 khuôn mặt cho 1 nhân vật; ngưỡng 0,7 hiệu chỉnh trên dữ liệu thật (cùng người 0,76–0,90; người khác 0,54–0,60) |
+| 2 | **Thư viện** nhân vật/bối cảnh/đạo cụ + 4 phong cách mẫu; chỉnh nhịp ×2/÷2, phách mạnh | **Thật** |
+| 3 | **Đăng nhập + phân quyền** (Quản trị / Người dựng / Người duyệt), cookie ký HMAC, chống dò mật khẩu | **Thật** (kiểm thử + chạy trên trình duyệt) |
+| 3 | **Góp ý theo mốc thời gian** (dấu ✎ trên timeline, đánh dấu đã xử lý) + **nhật ký thao tác** | **Thật** |
+| 3 | **Ngân sách dự án** (chặn yêu cầu tính phí vượt ngân sách trước khi gửi) + **báo cáo chi phí theo tháng** (CSV) | **Thật** (chi phí = đơn giá `[pricing]` × số lượt) |
+| 3 | **Đăng YouTube**: tải lên kiểu resumable, thumbnail 1280×720 có tên bài, phụ đề tiếng Việt, mặc định riêng tư, chống tải trùng | **Giả lập** YouTube Data API v3 (chưa có OAuth kênh) |
+| 3 | **Vận hành**: Docker + compose, HTTPS (Caddy), dịch vụ systemd/NSSM, sao lưu/khôi phục (.sh/.ps1), dọn cache, CI GitHub Actions, hàng đợi ở tiến trình riêng (`python -m bokin.worker`) | Docker build + chạy, HTTPS nội bộ, sao lưu khi app đang ghi, khôi phục, PowerShell 7: **đã chạy**. Chưa chạy: Windows/PowerShell 5.1 thật, systemd thật, Let's Encrypt, GitHub Actions trên GitHub |
+
+### 8.2 Kiểm thử
+
+- `pytest`: luồng chính và 3 nhóm giai đoạn (`test_phase1.py`, `test_phase2.py`, `test_phase3.py`) + kiểm tra workflow
+  ComfyUI (`test_comfy_check.py`). Giai đoạn 3 kiểm: chưa đăng nhập bị chặn, tạo quản trị lần đầu, người dựng không đặt được
+  ngân sách, người duyệt chỉ góp ý được, nhật ký ghi đúng người, khóa tài khoản làm mất phiên, cookie giả bị từ chối;
+  yêu cầu vượt ngân sách bị chặn và không tạo tác vụ; báo cáo chi phí tháng khớp; đăng YouTube gửi đúng tệp MP4 (kích
+  thước khớp), đúng ngôn ngữ, thumbnail JPEG, phụ đề `.srt`, bấm lại cùng khóa không tải lần hai, bản nháp bị từ chối.
+- Chạy trên trình duyệt (Playwright, 1920 / 1600 / 1366 px): tạo quản trị lần đầu, tạo người duyệt, ngân sách, hộp thoại
+  YouTube + thumbnail, báo cáo tháng, người duyệt góp ý tại 0:11 (hiện dấu trên timeline của người khác), nhật ký.
+
+### 8.3 Để chạy thật phần còn giả lập
+
+1. **YouTube**: cấp OAuth của kênh theo `docs/VAN_HANH.md` mục 10.1 (3 biến môi trường `YOUTUBE_*`).
+2. **Hát nhép / video AI**: máy GPU theo `deploy/gpu/README.md` rồi bấm *Kiểm tra workflow ComfyUI*; hoặc ElevenLabs có
+   quyền tạo video + credit.
+3. **Căn lời tự động**: khóa ElevenLabs có quyền Forced Alignment.
+4. **Claude**: `ANTHROPIC_API_KEY` + `[script] provider = "anthropic"`.
+
+### 8.4 Để sau
+
+PostgreSQL thay SQLite và lưu media trên MinIO/S3 chỉ cần khi chạy nhiều máy chủ; hiện một máy chủ + một worker là đủ cho
+quy mô nội bộ. Hàng đợi đã tách được ra tiến trình riêng (`[workers] embedded = false`).

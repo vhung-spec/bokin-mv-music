@@ -1,4 +1,4 @@
-# Cài BOKIN MV Studio trên Windows (PowerShell). Cần: Python 3.11+ và FFmpeg trong PATH.
+﻿# Cài BOKIN MV Studio trên Windows (PowerShell). Cần: Python 3.11+ và FFmpeg trong PATH.
 #   winget install Python.Python.3.12
 #   winget install Gyan.FFmpeg
 $ErrorActionPreference = "Stop"

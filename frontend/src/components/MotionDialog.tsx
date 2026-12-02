@@ -42,6 +42,12 @@ export default function MotionDialog({ sceneIds, onClose }: { sceneIds: string[]
             <div><b>{plan.seconds_total.toFixed(1)}s</b><span>video cần tạo</span></div>
             <div><b>{plan.unit_price ? money(plan.cost_total, plan.currency) : plan.paid ? 'chưa cấu hình đơn giá' : 'miễn phí'}</b><span>chi phí ước tính</span></div>
           </div>
+          {plan.budget?.budget != null && (
+            <p className={`small ${plan.cost_total > (plan.budget.remaining ?? 0) ? 'error' : 'muted'}`}>
+              Ngân sách dự án còn {money(plan.budget.remaining, plan.currency)} / {money(plan.budget.budget, plan.currency)}
+              {plan.cost_total > (plan.budget.remaining ?? 0) ? ' — yêu cầu này VƯỢT ngân sách, máy chủ sẽ từ chối. Nhờ quản trị nâng ngân sách ở bước 7.' : ''}
+            </p>
+          )}
           {!plan.is_ai && <p className="notice small">Dịch vụ này là chuyển động máy quay mô phỏng, KHÔNG phải AI: nhân vật không cử động.</p>}
           {!plan.available && <p className="error small">Dịch vụ chưa sẵn sàng: {plan.status}</p>}
           {plan.missing_image.length > 0 && <p className="warn small">{plan.missing_image.length} cảnh chưa duyệt ảnh sẽ không được gửi.</p>}

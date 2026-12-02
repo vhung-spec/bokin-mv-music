@@ -20,7 +20,8 @@ export function parseTime(s: string): number | null {
 }
 
 export function money(v: number | null | undefined, cur = 'USD') {
-  if (!v) return '0'
+  if (v === null || v === undefined) return '—'
+  if (!v) return `0 ${cur}`
   return `${v.toFixed(v < 1 ? 3 : 2)} ${cur}`
 }
 
@@ -268,5 +269,8 @@ export const kindText = (k: string) =>
       script_bible: 'Hồ sơ hình ảnh',
       script_scenes: 'Gợi ý cảnh',
       script_image_prompt: 'Viết prompt ảnh',
+      lyrics_align: 'Căn lời từng chữ',
+      qa: 'Kiểm tra chất lượng',
+      youtube: 'Đăng YouTube',
     } as Record<string, string>
   )[k] ?? k)

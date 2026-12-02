@@ -202,6 +202,11 @@ export default function Timeline({ mode, onLineDrag, height }: { mode: 'lyrics' 
               })}
             </div>
           )}
+          {(state.comments ?? []).filter((c) => c.t !== null && c.status === 'open').map((c) => (
+            <div key={c.id} className="tl-comment" style={{ left: c.t! * pps - 6 }} title={`${c.username}: ${c.text}`} onMouseDown={(e) => { e.stopPropagation(); pb.seek(c.t!) }}>
+              ✎
+            </div>
+          ))}
           <div className="tl-playhead" style={{ left: pb.time * pps }} />
         </div>
       </div>

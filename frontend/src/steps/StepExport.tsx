@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { api, newKey } from '../api'
+import { useAuth } from '../auth'
 import { ACTIVE, useProject } from '../project'
 import type { ExportItem } from '../types'
-import { fmt, timeAgo } from '../util'
+import { Modal, fmt, money, statusText, timeAgo } from '../util'
 import { MetricsTable, ProviderTable } from '../pages/MetricsPage'
 
 export default function StepExport() {
@@ -82,6 +83,7 @@ export default function StepExport() {
           </table>
         )}
       </section>
+      <BudgetCard />
       {metrics && (
         <section className="card">
           <h3>Số liệu dự án</h3>
@@ -101,7 +103,105 @@ export default function StepExport() {
   )
 }
 
+function BudgetCard() {
+  const ctx = useProject()
+  const auth = useAuth()
+  const b = ctx.state.budget
+  const [val, setVal] = useState<string>(b?.budget != null ? String(b.budget) : '')
+  useEffect(() => setVal(b?.budget != null ? String(b.budget) : ''), [b?.budget])
+  if (!b) return null
+  const pct = b.budget ? Math.min(100, (b.spent / b.budget) * 100) : 0
+  const save = () => ctx.run(api.patchProject(ctx.pid, { settings: { budget: val.trim() === '' ? null : Number(val) } }), 'Đã lưu ngân sách')
+  return (
+    <section className="card">
+      <h3>Ngân sách dự án</h3>
+      <p className="small">
+        Đã dùng (ước tính, gồm cả lượt lỗi): <b>{money(b.spent, b.currency)}</b>
+        {b.budget != null ? <> / {money(b.budget, b.currency)} · còn <b className={b.remaining! < 0 ? 'warn' : 'ok'}>{money(b.remaining, b.currency)}</b></> : ' · chưa đặt ngân sách (không giới hạn)'}
+      </p>
+      {b.budget != null && <div className={`budget-bar ${b.spent > b.budget ? 'over' : ''}`}><div style={{ width: `${pct}%` }} /></div>}
+      <p className="muted small">Khi đặt ngân sách, yêu cầu tạo ảnh/chuyển động tính phí vượt phần còn lại sẽ bị chặn trước khi gửi đi.</p>
+      {auth.isAdmin ? (
+        <div className="gen-row">
+          <label className="inline">Ngân sách ({b.currency}) <input type="number" min={0} step="0.5" value={val} placeholder="không giới hạn" style={{ width: 120 }} onChange={(e) => setVal(e.target.value)} /></label>
+          <button onClick={save}>Lưu ngân sách</button>
+        </div>
+      ) : <p className="muted small">Chỉ quản trị đặt/sửa ngân sách.</p>}
+    </section>
+  )
+}
+
+function YoutubeDialog({ e, onClose }: { e: ExportItem; onClose: () => void }) {
+  const ctx = useProject()
+  const [cfg, setCfg] = useState<{ configured: boolean; status: string } | null>(null)
+  const [f, setF] = useState({ title: '', description: '', tags: '', privacy: 'private' })
+  const [captions, setCaptions] = useState(true)
+  const [thumbScene, setThumbScene] = useState<string>('')
+  const [thumb, setThumb] = useState<{ path: string; url: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const key = useMemo(() => newKey(), [])
+  const approved = ctx.state.scenes.filter((s) => s.approved_image_id)
+  useEffect(() => {
+    api.ytDefaults(ctx.pid).then((d) => {
+      setCfg(d)
+      setF({ title: d.meta.title, description: d.meta.description, tags: d.meta.tags.join(', '), privacy: d.meta.privacy })
+    }).catch(() => {})
+    if (approved.length) setThumbScene(approved[0].id)
+  }, [])
+  const makeThumb = async () => {
+    const r = await ctx.run(api.ytThumbnail(ctx.pid, thumbScene || null, f.title))
+    if (r) setThumb(r)
+  }
+  const go = async () => {
+    setBusy(true)
+    const r = await ctx.run(api.ytUpload(ctx.pid, {
+      export_id: e.id, title: f.title, description: f.description, privacy: f.privacy, captions,
+      tags: f.tags.split(',').map((t) => t.trim()).filter(Boolean), thumbnail: thumb?.path ?? null, idempotency_key: key,
+    }), 'Đã đưa vào hàng đợi đăng YouTube')
+    setBusy(false)
+    if (r) onClose()
+  }
+  return (
+    <Modal title="Đăng MV lên YouTube" onClose={onClose} wide>
+      {cfg && !cfg.configured && <p className="error small">{cfg.status}. Quản trị cần cấp OAuth của kênh (xem docs/VAN_HANH.md, mục YouTube).</p>}
+      <div className="grid2 yt-form">
+        <div>
+          <label>Tiêu đề (≤ 100 ký tự)<input type="text" maxLength={100} value={f.title} onChange={(x) => setF({ ...f, title: x.target.value })} /></label>
+          <label>Mô tả<textarea rows={9} value={f.description} onChange={(x) => setF({ ...f, description: x.target.value })} /></label>
+          <label>Thẻ (cách nhau dấu phẩy)<input type="text" value={f.tags} onChange={(x) => setF({ ...f, tags: x.target.value })} /></label>
+          <label>Chế độ hiển thị
+            <select value={f.privacy} onChange={(x) => setF({ ...f, privacy: x.target.value })}>
+              <option value="private">Riêng tư (khuyên dùng: duyệt lại trên YouTube rồi mới công khai)</option>
+              <option value="unlisted">Không công khai (ai có link mới xem)</option>
+              <option value="public">Công khai</option>
+            </select>
+          </label>
+          <label className="inline small"><input type="checkbox" checked={captions} onChange={(x) => setCaptions(x.target.checked)} /> Tải kèm phụ đề tiếng Việt (.srt từ lời bài hát)</label>
+        </div>
+        <div>
+          <label>Thumbnail từ ảnh cảnh
+            <select value={thumbScene} onChange={(x) => { setThumbScene(x.target.value); setThumb(null) }}>
+              {approved.map((s) => <option key={s.id} value={s.id}>Cảnh {s.number} · {s.label}</option>)}
+            </select>
+          </label>
+          <button onClick={makeThumb} disabled={!approved.length || !f.title}>Tạo thumbnail 1280×720</button>
+          {thumb && <p><img className="yt-thumb" src={thumb.url + '?v=' + encodeURIComponent(f.title)} alt="thumbnail" /></p>}
+          <p className="muted small">Thumbnail tùy chỉnh chỉ dùng được khi kênh đã xác minh số điện thoại. Không có thumbnail thì YouTube tự chọn khung hình.</p>
+        </div>
+      </div>
+      <div className="row-end">
+        <button className="ghost" onClick={onClose}>Hủy</button>
+        <button className="primary big" disabled={busy || !cfg?.configured || !f.title.trim()} onClick={go}>Đăng lên YouTube</button>
+      </div>
+    </Modal>
+  )
+}
+
 function ExportCard({ e }: { e: ExportItem }) {
+  const ctx = useProject()
+  const auth = useAuth()
+  const [yt, setYt] = useState(false)
+  const ytJobs = ctx.state.jobs.filter((j) => j.kind === 'youtube' && j.request?.export_id === e.id)
   const r = e.report || {}
   const name = { draft: 'Bản nháp', final: 'MV hoàn chỉnh', premiere: 'Bộ dựng Premiere' }[e.kind]
   const dl = e.path ? `/download/${e.path}` : '#'
@@ -113,7 +213,17 @@ function ExportCard({ e }: { e: ExportItem }) {
         {r.srt && <a className="btn small ghost" href={`/download/${r.srt}`}>Phụ đề .srt</a>}
         {e.kind !== 'premiere' && <span className={r.ok ? 'ok' : 'warn'}>{r.ok ? '✓ Đạt kiểm tra kỹ thuật' : '⚠ Cần xem lại'}</span>}
         <a className="btn small" href={dl}>Tải về</a>
+        {e.kind === 'final' && auth.canEdit && <button className="small" onClick={() => setYt(true)}>Đăng YouTube…</button>}
       </div>
+      {ytJobs.map((j) => (
+        <div key={j.id} className="small">
+          YouTube: <span className={`status s-${j.status}`}>{statusText(j.status)}</span>{' '}
+          {j.result?.url ? <a href={j.result.url} target="_blank" rel="noreferrer">{j.result.url}</a> : j.message}{' '}
+          {j.result?.privacy && <span className="tag">{j.result.privacy}</span>} {j.error && <span className="error">{j.error}</span>}
+          {(j.result?.notes || []).map((n: string) => <span key={n} className="muted"> · {n}</span>)}
+        </div>
+      ))}
+      {yt && <YoutubeDialog e={e} onClose={() => setYt(false)} />}
       <div className="muted small"><code>{e.path}</code></div>
       {e.kind !== 'premiere' ? (
         <div className="ex-body">

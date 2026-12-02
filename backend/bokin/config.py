@@ -55,7 +55,9 @@ DEFAULTS: dict[str, Any] = {
         "video_per_second": {"local_motion": 0.0, "comfyui": 0.0, "elevenlabs": 0.0},
         "script_per_call": {"template": 0.0, "openai_compat": 0.0, "anthropic": 0.0},
     },
-    "workers": {"local": 1, "remote": 4},
+    "workers": {"local": 1, "remote": 4, "embedded": True},
+    "auth": {"enabled": True},
+    "qa": {"face_similarity_min": 0.7},
 }
 
 

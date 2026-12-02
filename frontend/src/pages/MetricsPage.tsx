@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
-import { money } from '../util'
+import { api } from '../api'
+import { UserMenu } from '../auth'
+import type { CostReport } from '../types'
+import { kindText, money } from '../util'
 
 type Row = Record<string, any>
 
@@ -25,7 +28,7 @@ export function ProviderTable({ rows }: { rows: Row[] }) {
       <tbody>
         {rows.map((d) => (
           <tr key={`${d.kind}:${d.provider}`}>
-            <td>{kind[d.kind] ?? d.kind}</td><td>{d.provider}</td><td>{d.so_lan}</td><td>{d.thanh_cong}</td>
+            <td>{kind[d.kind] ?? kindText(d.kind)}</td><td>{d.provider}</td><td>{d.so_lan}</td><td>{d.thanh_cong}</td>
             <td className={d.loi ? 'warn' : ''}>{d.loi}</td><td>{money(d.chi_phi)}</td>
             <td>{d.giay_xu_ly}s{d.giay_tb_moi_lan ? ` (tb ${d.giay_tb_moi_lan}s)` : ''}</td>
           </tr>
@@ -47,6 +50,7 @@ export default function MetricsPage() {
         <span className="muted">Số liệu thí điểm</span>
         <span className="grow" />
         <a className="btn ghost" href="/api/metrics.csv">Tải CSV</a>
+        <UserMenu />
       </header>
       <main className="settings-main">
         {!d && <p className="muted">Đang tính…</p>}
@@ -64,6 +68,7 @@ export default function MetricsPage() {
               </p>
               <ProviderTable rows={d.theo_dich_vu} />
             </section>
+            <MonthlyCosts />
             <section className="card">
               <h3>Theo dự án</h3>
               <table className="table small">
@@ -91,5 +96,44 @@ export default function MetricsPage() {
         )}
       </main>
     </div>
+  )
+}
+
+function MonthlyCosts() {
+  const [month, setMonth] = useState<string | null>(null)
+  const [r, setR] = useState<CostReport | null>(null)
+  useEffect(() => {
+    api.costReport(month).then((x) => {
+      setR(x)
+      if (month === null && x.cac_thang.length) setMonth(x.cac_thang[0])
+    }).catch(() => {})
+  }, [month])
+  if (!r) return null
+  return (
+    <section className="card">
+      <div className="row-between">
+        <h3>Báo cáo chi phí theo tháng</h3>
+        <span>
+          <select value={month ?? ''} onChange={(e) => setMonth(e.target.value || null)}>
+            <option value="">Tất cả</option>
+            {r.cac_thang.map((m) => <option key={m} value={m}>Tháng {m.slice(5)}/{m.slice(0, 4)}</option>)}
+          </select>{' '}
+          <a className="btn ghost small" href={`/api/reports/costs.csv${month ? `?month=${month}` : ''}`}>Tải CSV</a>
+        </span>
+      </div>
+      <p>Tổng chi phí ước tính: <b>{money(r.tong)}</b> <span className="muted small">(theo đơn giá [pricing], gồm cả lượt lỗi; lượt hủy trước khi gửi không tính)</span></p>
+      <table className="table small">
+        <thead><tr><th>Dự án</th><th>Việc</th><th>Dịch vụ</th><th>Số lần</th><th>Lỗi</th><th>Chi phí</th></tr></thead>
+        <tbody>
+          {r.dong.filter((d) => d.chi_phi > 0 || d.so_lan > 0).map((d) => (
+            <tr key={`${d.project_id}:${d.kind}:${d.provider}`}>
+              <td>{d.project_id ? <a href={`#/p/${d.project_id}/xuat`}>{d.ten}</a> : '—'}</td>
+              <td>{kindText(d.kind)}</td><td>{d.provider}</td><td>{d.so_lan}</td>
+              <td className={d.loi ? 'warn' : ''}>{d.loi}</td><td>{money(d.chi_phi)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   )
 }

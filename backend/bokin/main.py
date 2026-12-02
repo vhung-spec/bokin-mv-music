@@ -37,6 +37,8 @@ def _register_handlers() -> None:
         r = qa.check_project(ctx.job["project_id"], lambda p, m: ctx.progress(p, m))
         return {**r, "message": f"Đã kiểm tra {r['scenes']} cảnh, {r['warnings']} cảnh báo"}
     m.register("qa", qa_job)
+    from . import youtube
+    m.register("youtube", youtube.handle_job)
 
     def lane(job: dict) -> str:
         if job["kind"] == "export":
@@ -54,16 +56,26 @@ def _register_handlers() -> None:
 async def lifespan(app: FastAPI):
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     get_db()
-    from . import library
+    from . import auth, library
     library.ensure_schema()
+    auth.ensure_schema()
     _register_handlers()
-    get_manager().start()
+    if get_settings().get("workers", "embedded", default=True):
+        get_manager().start()
+    else:
+        log.info("Tác vụ chạy ở tiến trình riêng (python -m bokin.worker)")
     log.info("BOKIN MV Studio sẵn sàng. Dữ liệu: %s", get_settings().data_dir)
     yield
     get_manager().stop()
 
 
-app = FastAPI(title="BOKIN MV Studio", version="1.0", lifespan=lifespan)
+app = FastAPI(title="BOKIN MV Studio", version="1.1", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def _auth_mw(request: Request, call_next):
+    from . import auth
+    return await auth.middleware(request, call_next)
 
 
 @app.exception_handler(S.NotFound)
@@ -128,6 +140,226 @@ def check_comfyui():
     return {"servers": out, "ok": all(r["ok"] for r in out)}
 
 
+# ------------------------------------------------------------------ đăng nhập & tài khoản
+
+class LoginIn(BaseModel):
+    username: str
+    password: str
+    display_name: str = ""
+
+
+def _session_response(u: dict, request: Request) -> JSONResponse:
+    from . import auth
+    resp = JSONResponse({"user": auth.public_user(u)})
+    https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").lower() == "https"
+    resp.set_cookie(auth.COOKIE, auth.make_token(u["id"]), max_age=auth.TTL, httponly=True, samesite="lax", secure=https)
+    return resp
+
+
+@app.get("/api/auth/me")
+def auth_me(request: Request):
+    from . import auth
+    if not auth.enabled():
+        return {"auth": False, "user": None, "needs_setup": False}
+    u = auth.read_token(request.cookies.get(auth.COOKIE))
+    return {"auth": True, "user": auth.public_user(u), "needs_setup": auth.count_users() == 0}
+
+
+@app.post("/api/auth/setup")
+def auth_setup(body: LoginIn, request: Request):
+    """Tạo tài khoản quản trị đầu tiên (chỉ khi chưa có tài khoản nào)."""
+    from . import auth
+    if auth.count_users() > 0:
+        raise HTTPException(403, "Đã có tài khoản; hãy đăng nhập.")
+    try:
+        u = auth.create_user(body.username, body.password, "admin", body.display_name)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    auth.audit(u, "POST", "/api/users", 200, {"setup": True})
+    return _session_response(u, request)
+
+
+@app.post("/api/auth/login")
+def auth_login(body: LoginIn, request: Request):
+    from . import auth
+    try:
+        u = auth.login(body.username, body.password)
+    except auth.TooManyAttempts as e:
+        raise HTTPException(429, str(e)) from e
+    if not u:
+        raise HTTPException(401, "Sai tên đăng nhập hoặc mật khẩu")
+    return _session_response(u, request)
+
+
+@app.post("/api/auth/logout")
+def auth_logout():
+    from . import auth
+    resp = JSONResponse({"ok": True})
+    resp.delete_cookie(auth.COOKIE)
+    return resp
+
+
+@app.get("/api/users")
+def users_list():
+    from . import auth
+    return [auth.public_user(u) for u in get_db().all("users", order="created_at")]
+
+
+class UserIn(BaseModel):
+    username: str = ""
+    password: str = ""
+    role: str = "editor"
+    display_name: str = ""
+    active: bool | None = None
+
+
+@app.post("/api/users")
+def users_create(body: UserIn):
+    from . import auth
+    try:
+        return auth.public_user(auth.create_user(body.username, body.password, body.role, body.display_name))
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@app.patch("/api/users/{uid}")
+def users_update(uid: str, body: UserIn, request: Request):
+    from . import auth
+    patch = {k: v for k, v in body.model_dump().items() if v not in (None, "") and k != "username"}
+    me = auth.current_user(request)
+    if me and me["id"] == uid and (patch.get("role", "admin") != "admin" or patch.get("active") is False):
+        raise HTTPException(400, "Không tự hạ quyền hoặc khóa tài khoản của chính mình")
+    try:
+        return auth.public_user(auth.update_user(uid, patch))
+    except (ValueError, KeyError) as e:
+        raise HTTPException(400, str(e)) from e
+
+
+# ------------------------------------------------------------------ nhật ký, góp ý, ngân sách
+
+@app.get("/api/projects/{pid}/audit")
+def project_audit(pid: str, limit: int = 200):
+    S.get_project(pid)
+    return get_db().all("audit", "project_id=?", (pid,), order=f"at DESC LIMIT {min(max(limit, 1), 1000)}")
+
+
+class CommentIn(BaseModel):
+    text: str
+    scene_id: str | None = None
+    t: float | None = None
+
+
+@app.post("/api/projects/{pid}/comments")
+def add_comment(pid: str, body: CommentIn, request: Request):
+    from . import auth
+    from .db import new_id, now
+    S.get_project(pid)
+    if not body.text.strip():
+        raise HTTPException(400, "Góp ý trống")
+    u = auth.current_user(request)
+    get_db().insert("comments", {"id": new_id("cm"), "project_id": pid, "scene_id": body.scene_id, "t": body.t,
+                                 "text": body.text.strip()[:2000], "user_id": u["id"] if u else None,
+                                 "username": (u["display_name"] if u else "khách"), "status": "open", "created_at": now()})
+    return S.project_state(pid)
+
+
+class CommentPatch(BaseModel):
+    status: str
+
+
+@app.patch("/api/comments/{cid}")
+def update_comment(cid: str, body: CommentPatch, request: Request):
+    from . import auth
+    from .db import now
+    c = get_db().get("comments", cid)
+    if not c:
+        raise HTTPException(404, "Không thấy góp ý")
+    u = auth.current_user(request)
+    vals = {"status": "resolved" if body.status == "resolved" else "open"}
+    if vals["status"] == "resolved":
+        vals.update(resolved_by=(u["display_name"] if u else None), resolved_at=now())
+    get_db().update("comments", cid, vals)
+    return S.project_state(c["project_id"])
+
+
+@app.get("/api/reports/costs")
+def cost_report(month: str | None = None):
+    from . import metrics
+    return metrics.cost_report(month)
+
+
+@app.get("/api/reports/costs.csv")
+def cost_report_csv(month: str | None = None):
+    from . import metrics
+    from fastapi.responses import Response
+    return Response(metrics.cost_csv(month), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="chi_phi_{month or "tat_ca"}.csv"'})
+
+
+# ------------------------------------------------------------------ YouTube
+
+class ThumbIn(BaseModel):
+    scene_id: str | None = None
+    title: str
+
+
+@app.post("/api/projects/{pid}/youtube/thumbnail")
+def yt_thumbnail(pid: str, body: ThumbIn):
+    from . import youtube
+    scenes = S.alive_scenes(pid)
+    s = next((x for x in scenes if x["id"] == body.scene_id), None) or next((x for x in scenes if x.get("approved_image_id")), None)
+    if not s or not s.get("approved_image_id"):
+        raise HTTPException(400, "Cần ít nhất một cảnh đã duyệt ảnh")
+    im = get_db().get("images", s["approved_image_id"])
+    out = storage.project_dir(pid) / "exports" / f"thumbnail_{s['id']}_{abs(hash(body.title)) % 10**8}.jpg"
+    youtube.make_thumbnail(storage.abs_path(im["path"]), body.title, out)
+    return {"path": storage.rel(out), "url": storage.media_url(storage.rel(out))}
+
+
+@app.get("/api/projects/{pid}/youtube/defaults")
+def yt_defaults(pid: str):
+    from . import youtube
+    ok, msg = youtube.status()
+    return {"configured": ok, "status": msg, "meta": youtube.default_metadata(S.get_project(pid))}
+
+
+class YoutubeIn(BaseModel):
+    export_id: str
+    title: str
+    description: str = ""
+    tags: list[str] = []
+    privacy: str = "private"
+    thumbnail: str | None = None
+    captions: bool = True
+    idempotency_key: str
+
+
+@app.post("/api/projects/{pid}/youtube")
+def yt_upload(pid: str, body: YoutubeIn):
+    from . import youtube
+    S.get_project(pid)
+    ok, msg = youtube.status()
+    if not ok:
+        raise HTTPException(400, msg)
+    if body.privacy not in ("private", "unlisted", "public"):
+        raise HTTPException(400, "Chế độ hiển thị không hợp lệ")
+    ex = get_db().get("exports", body.export_id)
+    if not ex or ex["project_id"] != pid:
+        raise HTTPException(404, "Không thấy bản xuất của dự án này")
+    if body.thumbnail:
+        exp_dir = (storage.project_dir(pid) / "exports").resolve()
+        th = storage.abs_path(body.thumbnail).resolve()
+        if th.parent != exp_dir or not th.name.startswith("thumbnail_") or th.suffix != ".jpg" or not th.exists():
+            raise HTTPException(400, "Thumbnail không hợp lệ (hãy tạo lại bằng nút Tạo thumbnail)")
+    job, _ = get_manager().create(kind="youtube", idempotency_key=body.idempotency_key, project_id=pid, provider="youtube",
+                                  paid=True, request={"export_id": body.export_id, "thumbnail": body.thumbnail,
+                                                      "captions": body.captions,
+                                                      "meta": {"title": body.title, "description": body.description,
+                                                               "tags": body.tags, "privacy": body.privacy}},
+                                  message="Đang chờ tải lên YouTube")
+    return job
+
+
 # ------------------------------------------------------------------ dự án
 
 class ProjectIn(BaseModel):
@@ -160,7 +392,13 @@ class ProjectPatch(BaseModel):
 
 
 @app.patch("/api/projects/{pid}")
-def patch_project(pid: str, body: ProjectPatch):
+def patch_project(pid: str, body: ProjectPatch, request: Request):
+    from . import auth
+    if body.settings and "budget" in body.settings and auth.enabled():
+        u = auth.current_user(request)
+        old = (S.get_project(pid).get("settings") or {}).get("budget")
+        if (not u or u["role"] != "admin") and body.settings["budget"] != old:
+            raise HTTPException(403, "Chỉ quản trị mới được đặt/sửa ngân sách dự án")
     S.update_project(pid, body.model_dump(exclude_none=True))
     return S.project_state(pid)
 

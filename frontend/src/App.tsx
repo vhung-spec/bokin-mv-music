@@ -4,6 +4,8 @@ import Home from './pages/Home'
 import ProjectPage from './pages/ProjectPage'
 import SettingsPage from './pages/SettingsPage'
 import MetricsPage from './pages/MetricsPage'
+import UsersPage from './pages/UsersPage'
+import { AuthGate } from './auth'
 
 function useHash() {
   const [h, setH] = useState(window.location.hash)
@@ -22,6 +24,11 @@ export default function App() {
   if (parts[0] === 'p' && parts[1]) page = <ProjectPage key={parts[1]} pid={parts[1]} step={parts[2] || 'bai-hat'} />
   else if (parts[0] === 'cai-dat') page = <SettingsPage />
   else if (parts[0] === 'thong-ke') page = <MetricsPage />
+  else if (parts[0] === 'tai-khoan') page = <UsersPage />
   else page = <Home />
-  return <ToastProvider>{page}</ToastProvider>
+  return (
+    <ToastProvider>
+      <AuthGate>{page}</AuthGate>
+    </ToastProvider>
+  )
 }

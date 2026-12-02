@@ -1,4 +1,4 @@
-import type { ProjectState, ProjectSummary, Settings, MotionPlan, Job } from './types'
+import type { ProjectState, ProjectSummary, Settings, MotionPlan, Job, User, AuditRow, CostReport } from './types'
 
 export class ApiError extends Error {}
 
@@ -35,6 +35,7 @@ async function req<T>(method: string, url: string, body?: unknown, form?: FormDa
       try {
         const j = await res.json()
         msg = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail)
+        if (res.status === 401 && j.code === 'auth_required') window.dispatchEvent(new Event('bokin-auth'))
       } catch {
         /* ignore */
       }
@@ -148,6 +149,24 @@ export const api = {
   libraryUse: (pid: string, item_id: string) => req<ProjectState>('POST', `${P(pid)}/library/use`, { item_id }),
   libraryDelete: (item_id: string) => req<{ ok: boolean }>('DELETE', `/api/library/${item_id}`),
   applyStyle: (pid: string, preset_id: string) => req<ProjectState>('POST', `${P(pid)}/style`, { preset_id }),
+  authMe: () => req<{ auth: boolean; user: User | null; needs_setup: boolean }>('GET', '/api/auth/me'),
+  login: (username: string, password: string) => req<{ user: User }>('POST', '/api/auth/login', { username, password }),
+  setupAdmin: (username: string, password: string, display_name: string) =>
+    req<{ user: User }>('POST', '/api/auth/setup', { username, password, display_name }),
+  logout: () => req<{ ok: boolean }>('POST', '/api/auth/logout'),
+  users: () => req<User[]>('GET', '/api/users'),
+  createUser: (body: object) => req<User>('POST', '/api/users', body),
+  patchUser: (uid: string, body: object) => req<User>('PATCH', `/api/users/${uid}`, body),
+  audit: (pid: string) => req<AuditRow[]>('GET', `${P(pid)}/audit`),
+  addComment: (pid: string, text: string, scene_id: string | null, t: number | null) =>
+    req<ProjectState>('POST', `${P(pid)}/comments`, { text, scene_id, t }),
+  setComment: (cid: string, status: 'open' | 'resolved') => req<ProjectState>('PATCH', `/api/comments/${cid}`, { status }),
+  costReport: (month: string | null) => req<CostReport>('GET', `/api/reports/costs${month ? `?month=${month}` : ''}`),
+  ytDefaults: (pid: string) =>
+    req<{ configured: boolean; status: string; meta: { title: string; description: string; tags: string[]; privacy: string } }>('GET', `${P(pid)}/youtube/defaults`),
+  ytThumbnail: (pid: string, scene_id: string | null, title: string) =>
+    req<{ path: string; url: string }>('POST', `${P(pid)}/youtube/thumbnail`, { scene_id, title }),
+  ytUpload: (pid: string, body: object) => req<Job>('POST', `${P(pid)}/youtube`, body),
   jobs: (pid: string, active = false) => req<Job[]>('GET', `${P(pid)}/jobs${active ? '?active=true' : ''}`),
   cancelJob: (jid: string) => req<Job>('POST', `/api/jobs/${jid}/cancel`),
   checkJob: (jid: string) => req<{ job: Job; found: boolean | null; message: string }>('POST', `/api/jobs/${jid}/check`),

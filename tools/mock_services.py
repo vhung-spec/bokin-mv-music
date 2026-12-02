@@ -1,4 +1,4 @@
-"""Máy chủ GIẢ LẬP ComfyUI + ElevenLabs Flows để kiểm thử tích hợp (không tạo nội dung AI thật).
+"""Máy chủ GIẢ LẬP ComfyUI + ElevenLabs Flows + YouTube để kiểm thử tích hợp (không tạo nội dung AI thật).
 
 - Kiểm tra định dạng yêu cầu (workflow không còn placeholder, ảnh đầu vào được tải lên,
   start_frame có ảnh, generate_audio=false...).
@@ -193,6 +193,70 @@ async def forced_alignment(file: UploadFile = File(...), text: str = Form(...)):
     # giả lập: mỗi chữ 0,4 s bắt đầu từ 1,0 s
     return {"characters": [], "loss": 0.1,
             "words": [{"text": w, "start": 1.0 + 0.4 * i, "end": 1.0 + 0.4 * i + 0.35, "loss": 0.1} for i, w in enumerate(words)]}
+
+
+# ------------------------------------------------------------------ YouTube Data API v3 (giả lập)
+
+@app.post("/oauth2/token")
+async def yt_token(request: Request):
+    form = dict((await request.form()).items())
+    if form.get("grant_type") != "refresh_token" or not form.get("refresh_token"):
+        raise HTTPException(400, "invalid_grant")
+    _log("yt_token", {"client_id": form.get("client_id")})
+    return {"access_token": "mock-yt-token", "expires_in": 3600, "token_type": "Bearer"}
+
+
+def _yt_auth(request: Request):
+    if request.headers.get("authorization") != "Bearer mock-yt-token":
+        raise HTTPException(401, "auth")
+
+
+@app.post("/upload/youtube/v3/videos")
+async def yt_videos_init(request: Request):
+    _yt_auth(request)
+    if request.query_params.get("uploadType") != "resumable":
+        raise HTTPException(400, "BOKIN phải dùng uploadType=resumable")
+    meta = await request.json()
+    sid = uuid.uuid4().hex[:12]
+    with LOCK:
+        STATE.setdefault("yt_sessions", {})[sid] = {"meta": meta, "size": int(request.headers.get("x-upload-content-length", 0))}
+    _log("yt_init", {"title": meta["snippet"]["title"], "privacy": meta["status"]["privacyStatus"],
+                     "lang": meta["snippet"].get("defaultAudioLanguage"), "size": STATE["yt_sessions"][sid]["size"]})
+    base = str(request.base_url).rstrip("/")
+    return JSONResponse({}, headers={"Location": f"{base}/upload/_yt_session/{sid}"})
+
+
+@app.put("/upload/_yt_session/{sid}")
+async def yt_videos_put(sid: str, request: Request):
+    _yt_auth(request)
+    sess = STATE.get("yt_sessions", {}).get(sid)
+    if not sess:
+        raise HTTPException(404)
+    data = await request.body()
+    if sess["size"] and len(data) != sess["size"]:
+        raise HTTPException(400, "Kích thước không khớp")
+    vid = "yt" + uuid.uuid4().hex[:9]
+    _log("yt_upload", {"bytes": len(data), "video_id": vid, "is_mp4": data[4:8] == b"ftyp"})
+    return {"id": vid, "snippet": sess["meta"]["snippet"], "status": sess["meta"]["status"]}
+
+
+@app.post("/upload/youtube/v3/thumbnails/set")
+async def yt_thumb(request: Request, videoId: str):
+    _yt_auth(request)
+    data = await request.body()
+    _log("yt_thumbnail", {"video_id": videoId, "bytes": len(data), "is_jpeg": data[:2] == b"\xff\xd8"})
+    return {"items": [{"default": {"url": "mock"}}]}
+
+
+@app.post("/upload/youtube/v3/captions")
+async def yt_captions(request: Request):
+    _yt_auth(request)
+    data = await request.body()
+    ok = b'"language": "vi"' in data and b"-->" in data
+    _log("yt_captions", {"bytes": len(data), "has_vi_srt": ok})
+    if not ok:
+        raise HTTPException(400, "Thiếu phụ đề")
+    return {"id": "cap1"}
 
 
 @app.get("/_files/{name}")

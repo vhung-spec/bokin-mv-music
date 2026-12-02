@@ -47,6 +47,12 @@ model = "veo-3.1-fast-generate-001"
 elevenlabs = 0.15
 [jobs]
 poll_seconds = 0.3
+[auth]
+enabled = false
+[youtube]
+token_url = "{mock_url}/oauth2/token"
+upload_base = "{mock_url}/upload"
+api_base = "{mock_url}"
 """, encoding="utf-8")
     os.environ["BOKIN_DATA_DIR"] = tmp
     os.environ["BOKIN_CONFIG"] = str(cfg)

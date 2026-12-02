@@ -1,0 +1,29 @@
+# Chỉ gửi vào docker build những gì Dockerfile cần (backend, frontend/dist, workflows, tools, config mẫu).
+
+# Dữ liệu, bản sao lưu, bí mật — KHÔNG bao giờ đưa vào image
+data/
+backups/
+config.toml
+.env
+*.env
+
+# Môi trường / bộ nhớ đệm
+.git
+.github
+**/.venv
+**/node_modules
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+tools/.cache
+models/
+*.part.mp4
+
+# Không cần trong image
+samples/
+docs/
+deploy/
+scripts/
+backend/tests
+frontend/*
+!frontend/dist

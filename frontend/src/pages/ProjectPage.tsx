@@ -8,6 +8,8 @@ import StepStory from '../steps/StepStory'
 import Editor from '../editor/Editor'
 import StepExport from '../steps/StepExport'
 import JobsPanel from '../components/JobsPanel'
+import CommentsPanel from '../components/CommentsPanel'
+import { UserMenu, useAuth } from '../auth'
 
 export const STEPS = [
   { key: 'bai-hat', n: 1, label: 'Bài hát' },
@@ -74,6 +76,9 @@ function ProjectInner(props: {
   const pb = usePlayback()
   const [selected, setSelected] = useState<string | null>(() => sessionStorage.getItem(`sel:${pid}`))
   const [jobsOpen, setJobsOpen] = useState(false)
+  const [notesOpen, setNotesOpen] = useState(false)
+  const auth = useAuth()
+  const openNotes = (state.comments ?? []).filter((c) => c.status === 'open').length
   const known = useRef<Record<string, string>>({})
   const [pollTick, setPollTick] = useState(0)
 
@@ -165,24 +170,31 @@ function ProjectInner(props: {
 
   return (
     <Ctx.Provider value={ctx}>
-      <div className="app">
+      <div className={`app ${auth.canEdit ? '' : 'read-only'}`}>
         <header className="topbar">
           <a className="brand" href="#/" title="Về danh sách dự án"><span className="logo">▶</span> BOKIN MV Studio</a>
           <div className="proj-name">{state.project.name}</div>
           <nav className="steps">
             {STEPS.map((s) => (
-              <a key={s.key} href={`#/p/${pid}/${s.key}`} className={`step ${s.key === stepDef.key ? 'active' : ''} ${done[s.key] ? 'done' : ''}`}>
+              <a key={s.key} href={`#/p/${pid}/${s.key}`} className={`step ${s.key === stepDef.key ? 'active' : ''} ${done[s.key] ? 'done' : ''}`} title={s.label}>
                 <span className="n">{done[s.key] ? '✓' : s.n}</span>
-                {s.label}
+                <span className="lbl">{s.label}</span>
               </a>
             ))}
           </nav>
           <SaveIndicator />
           <a className="btn ghost small" href={`/api/projects/${pid}/bundle`} title="Tải gói .bokin.zip để mở lại dự án ở máy khác">Đóng gói</a>
-          <button className={`jobs-btn ${active.length ? 'busy' : ''}`} onClick={() => setJobsOpen(true)}>
+          <button className={`jobs-btn ${openNotes ? 'busy' : ''}`} onClick={() => { setNotesOpen(true); setJobsOpen(false) }} title="Góp ý theo mốc thời gian và nhật ký thao tác">
+            Góp ý {openNotes ? `(${openNotes})` : ''}
+          </button>
+          <button className={`jobs-btn ${active.length ? 'busy' : ''}`} onClick={() => { setJobsOpen(true); setNotesOpen(false) }}>
             Tác vụ {active.length ? `(${active.length} đang chạy)` : ''}
           </button>
+          <UserMenu compact />
         </header>
+        {!auth.canEdit && (
+          <div className="ro-banner">Bạn đang ở vai trò <b>Người duyệt</b>: xem, nghe và góp ý theo mốc thời gian (nút “Góp ý”). Các thao tác sửa sẽ bị máy chủ từ chối.</div>
+        )}
         <div className="content">
           {stepDef.key === 'bai-hat' && <StepSong />}
           {stepDef.key === 'cach-ke' && <StepStory />}
@@ -190,6 +202,7 @@ function ProjectInner(props: {
           {stepDef.key === 'xuat' && <StepExport />}
         </div>
         {jobsOpen && <JobsPanel onClose={() => setJobsOpen(false)} />}
+        {notesOpen && <CommentsPanel onClose={() => setNotesOpen(false)} />}
       </div>
     </Ctx.Provider>
   )

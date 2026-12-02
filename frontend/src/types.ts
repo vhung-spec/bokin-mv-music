@@ -243,6 +243,57 @@ export interface ProjectState {
   refs: Ref[]
   exports: ExportItem[]
   jobs: Job[]
+  comments: Comment[]
+  budget: Budget
+}
+
+export interface Budget {
+  budget: number | null
+  spent: number
+  remaining: number | null
+  currency: string
+}
+
+export interface Comment {
+  id: string
+  project_id: string
+  scene_id: string | null
+  t: number | null
+  text: string
+  user_id: string | null
+  username: string
+  status: 'open' | 'resolved'
+  created_at: string
+  resolved_by: string | null
+  resolved_at: string | null
+}
+
+export interface User {
+  id: string
+  username: string
+  display_name: string
+  role: 'admin' | 'editor' | 'reviewer'
+  role_name: string
+  active: boolean
+  last_login: string | null
+}
+
+export interface AuditRow {
+  id: string
+  at: string
+  username: string | null
+  action: string
+  method: string
+  path: string
+  scene_id: string | null
+  status: number
+}
+
+export interface CostReport {
+  thang: string | null
+  cac_thang: string[]
+  tong: number
+  dong: { project_id: string; ten: string; kind: string; provider: string; so_lan: number; loi: number; chi_phi: number }[]
 }
 
 export interface ProviderInfo {
@@ -301,4 +352,5 @@ export interface MotionPlan {
   cost_total: number
   rows: { scene_id: string; scene_seconds: number; generate_seconds: number; variants: number; note: string }[]
   missing_image: string[]
+  budget?: Budget
 }

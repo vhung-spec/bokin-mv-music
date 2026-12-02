@@ -52,7 +52,11 @@ def export_bundle(pid: str, out: Path, include_exports: str = "latest") -> Path:
 
 def import_bundle(zpath: Path) -> str:
     db = get_db()
-    with zipfile.ZipFile(zpath) as z:
+    try:
+        z = zipfile.ZipFile(zpath)
+    except zipfile.BadZipFile as e:
+        raise ValueError("Tệp không phải gói .bokin.zip hợp lệ") from e
+    with z:
         data = json.loads(z.read("project.json"))
         if data.get("format") != FORMAT:
             raise ValueError("Không phải gói dự án BOKIN MV Studio")
