@@ -766,8 +766,11 @@ def _media_job(ctx: JobContext, service: str, build_req, out_path: Path, timeout
             if time.time() - t0 > timeout:
                 raise ProviderError("Quá thời gian chờ dịch vụ. Bấm 'Kiểm tra trạng thái' để theo dõi lại.")
             el = time.time() - t0
-            ctx.progress(min(0.9, 0.1 + el / max(60.0, timeout / 4)),
-                         f"{'Đang chạy' if st['status'] == 'running' else 'Đang xếp hàng'} ở dịch vụ (mã {pjid}, {int(el)}s)")
+            if st.get("message"):  # dịch vụ tự báo tiến độ (vd. trình chạy Google Flow)
+                ctx.progress(min(0.95, max(0.05, float(st.get("progress") or 0))), f"{st['message']} ({int(el)}s)")
+            else:
+                ctx.progress(min(0.9, 0.1 + el / max(60.0, timeout / 4)),
+                             f"{'Đang chạy' if st['status'] == 'running' else 'Đang xếp hàng'} ở dịch vụ (mã {pjid}, {int(el)}s)")
             time.sleep(float(get_settings().get("jobs", "poll_seconds", default=3)))
         ctx.set_status("downloading", "Đang tải kết quả về")
         res = prov.fetch(pjid, out_path)

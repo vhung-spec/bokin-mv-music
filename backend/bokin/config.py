@@ -40,6 +40,7 @@ DEFAULTS: dict[str, Any] = {
                        "model": "gemini-3.1-flash-image", "resolution": "2K", "max_refs": 6, "timeout": 900},
         "gemini": {"model": "auto", "api_key_env": "GEMINI_API_KEY", "base_url": "https://generativelanguage.googleapis.com",
                    "image_size": "2K", "max_refs": 6, "timeout": 300},
+        "flow_auto": {"model": "", "timeout": 7200},
         "openai": {"model": "auto", "api_key_env": "OPENAI_API_KEY", "base_url": "https://api.openai.com/v1",
                    "size": "1536x1024", "quality": "high", "input_fidelity": "high", "max_refs": 6, "timeout": 300},
     },
@@ -53,6 +54,7 @@ DEFAULTS: dict[str, Any] = {
         "elevenlabs": {"base_url": "https://api.elevenlabs.io", "api_key_env": "ELEVENLABS_API_KEY",
                        "model": "veo-3.1-fast-generate-001", "resolution": "1080p", "timeout": 1800,
                        "lipsync_model": "creatify-aurora-2", "lipsync_resolution": "1080p"},
+        "flow_auto": {"model": "", "timeout": 7200},
         "google": {"model": "auto", "api_key_env": "GEMINI_API_KEY", "base_url": "https://generativelanguage.googleapis.com",
                    "resolution": "1080p", "person_generation": "allow_adult", "timeout": 1800},
     },
@@ -65,6 +67,7 @@ DEFAULTS: dict[str, Any] = {
     },
     "workers": {"local": 1, "remote": 4, "embedded": True},
     "auth": {"enabled": True},
+    "flow_agent": {"token_env": "BOKIN_FLOW_AGENT_TOKEN", "stale_seconds": 240},
     "qa": {"face_similarity_min": 0.7},
 }
 

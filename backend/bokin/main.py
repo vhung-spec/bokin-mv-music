@@ -46,7 +46,7 @@ def _register_handlers() -> None:
         prov = job.get("provider") or ""
         if prov in ("sketch", "template"):
             return "fast"
-        if prov in ("comfyui", "elevenlabs", "anthropic", "youtube", "gemini", "google", "openai"):
+        if prov in ("comfyui", "elevenlabs", "anthropic", "youtube", "gemini", "google", "openai", "flow_auto"):
             return "remote"
         return "local"
     m.lane_of = lane
@@ -56,9 +56,10 @@ def _register_handlers() -> None:
 async def lifespan(app: FastAPI):
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     get_db()
-    from . import auth, library
+    from . import auth, flow_agent_api, library
     library.ensure_schema()
     auth.ensure_schema()
+    flow_agent_api.ensure_schema()
     _register_handlers()
     if get_settings().get("workers", "embedded", default=True):
         get_manager().start()
@@ -70,6 +71,20 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="BOKIN MV Studio", version="1.1", lifespan=lifespan)
+
+
+from . import flow_agent_api as _flow_agent_api  # noqa: E402
+
+app.include_router(_flow_agent_api.router)
+
+
+@app.get("/api/flow-agent-status")
+def flow_agent_status():
+    """Trạng thái trình chạy Google Flow nền (cho trang Cài đặt)."""
+    import os
+    c = _flow_agent_api.cfg()
+    return {"token_configured": bool(os.environ.get(c["token_env"])), "token_env": c["token_env"],
+            "agents": _flow_agent_api.agents(), "queue": _flow_agent_api.queue_stats()}
 
 
 @app.middleware("http")

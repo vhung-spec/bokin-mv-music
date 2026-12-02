@@ -57,16 +57,24 @@ Mỗi dự án có nút **Đóng gói** (góc trên) để mang sang máy khác 
 Sửa `config.toml` (mẫu đầy đủ, có chú thích: [`config.example.toml`](config.example.toml)). **Khóa API chỉ đặt trong
 biến môi trường ở máy chủ**, giao diện không bao giờ nhận khóa. Trang **Cài đặt dịch vụ** trong app hiện trạng thái từng dịch vụ.
 
-**Mặc định (config mẫu): ảnh và video làm bằng Google Flow, dùng credit gói Google AI Pro/Ultra; kịch bản bằng ChatGPT.**
+**Mặc định (config mẫu): ảnh và video làm bằng Google Flow TỰ ĐỘNG (Chrome chạy nền), dùng credit gói Google AI
+Pro/Ultra; kịch bản bằng ChatGPT.**
 
 | Dịch vụ | Mặc định | Lựa chọn khác | Khóa cần đặt |
 |---|---|---|---|
 | Viết ý tưởng / kịch bản | `openai` — **ChatGPT** (OpenAI API, JSON đúng cấu trúc) | `anthropic` — **Claude** (`claude-opus-5-5`); `openai_compat` LLM cục bộ; `template` | `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` |
-| Tạo ảnh | `flow` — **Google Flow, credit gói** (làm thủ công qua Bảng Google Flow) | `gemini` Nano Banana Pro qua API (trả phí); `openai` GPT Image; `elevenlabs`; `comfyui`; `local_sd`; `sketch` | không cần (Flow) / `GEMINI_API_KEY` |
-| Video từ ảnh | `flow` — **Google Flow, credit gói** (Frames to Video, ảnh đã duyệt làm khung đầu) | `google` Veo qua Gemini API (trả phí, tự động); `elevenlabs`; `comfyui`; `local_motion` | không cần (Flow) / `GEMINI_API_KEY` |
+| Tạo ảnh | `flow_auto` — **Google Flow tự động, credit gói** (Chrome chạy nền; `flow` = làm thủ công qua Bảng Google Flow) | `gemini` Nano Banana Pro qua API (trả phí); `openai` GPT Image; `elevenlabs`; `comfyui`; `local_sd`; `sketch` | không cần (Flow) / `GEMINI_API_KEY` |
+| Video từ ảnh | `flow_auto` — **Google Flow tự động, credit gói** (Frames to Video, ảnh đã duyệt làm khung đầu; `flow` = thủ công) | `google` Veo qua Gemini API (trả phí, tự động); `elevenlabs`; `comfyui`; `local_motion` | không cần (Flow) / `GEMINI_API_KEY` |
 
-**Làm ảnh/video bằng Google Flow (credit gói).** Flow là ứng dụng web, **không có API** — credit gói chỉ dùng được
-khi tạo trong Flow. App lo phần còn lại:
+**Google Flow tự động — Chrome chạy nền.** Flow là ứng dụng web, **không có API**; credit gói chỉ dùng được khi tạo
+trong Flow. Trình chạy nền ([`tools/flow_agent`](tools/flow_agent/README.md)) mở Flow bằng một Chrome **không hiện giao
+diện** đã đăng nhập tài khoản Google có gói, nhận việc từ app, tạo, rồi gửi ảnh/clip về đúng cảnh. Cài một lần trên máy
+có Chrome: `scripts\flow_agent_cai_dat.bat` → `flow_agent_dang_nhap.bat` → `flow_agent_chay.bat`; máy chủ đặt
+`BOKIN_FLOW_AGENT_TOKEN`. Trạng thái xem ở **Cài đặt dịch vụ**. Lưu ý: tự động hóa trang Flow không được Google hỗ trợ
+chính thức (điều khoản không cho phép truy cập tự động) — nên dùng tài khoản Google riêng; trình chạy không vượt kiểm tra
+chống bot, Google yêu cầu xác minh thì dừng và báo về app.
+
+**Làm thủ công (dịch vụ `flow`)** — khi không chạy trình chạy nền, app vẫn lo phần còn lại:
 1. Bước 4 (ảnh) / bước 6 (video) → **Google Flow…** (hoặc chọn dịch vụ "Google Flow" rồi bấm Tạo): mở **Bảng Google Flow**
    liệt kê từng cảnh với mã `C01, C02…`, prompt (nút **Chép prompt**), ảnh tham chiếu nhân vật để làm *Ingredients* (ảnh)
    hoặc **ảnh đã duyệt làm khung đầu** (video), lời hát của cảnh, cảnh nào dài hơn 8 giây cần *Extend*.

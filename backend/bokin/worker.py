@@ -19,9 +19,10 @@ from .jobs import get_manager
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     get_db()
-    from . import auth, library
+    from . import auth, flow_agent_api, library
     library.ensure_schema()
     auth.ensure_schema()
+    flow_agent_api.ensure_schema()
     from .main import _register_handlers
     _register_handlers()
     m = get_manager()

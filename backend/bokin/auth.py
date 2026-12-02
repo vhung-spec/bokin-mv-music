@@ -185,7 +185,7 @@ def login(username: str, password: str) -> dict | None:
 
 # ---------------------------------------------------------------- phân quyền & nhật ký
 
-OPEN_PATHS = ("/api/health", "/api/auth/")
+OPEN_PATHS = ("/api/health", "/api/auth/", "/api/flow-agent/")  # trình chạy Flow xác thực bằng mã riêng
 REVIEWER_WRITE = (re.compile(r"^/api/projects/[^/]+/comments$"), re.compile(r"^/api/comments/[^/]+$"))
 ADMIN_ONLY = (re.compile(r"^/api/users"),)
 
@@ -242,7 +242,7 @@ async def middleware(request: Request, call_next):
     request.state.user = user
     response = await call_next(request)
     if path.startswith("/api/") and method in ("POST", "PUT", "PATCH", "DELETE") and response.status_code < 400 \
-            and not path.startswith("/api/auth/") and "/estimate" not in path:
+            and not path.startswith(("/api/auth/", "/api/flow-agent/")) and "/estimate" not in path:
         try:
             audit(user, method, path, response.status_code)
         except Exception:  # noqa: BLE001

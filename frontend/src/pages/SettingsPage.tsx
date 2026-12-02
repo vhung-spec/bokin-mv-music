@@ -42,6 +42,7 @@ export default function SettingsPage() {
               Cấu hình đọc từ <code>{s.config_file}</code> {s.config_exists ? '' : '(chưa có — đang dùng mặc định)'}. Khóa API đặt trong biến
               môi trường ở máy chủ, không bao giờ gửi về trình duyệt. Dữ liệu dự án: <code>{s.data_dir}</code>
             </p>
+            <FlowAgentCard />
             <section className="card">
               <h3>Kiểm tra máy chủ ComfyUI (GPU)</h3>
               <p className="muted small">Đối chiếu từng workflow với máy chủ thật: nút có tồn tại, file model đã tải đủ, thông số hợp lệ — trước khi chạy tạo ảnh/video.</p>
@@ -115,5 +116,48 @@ function ModelList({ service, provider }: { service: string; provider: string })
         </>
       )}
     </div>
+  )
+}
+
+function FlowAgentCard() {
+  const [d, setD] = useState<any>(null)
+  useEffect(() => {
+    const load = () => fetch('/api/flow-agent-status').then((r) => r.json()).then(setD).catch(() => {})
+    load()
+    const iv = setInterval(load, 10000)
+    return () => clearInterval(iv)
+  }, [])
+  if (!d) return null
+  const server = window.location.origin
+  const q = d.queue || {}
+  return (
+    <section className="card">
+      <h3>Trình chạy Google Flow nền (credit gói)</h3>
+      <p className="muted small">
+        Một chương trình nhỏ chạy trên máy có Google Chrome đã đăng nhập tài khoản Google có gói AI Pro/Ultra. Nó mở Google Flow bằng
+        Chrome chạy nền (không hiện giao diện), nhận việc tạo ảnh/video từ app, tạo bằng credit của gói và gửi kết quả về đúng cảnh.
+        Flow không có API: tự động hóa trang web không được Google hỗ trợ chính thức — nên dùng một tài khoản Google riêng.
+      </p>
+      {!d.token_configured && <p className="warn small">Máy chủ chưa đặt biến môi trường <code>{d.token_env}</code> (mã bí mật dùng chung với trình chạy) — đặt rồi khởi động lại app.</p>}
+      {d.agents.length === 0 ? <p className="warn">Chưa có trình chạy nào kết nối.</p> : d.agents.map((a: any) => (
+        <div key={a.id} className="export-card small">
+          <b>{a.machine || a.id}</b> {a.online ? <span className="ok">● đang chạy</span> : <span className="muted">○ mất kết nối {Math.round(a.age / 60)} phút</span>}
+          {' · '}{a.logged_in === false ? <span className="warn">chưa đăng nhập Google</span> : a.logged_in ? <span className="ok">đã đăng nhập</span> : '—'}
+          {a.credits && <> · {a.credits}</>} · chế độ {a.mode} · {a.busy ? 'đang làm việc' : 'rảnh'}
+          {a.message && <div className={a.needs_attention ? 'warn' : 'muted'}>{a.message}</div>}
+        </div>
+      ))}
+      <p className="small">Hàng việc: chờ {q.queued ?? 0} · đang làm {(q.claimed ?? 0) + (q.running ?? 0) + (q.submitting ?? 0) + (q.submitted ?? 0)} · xong {q.done ?? 0} · lỗi {q.failed ?? 0}</p>
+      <details>
+        <summary className="small">Cài trình chạy trên máy Windows có Chrome</summary>
+        <ol className="small">
+          <li>Chép thư mục <code>tools\flow_agent</code> và <code>scripts\flow_agent_*.bat</code> sang máy đó (hoặc dùng luôn thư mục cài app). Cần Python 3.10+ và Google Chrome.</li>
+          <li>Chạy <code>scripts\flow_agent_cai_dat.bat</code> (một lần), rồi sửa tệp <code>%USERPROFILE%\BokinFlowAgent\cau_hinh.bat</code>: <code>BOKIN_SERVER={server}</code> và <code>BOKIN_FLOW_AGENT_TOKEN</code> giống trên máy chủ.</li>
+          <li>Chạy <code>scripts\flow_agent_dang_nhap.bat</code>: Chrome hiện ra (hồ sơ riêng), đăng nhập Google, mở Flow một lần, đóng cửa sổ.</li>
+          <li>Chạy <code>scripts\flow_agent_chay.bat</code> và để đó (Chrome chạy nền ngoài màn hình). Trạng thái hiện ở đây sau vài giây.</li>
+        </ol>
+        <p className="muted small">Máy chủ Linux: <code>python tools/flow_agent/flow_agent.py login</code> rồi <code>run --mode headless --server {server}</code> (cần màn hình cho bước đăng nhập).</p>
+      </details>
+    </section>
   )
 }

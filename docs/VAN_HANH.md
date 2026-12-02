@@ -35,7 +35,7 @@ Cài đặt nhanh để dùng thử: xem [`README.md`](../README.md).
 | Thứ | Ở đâu | Ghi chú |
 |---|---|---|
 | Cấu hình | `config.toml` ở gốc repo (hoặc đường dẫn trong `BOKIN_CONFIG`) | Không chứa khóa API. Mẫu: `config.example.toml` |
-| Khóa API | Biến môi trường `OPENAI_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY` | `.env` (Docker), `/etc/bokin-mv-studio.env` (systemd), biến của dịch vụ (Windows) |
+| Khóa API | Biến môi trường `OPENAI_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `BOKIN_FLOW_AGENT_TOKEN` (trình chạy Google Flow, xem `tools/flow_agent/README.md`) | `.env` (Docker), `/etc/bokin-mv-studio.env` (systemd), biến của dịch vụ (Windows) |
 | Thư mục dữ liệu | `data/` (đổi bằng `[server] data_dir` hoặc biến `BOKIN_DATA_DIR`) | Docker: `./data` trên máy chủ = `/data` trong container |
 | CSDL | `data/bokin.db` (SQLite, chế độ WAL) + `bokin.db-wal`, `bokin.db-shm` | **Không chép riêng `bokin.db`** — dữ liệu mới có thể còn nằm trong `-wal` (kể cả sau khi tắt app). Dùng `scripts/backup.*` |
 | Media dự án | `data/projects/<id>/{audio,refs,images,clips,exports}` | Giữ mọi phiên bản ảnh/clip, mọi MP4 đã xuất |

@@ -1,0 +1,103 @@
+{
+  "_comment": "Bộ chọn giao diện Google Flow cho trình chạy nền. Mỗi khóa là DANH SÁCH ứng viên (cú pháp selector của Playwright: css, text=/regex/i, role=button[name=/regex/i]); trình chạy thử lần lượt, cái nào thấy trước thì dùng. Flow đổi giao diện thì sửa file này (dùng lệnh 'inspect' để xem tên nút hiện tại), không cần sửa mã.",
+  "flow_url": "https://labs.google/fx/tools/flow",
+  "signed_out": [
+    "role=button[name=/^(sign in|đăng nhập)$/i]",
+    "role=link[name=/^(sign in|đăng nhập)$/i]",
+    "text=/^Sign in with Google$/i"
+  ],
+  "human_check": [
+    "text=/unusual traffic|verify it's you|xác minh danh tính|lưu lượng truy cập bất thường|captcha/i"
+  ],
+  "new_project": [
+    "role=button[name=/new project|dự án mới/i]",
+    "text=/^\\+?\\s*New project$/i",
+    "text=/^Dự án mới$/i"
+  ],
+  "mode_menu": [
+    "role=combobox[name=/mode|chế độ/i]",
+    "role=button[name=/^(text to video|frames to video|ingredients to video|create image|văn bản thành video|khung hình thành video|tạo hình ảnh)$/i]"
+  ],
+  "mode_frames_to_video": [
+    "role=option[name=/frames to video|khung hình thành video/i]",
+    "role=menuitem[name=/frames to video|khung hình thành video/i]",
+    "text=/^(Frames to Video|Khung hình thành video)$/i"
+  ],
+  "mode_create_image": [
+    "role=option[name=/create image|tạo hình ảnh|text to image/i]",
+    "role=menuitem[name=/create image|tạo hình ảnh|text to image/i]",
+    "text=/^(Create Image|Tạo hình ảnh|Text to Image)$/i"
+  ],
+  "first_frame_slot": [
+    "role=button[name=/first frame|start frame|khung hình đầu|khung đầu/i]",
+    "role=button[name=/add frame|thêm khung/i]"
+  ],
+  "ingredient_slot": [
+    "role=button[name=/ingredient|thành phần|add image|thêm hình/i]"
+  ],
+  "upload_option": [
+    "role=menuitem[name=/upload|tải lên/i]",
+    "role=button[name=/^(upload|tải lên)/i]",
+    "text=/^(Upload|Tải lên)( image| hình ảnh)?$/i"
+  ],
+  "file_input": [
+    "input[type=file]"
+  ],
+  "crop_save": [
+    "role=button[name=/crop and save|cắt và lưu|^save$|^lưu$|^done$|^xong$/i]"
+  ],
+  "settings_button": [
+    "role=button[name=/settings|cài đặt|tune/i]"
+  ],
+  "aspect_16_9": [
+    "role=option[name=/16:9|landscape|ngang/i]",
+    "role=menuitemradio[name=/16:9|landscape|ngang/i]",
+    "text=/Landscape \\(16:9\\)|Ngang \\(16:9\\)/i"
+  ],
+  "outputs_one": [
+    "role=option[name=/^1$/]",
+    "role=menuitemradio[name=/^1$/]"
+  ],
+  "model_option": [
+    "role=option[name=/{model}/i]",
+    "role=menuitemradio[name=/{model}/i]",
+    "text=/{model}/i"
+  ],
+  "prompt_box": [
+    "textarea",
+    "[contenteditable=true][role=textbox]",
+    "[contenteditable=true]"
+  ],
+  "generate": [
+    "role=button[name=/^(generate|create|tạo|send|gửi)$/i]",
+    "button[aria-label*=Generate i]",
+    "button[aria-label*=Create i]",
+    "button[type=submit]"
+  ],
+  "result_video": [
+    "main video",
+    "video"
+  ],
+  "result_image": [
+    "main img[src^='blob:']",
+    "main img[src*='googleusercontent']",
+    "main img[src*='storage.googleapis']",
+    "main img"
+  ],
+  "progress_text": [
+    "text=/^\\d{1,3}%$/"
+  ],
+  "error_texts": [
+    "text=/violat|policy|chính sách|couldn't generate|could not generate|không thể tạo|something went wrong|đã xảy ra lỗi|try again|thử lại/i"
+  ],
+  "credits_out": [
+    "text=/not enough credits|out of credits|không đủ tín dụng|hết tín dụng|hết credit/i"
+  ],
+  "credits_text": [
+    "text=/\\b\\d[\\d,.]*\\s*(AI )?credits\\b/i",
+    "text=/\\b\\d[\\d,.]*\\s*tín dụng\\b/i"
+  ],
+  "dismiss": [
+    "role=button[name=/^(close|dismiss|got it|ok|đóng|đã hiểu)$/i]"
+  ]
+}

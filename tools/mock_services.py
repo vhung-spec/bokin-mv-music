@@ -443,6 +443,92 @@ async def o_img_edit(request: Request):
     return _o_image_resp(form.get("prompt", ""))
 
 
+# ------------------------------------------------------------------ trang Google Flow (giả lập giao diện web)
+FLOW_LANDING = """<!doctype html><html><head><meta charset=utf-8><title>Flow (mock)</title></head><body>
+<header>{signin}</header><main><h1>Flow</h1><button onclick="location.href='/fx/tools/flow/project/'+Math.random().toString(16).slice(2,10)">New project</button></main>
+</body></html>"""
+
+FLOW_PROJECT = r"""<!doctype html><html><head><meta charset=utf-8><title>Flow project (mock)</title>
+<style>body{font-family:sans-serif} #results img{width:280px} #results video{width:280px} [hidden]{display:none}</style></head><body>
+<main>
+ <div id=results></div>
+ <div id=progress></div>
+ <div id=toast role=alert></div>
+ <div id=dialog role=dialog hidden><p>Crop</p><button onclick="dialog.hidden=true">Crop and save</button></div>
+ <div id=bar>
+  <button id=modeBtn onclick="menu.hidden=!menu.hidden">Text to Video</button>
+  <div id=menu role=listbox hidden>
+   <div role=option onclick="setMode('frames')">Frames to Video</div>
+   <div role=option onclick="setMode('image')">Create Image</div>
+  </div>
+  <button id=frameBtn aria-label="Add first frame" hidden onclick="target='frame';file.click()">+</button>
+  <button id=ingBtn aria-label="Add ingredient" hidden onclick="target='ref';file.click()">+</button>
+  <input type=file id=file accept="image/*" style="display:none">
+  <button aria-label="Settings" onclick="settings.hidden=!settings.hidden">&#9881;</button>
+  <div id=settings role=menu hidden>
+   <div role=menuitemradio onclick="window.aspect='16:9'">Landscape (16:9)</div>
+   <div role=menuitemradio onclick="window.outputs=1">1</div>
+  </div>
+  <textarea id=promptBox placeholder="Generate a video with text and frames..."></textarea>
+  <button aria-label="Generate" onclick="gen()">&#8594;</button>
+ </div>
+</main>
+<script>
+let mode='text', target='frame', frame=null, refs=[]; window.aspect='';
+function setMode(m){mode=m;menu.hidden=true;modeBtn.textContent=m=='frames'?'Frames to Video':'Create Image';
+  frameBtn.hidden=m!='frames';ingBtn.hidden=m!='image';}
+file.onchange=()=>{const f=file.files[0]; if(!f)return; if(target=='frame')frame=f; else refs.push(f); file.value=''; dialog.hidden=false;};
+async function gen(){
+  const fd=new FormData(); fd.append('mode',mode); fd.append("prompt",promptBox.value); fd.append('aspect',window.aspect||'');
+  if(frame)fd.append('frame',frame); refs.forEach(r=>fd.append('refs',r));
+  const r=await fetch('/fx/_mock/generate',{method:'POST',body:fd}); const d=await r.json();
+  if(d.error){toast.textContent=d.error;return;}
+  for(const p of [12,37,68,100]){progress.textContent=p+'%'; await new Promise(z=>setTimeout(z,350));}
+  progress.textContent='';
+  const el=document.createElement(mode=='image'?'img':'video'); el.src=d.url; results.appendChild(el);
+  frame=null; refs=[];
+}
+</script></body></html>"""
+
+
+@app.get("/fx/tools/flow")
+def flow_landing(signed_out: int = 0):
+    from fastapi.responses import HTMLResponse
+    return HTMLResponse(FLOW_LANDING.format(signin="<button>Sign in</button>" if signed_out else "<span>user@example.com · 1,000 AI credits</span>"))
+
+
+@app.get("/fx/tools/flow/project/{pid}")
+def flow_project(pid: str):
+    from fastapi.responses import HTMLResponse
+    return HTMLResponse(FLOW_PROJECT)
+
+
+@app.post("/fx/_mock/generate")
+async def flow_generate(request: Request):
+    form = await request.form()
+    mode, prompt = form.get("mode"), form.get("prompt") or ""
+    frame = form.get("frame")
+    refs = form.getlist("refs")
+    frame_bytes = await frame.read() if frame is not None and hasattr(frame, "read") else b""
+    ref_sizes = [len(await r.read()) for r in refs]
+    _log("flow_generate", {"mode": mode, "prompt": prompt[:300], "aspect": form.get("aspect"), "frame_bytes": len(frame_bytes),
+                           "refs": len(refs), "ref_bytes": ref_sizes})
+    if "BLOCKME" in prompt:
+        return {"error": "This prompt violates our policies. Please try a different prompt."}
+    gid = uuid.uuid4().hex[:10]
+    if mode == "image":
+        out = WORK / "output" / f"flow_{gid}.png"
+        _make_image("FLOW " + prompt[:150], out, size=(1376, 768))
+    elif mode == "frames" and frame_bytes:
+        src = WORK / "input" / f"flow_{gid}.png"
+        src.write_bytes(frame_bytes)
+        out = WORK / "output" / f"flow_{gid}.mp4"
+        _make_video(src, 48, out)
+    else:
+        return {"error": "Something went wrong (mock: thiếu khung đầu)"}
+    return {"url": f"/_files/{out.name}"}
+
+
 @app.post("/_mock/state")
 async def set_state(request: Request):
     STATE.update(await request.json())

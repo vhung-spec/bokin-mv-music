@@ -215,3 +215,29 @@ một bước làm việc liền mạch, không cần sao chép tay giữa các 
 - Kiểm thử: bảng ảnh/video, gói zip, nhập ảnh/clip với nguồn Google Flow, chặn tạo tác vụ cho dịch vụ "flow"; chạy thử
   trên trình duyệt: mở bảng từ bước 4 và hộp thoại Tạo chuyển động, chọn 2 ảnh `C02_flow.png`, `C04_b.png` → tự gắn đúng
   cảnh 02 và 04 rồi nhập thành công.
+
+## 11. Google Flow tự động — Chrome chạy nền (mặc định)
+
+Theo yêu cầu "không hiển thị giao diện Flow, Chrome chạy nền, dữ liệu chuyển về app":
+
+- **Trình chạy nền** `tools/flow_agent/flow_agent.py` chạy trên máy có Google Chrome, dùng **hồ sơ Chrome riêng** đã
+  đăng nhập tài khoản Google có gói. Chế độ `offscreen` (cửa sổ ngoài màn hình, mặc định) hoặc `headless`.
+- **Dịch vụ `flow_auto`** (ảnh + video) là mặc định: bấm Tạo trong app → việc vào hàng đợi → trình chạy nhận, mở dự án
+  Flow `BOKIN · <tên MV>`, tải ảnh tham chiếu (ảnh) hoặc ảnh đã duyệt làm khung đầu (video), dán prompt, bấm Tạo, chờ,
+  lấy tệp, gửi về; app gắn đúng cảnh, đúng ảnh đã duyệt, hiện tiến độ ngay trong app.
+- **An toàn credit:** trình chạy báo "đang bấm Tạo" trước khi bấm; mất kết nối sau đó → app báo "có thể đã trừ credit",
+  không tự tạo lại. Hủy trong app trước khi bấm Tạo → trình chạy bỏ qua (không tốn credit). Flow từ chối (chính sách,
+  hết credit) → lỗi rõ ràng.
+- **Xác thực:** mã bí mật `BOKIN_FLOW_AGENT_TOKEN` dùng chung giữa máy chủ và trình chạy; API riêng `/api/flow-agent/*`.
+- **Giao diện Flow thay đổi:** bộ chọn nằm trong `tools/flow_agent/selectors.json`; lệnh `check` (không tốn credit) và
+  `inspect` (liệt kê nút + ảnh chụp) để hiệu chỉnh mà không sửa mã.
+- **Rủi ro:** Google không hỗ trợ tự động hóa trang Flow; điều khoản không cho phép truy cập tự động → nên dùng tài khoản
+  Google riêng. Trình chạy không vượt kiểm tra chống bot.
+
+**Đã kiểm thử:** vòng đầy đủ app → trình chạy → trang Flow giả lập → app, bằng Chromium không cửa sổ (`test_flow_agent.py`):
+ảnh có ảnh tham chiếu, video từ đúng tệp ảnh đã duyệt, prompt chuyển động "gió nhẹ" tới Flow, Flow từ chối vì chính sách,
+hủy trước khi nhận việc, phát hiện chưa đăng nhập, trình chạy mất kết nối, mã trình chạy sai.
+
+**Chưa chạy trên Google Flow thật:** máy chủ cloud không truy cập được labs.google và không có tài khoản Google. Máy MAY1
+đã liên kết nhưng chưa cho phiên cloud dùng thư mục nào (thường do ứng dụng Claude trên máy cần cập nhật). Lần chạy đầu
+cần hiệu chỉnh `selectors.json` bằng `check` / `inspect`.
