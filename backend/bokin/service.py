@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import random
+import re
 import shutil
 import time
 import uuid
@@ -628,14 +629,14 @@ def _auto_refs(p: dict, scene: dict) -> list[dict]:
         return [r for r in refs if r["id"] in ids]
     desc = scene["data"].get("desc") or {}
     text = f"{desc.get('characters', '')} {desc.get('location', '')} {desc.get('action', '')}".lower()
+    tokens = set(re.split(r"[\s,;/()]+", f"{desc.get('characters', '')} {desc.get('location', '')}".lower()))
     bible = p.get("bible") or {}
     keys = set()
-    for c in bible.get("characters", []):
-        if c.get("name") and c["name"].lower() in text:
-            keys.add(c.get("key"))
-    for l in bible.get("locations", []):
-        if l.get("name") and l["name"].lower() in text:
-            keys.add(l.get("key"))
+    for ent in bible.get("characters", []) + bible.get("locations", []):
+        name = (ent.get("name") or "").lower()
+        key = (ent.get("key") or "").lower()
+        if (name and name in text) or (key and key in tokens):  # LLM có thể ghi tên hoặc mã
+            keys.add(ent.get("key"))
     out = [r for r in refs if r["entity_key"] in keys]
     out += [r for r in refs if r["entity_type"] == "style" and r not in out]
     return out

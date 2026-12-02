@@ -26,12 +26,12 @@ SHOTS = [
 ]
 
 
-def gen(url: str, prompt: str, seed: int, ref: Path | None) -> tuple[Image.Image, float]:
+def gen(url: str, prompt: str, seed: int, ref: Path | None, scale: float = 0.6) -> tuple[Image.Image, float]:
     body = {"prompt": prompt, "negative_prompt": "text, watermark, two people, extra people, deformed hands",
             "seed": seed, "width": 896, "height": 504, "steps": 8}
     if ref:
         body["ref_images"] = [base64.b64encode(ref.read_bytes()).decode()]
-        body["ip_scale"] = 0.6
+        body["ip_scale"] = scale
     t = time.time()
     r = httpx.post(url + "/generate", json=body, timeout=900)
     r.raise_for_status()
@@ -44,10 +44,12 @@ def main():
     ap.add_argument("--ref", required=True)
     ap.add_argument("--out", default="docs/nghiem_thu/nhat_quan_nhan_vat.jpg")
     ap.add_argument("--seed", type=int, default=11)
+    ap.add_argument("--scales", default="0,0.35,0.6", help="mức ảnh hưởng ảnh tham chiếu (0 = không dùng)")
     a = ap.parse_args()
     ref = Path(a.ref)
     W, H = 448, 252
-    sheet = Image.new("RGB", (W * 3 + 200, H * 2 + 60), (20, 22, 27))
+    scales = [float(x) for x in a.scales.split(",")]
+    sheet = Image.new("RGB", (W * 3 + 200, H * len(scales) + 60), (20, 22, 27))
     d = ImageDraw.Draw(sheet)
     try:
         f = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 18)
@@ -55,17 +57,18 @@ def main():
         f = ImageFont.load_default()
     rf = Image.open(ref).convert("RGB")
     rf.thumbnail((180, 180))
-    sheet.paste(rf, (10, 60 + H + (H - rf.height) // 2))
-    d.text((10, 60 + H - 24), "Ảnh tham chiếu", font=f, fill=(255, 200, 140))
+    sheet.paste(rf, (10, 60 + H * (len(scales) - 1) + (H - rf.height) // 2))
+    d.text((10, 60 + H * (len(scales) - 1) - 24), "Ảnh tham chiếu", font=f, fill=(255, 200, 140))
     times = []
     for col, (name, prompt) in enumerate(SHOTS):
         d.text((200 + col * W + 8, 20), name, font=f, fill=(255, 255, 255))
-        for row, use_ref in enumerate([False, True]):
-            im, dt = gen(a.url, prompt, a.seed + col, ref if use_ref else None)
+        for row, sc in enumerate(scales):
+            im, dt = gen(a.url, prompt, a.seed + col, ref if sc > 0 else None, sc)
             times.append(round(dt, 1))
             im = im.resize((W, H))
             sheet.paste(im, (200 + col * W, 50 + row * H))
-    d.text((10, 60 + H // 2), "Chỉ prompt", font=f, fill=(200, 200, 200))
+    for row, sc in enumerate(scales):
+        d.text((10, 60 + row * H + 20), "Chỉ prompt" if sc == 0 else f"Tham chiếu {sc}", font=f, fill=(200, 200, 200))
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     sheet.save(a.out, quality=88)
     print(json.dumps({"out": a.out, "seconds_per_image": times}))

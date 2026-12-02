@@ -1,60 +1,115 @@
 # Báo cáo bàn giao — BOKIN MV Studio (bản 1.0)
 
-Ngày bàn giao: 02/12/2026 · Nhánh: `claude/bokin-mv-studio-v50vtl` · Repo: `vhung-spec/bokin-mv-music`
+Ngày 02/12/2026 · Nhánh `claude/bokin-mv-studio-v50vtl` · Repo `vhung-spec/bokin-mv-music`
 
 ## 1. Tóm tắt
 
-- App web nội bộ chạy trên trình duyệt (Chrome/Edge trên Windows), giao diện tiếng Việt, đủ **7 bước**: Bài hát → Cách kể →
-  Chọn cảnh → Tạo & duyệt ảnh → Xem thử bằng ảnh tĩnh → Chuyển động → Xuất MV + bộ dựng Premiere.
-- Stack: React/TypeScript (Vite) · Python/FastAPI · SQLite · thư mục media · FFmpeg/ffprobe. Mondo không dùng lại được cho quy
-  trình duyệt của BOKIN (lý do và số liệu thử: [`DANH_GIA_LUA_CHON.md`](DANH_GIA_LUA_CHON.md)).
-- Ba dịch vụ tách riêng, mỗi dịch vụ có lựa chọn **chạy thật ngay trên máy chủ không GPU**; lựa chọn GPU (ComfyUI
-  Qwen-Image / Wan2.2) và API chính thức (Claude, ElevenLabs Flows) đã viết sẵn, kiểm thử qua máy chủ giả lập.
-- Cả 3 mốc A, B, C đều đã làm. Phần **video AI thật** chưa chạy được vì máy chủ không có GPU và khóa ElevenLabs thiếu quyền/hết
-  credit — clip trong dự án mẫu là **chuyển động máy quay mô phỏng (không AI)**.
+- App web nội bộ, giao diện tiếng Việt, dùng bằng Chrome/Edge trên Windows. Đủ **7 bước**: Bài hát → Cách kể → Chọn cảnh →
+  Tạo & duyệt ảnh → Xem thử bằng ảnh tĩnh → Chuyển động → Xuất MV + bộ dựng Premiere.
+- Stack: React/TypeScript (Vite) · Python/FastAPI · SQLite · thư mục media · FFmpeg/ffprobe.
+- **Không dùng lại Mondo**: đã chạy thử với bài mẫu 57 giây. Bộ phân tích của nó nhận nhầm tempo (143 thay vì 72 BPM), gộp cả
+  bài thành một đoạn, cắt ở 12,5 / 25,9 / 39,2 s thay vì ranh giới thật. Nó cũng không tạo clip từ ảnh đã duyệt. Chi tiết
+  trong [`DANH_GIA_LUA_CHON.md`](DANH_GIA_LUA_CHON.md).
+- Ba dịch vụ tách riêng. Mỗi dịch vụ có ít nhất một lựa chọn **chạy thật trên máy chủ không có GPU**. Phần cho GPU (ComfyUI
+  Qwen-Image / Wan2.2) và cho API chính thức (Claude, ElevenLabs Flows) đã viết xong, nhưng mới thử qua máy chủ giả lập.
+- Đã làm cả 3 mốc A, B, C. **Video AI thật chưa chạy được**: máy chủ không có GPU, còn khóa ElevenLabs thiếu quyền tạo
+  ảnh/video và đã hết credit. Vì vậy clip trong dự án mẫu là **chuyển động máy quay mô phỏng, không phải AI**.
 
 ## 2. Khởi động
 
 ```bash
-bash scripts/install.sh && bash scripts/start.sh          # Linux; mở http://<IP-máy-chủ>:8000 từ Windows
-scripts\install.bat  rồi  scripts\start.bat                # chạy thẳng trên Windows; mở http://localhost:8000
+bash scripts/install.sh && bash scripts/start.sh     # Linux; từ Windows mở http://<IP-máy-chủ>:8000
+scripts\install.bat   rồi   scripts\start.bat         # chạy thẳng trên Windows; tự mở http://localhost:8000
 ```
-Cấu hình mẫu: `config.example.toml` (sao thành `config.toml`). Khóa API đặt trong biến môi trường: `ANTHROPIC_API_KEY`,
-`ELEVENLABS_API_KEY`, `OPENAI_API_KEY`. Dự án mẫu: trang chủ → **Mở gói dự án (.bokin.zip)…** →
-`samples/du_an_mau_me_oi_con_ve.bokin.zip`.
+- Cấu hình: chép `config.example.toml` thành `config.toml`.
+- Khóa API đặt trong biến môi trường: `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `OPENAI_API_KEY`.
+- Mở dự án mẫu: trang chủ → **Mở gói dự án (.bokin.zip)…** → chọn `samples/du_an_mau_me_oi_con_ve.bokin.zip`.
+- Chạy AI trên CPU (LLM + máy chủ ảnh): làm theo mục 2 của README.
 
 ## 3. Bước nào chạy bằng AI thật, bước nào dùng media nhập tay
 
-| Bước | Trong dự án mẫu "Mẹ Ơi Con Về" | Ghi chú |
+| Bước | Dự án mẫu "Mẹ Ơi Con Về" (57,9 s, 8 cảnh) | Ghi chú |
 |---|---|---|
-| Nhạc mẫu | **Tổng hợp bằng code** (`tools/make_sample_song.py`), lời do app tự viết; giọng hát hướng dẫn = ElevenLabs TTS tiếng Việt | Quyền sử dụng sạch. Không phải giọng hát thật. |
-| 3 cách kể, hồ sơ hình ảnh, phương án cảnh, viết lại prompt | **AI thật**: Qwen3-4B-Instruct (Apache-2.0) chạy CPU qua llama.cpp, đúng adapter chuẩn OpenAI | ~5 token/giây; chất lượng tiếng Việt khá, đôi khi chi tiết lạ. Khuyên dùng Claude API. |
-| Ảnh cảnh | **AI thật**: Dreamshaper-8-LCM + IP-Adapter Plus trên CPU, **có truyền tệp ảnh tham chiếu nhân vật** | ⟪ANH_GIAY⟫ giây/ảnh. Chất lượng SD1.5: đôi khi thừa người, sai màu đạo cụ. |
-| Ảnh tham chiếu nhân vật | Tạo bằng chính model ảnh cục bộ (thay cho ảnh casting thật) | Ở BOKIN: tải ảnh diễn viên thật. |
-| Chuyển động | **Không AI**: chuyển động máy quay mô phỏng (đẩy/kéo/lia/đung đưa khi có gió) trên đúng ảnh đã duyệt | Video AI cần GPU (Wan2.2) hoặc API (ElevenLabs Veo/Seedance). |
-| Bài 4 phút kiểm tra đồng bộ | **Media nhập tay** (ảnh màu đánh số, clip có sẵn 30 fps / 4:3 / có tiếng / ngắn / dài) | Không cần AI. |
-| ComfyUI Qwen-Image/Wan2.2, ElevenLabs Flows | Kiểm thử bằng **máy chủ giả lập** (`tools/mock_services.py`) | Đúng giao thức; chưa chạy model thật. |
+| Nhạc | **Tổng hợp bằng code** (`tools/make_sample_song.py`), lời tự viết. Giọng hát hướng dẫn = ElevenLabs TTS tiếng Việt (khoảng 250 ký tự) | Quyền sử dụng sạch. Đây là giọng đọc, không phải giọng hát thật. |
+| 3 cách kể, hồ sơ hình ảnh, 2 phương án/cảnh, viết lại prompt cảnh 03 | **AI thật**: Qwen3-4B-Instruct (Apache-2.0) chạy CPU qua llama.cpp, gọi theo chuẩn OpenAI | Khoảng 4,4 token/giây. Tiếng Việt dùng được, đôi chỗ ghi mã nhân vật thay cho tên. |
+| Ảnh 8 cảnh + 11 ảnh tạo lại | **AI thật**: Dreamshaper-8-LCM + IP-Adapter Plus trên CPU, **có gửi kèm tệp ảnh tham chiếu nhân vật** | Khoảng 29–32 giây/ảnh. |
+| Ảnh tham chiếu nhân vật | Tạo bằng chính model ảnh cục bộ (thay cho ảnh casting) | Khi dùng thật: tải ảnh diễn viên. |
+| Chuyển động (16 clip) | **Không AI**: máy quay mô phỏng (đẩy/kéo/lia, đung đưa khi có "gió") chạy trên đúng tệp ảnh đã duyệt | Nhân vật không cử động. |
+| Bài 4 phút kiểm tra đồng bộ | **Media nhập tay**: ảnh màu đánh số; clip 30 fps / 4:3 / có tiếng / ngắn hơn / dài hơn cảnh | Không cần AI. |
+| ComfyUI Qwen-Image/Wan2.2, ElevenLabs Flows, Claude | Thử bằng **máy chủ giả lập** (`tools/mock_services.py`) | Đúng giao thức; chưa chạy model thật. |
 
 ## 4. Kết quả nghiệm thu
 
-⟪KET_QUA⟫
+Số liệu gốc nằm trong `docs/nghiem_thu/*.json`, ảnh chụp màn hình trong `docs/nghiem_thu/man_hinh/`.
+
+| # | Phép thử | Kết quả |
+|---|---|---|
+| 1 | Dự án mẫu 45–60 s, 6–8 cảnh, có phiên khúc + điệp khúc | **Đạt.** 57,9 s, 8 cảnh: Intro / Phiên khúc ×2 / Điệp khúc ×2 / Điệp khúc 2 ×2 / Outro, cắt ở đầu câu và bắt vào phách. |
+| 2 | Từ giao diện: chọn hướng kể, sửa một cảnh bằng tiếng Việt, duyệt ảnh, phát toàn đoạn với nhạc | **Đạt.** Đã chạy tự động bằng Playwright trên trình duyệt (ảnh `01`–`05`). Cảnh 03 sửa bằng tiếng Việt, AI viết lại prompt tiếng Anh. |
+| 3 | Hai phiên bản chuyển động từ cùng một ảnh, chọn bản thứ hai | **Đạt.** Cảnh 05 có clip v1, v2 cùng từ ảnh v1. Bảng ghi của MP4 cuối dùng `clip_version: 2`. |
+| 4 | **"Giữ nguyên ảnh cảnh 05, chỉ đổi chuyển động thành gió nhẹ"** | **Đạt.** Ảnh cảnh 05 vẫn là v1 (đang khóa). Clip v3 "gió nhẹ / máy cố định" tạo từ ảnh v1. Xuất lại chỉ dựng **1/8 đoạn, mất 6,8 s**; 7 cảnh còn lại giữ nguyên ảnh và clip. Ảnh `06`. |
+| 5 | Thay riêng cảnh 04 ở giữa MV | **Đạt.** Ảnh mới v2, clip mới. Clip cũ vẫn giữ nhưng được đánh dấu "thuộc ảnh trước". Các cảnh khác giữ nguyên. Xuất lại dựng 1/8 đoạn trong 8,6 s; nhạc chạy liên tục, lệch 0,19 khung. |
+| 6 | Đóng và mở lại dự án | **Đạt.** Tắt rồi bật lại máy chủ: chữ ký trạng thái giống hệt (`00a7277e423f1139`). Đóng gói `.bokin.zip` rồi mở trên một bản cài mới (dữ liệu trống): cũng giống hệt, MP4 phát được. |
+| 7 | Tải lại trang trong lúc tạo clip; bấm hai lần | **Đạt.** Tải lại giữa chừng: tác vụ vẫn hiện tiến độ và xong bình thường. Bấm 2 lần cùng khóa: 2 phiên bản ra đúng 2 tác vụ. Dịch vụ giả lập tính phí nhận đúng 2 lượt, không trùng. |
+| 8 | Chưa rõ dịch vụ đã nhận yêu cầu chưa | **Đạt (giả lập).** App sập giữa lúc gửi thì tác vụ chuyển sang "Chưa rõ". Bấm **Kiểm tra trạng thái**: ComfyUI tìm lại được yêu cầu theo mã tất định và theo dõi tiếp, không gửi lại. ElevenLabs không tìm thấy thì báo "có thể gửi lại an toàn". Job cũ xong sau khi đã đổi ảnh: clip vẫn gắn vào **ảnh cũ**. |
+| 9 | Bài 4 phút với media có sẵn: ffprobe, đồng bộ đầu/giữa/cuối | **Đạt.** 267,9 s, 36 cảnh. ffprobe: 1920×1080, 24 fps, H.264 High yuv420p, AAC 48 kHz, lệch hình–nhạc **8 ms (0,19 khung)**. Điểm cắt 01→02, 18→19, 35→36 đúng tới từng khung (khung F-1 mang màu cảnh trước, khung F mang màu cảnh sau). Tiếng lệch **0 ms** ở 5 s / 134 s / 256 s (tương quan 0,9999). Clip 30 fps, 4:3 (cắt vùng), có tiếng (đã loại), ngắn hơn cảnh (giữ khung cuối / làm chậm) đều xử lý đúng. Xuất mất 93 s. |
+| 10 | Kiểm thử tự động | **13/13 bài đạt** (`pytest`): luồng chính, bắt đầu từ ý tưởng rồi gắn nhạc, đóng gói/nhập, ComfyUI có ảnh tham chiếu + Wan, ElevenLabs Veo (`start_frame`, `generate_audio=false`, chi phí), trạng thái "chưa rõ", kết quả đến muộn, cùng các hàm lời / chia cảnh / khung / vùng cắt. |
+
+**Đánh giá độ nhất quán nhân vật** (Mốc B, một nhân vật ở 3 cỡ cảnh): xem `docs/nghiem_thu/anh/nhat_quan_nhan_vat*.jpg`.
+- Không dùng tham chiếu: bố cục đúng toàn / trung / cận, nhưng mỗi ảnh ra một gương mặt khác.
+- IP-Adapter ở mức 0,35–0,6: giữ được mặt, tóc, áo, nhưng cảnh nào cũng thành chân dung và hay sinh thêm người thứ hai.
+- Đã chỉnh mức tham chiếu theo cỡ cảnh (toàn 0,12 · trung 0,2 · cận 0,4) và thêm "duplicate person" vào prompt loại trừ.
+  Bố cục và hành động đã đúng (`dai_anh_du_an_mau.jpg` là lượt đầu); đổi lại, gương mặt giữa các cảnh kém đồng nhất hơn.
+- Kết luận: model chạy CPU chỉ đủ để thử luồng. Cần ComfyUI Qwen-Image-Edit-2509 hoặc Gemini/Seedream qua API (nhận nhiều ảnh
+  tham chiếu) mới đạt cả nhất quán lẫn bố cục.
+
+**Thời gian và số lượt tạo lại** (dự án mẫu, CPU 4 lõi):
+
+| Hạng mục | Số liệu |
+|---|---|
+| Kịch bản AI (thành công) | Cách kể 295 s · hồ sơ 252 s · phương án cảnh 1.825 s (8 cảnh × 2 phương án) · viết lại prompt 55 s |
+| Kịch bản AI (lượt hỏng) | 2 lượt gợi ý cảnh bị hủy (1.800 s). Lượt 1: model viết quá dài. Lượt 2: giới hạn token quá thấp nên lô nào cũng bị cắt. Đã sửa: prompt ngắn hơn, giới hạn token theo lô, tự chạy lại khi bị cắt, lưu từng lô để tiếp tục sau gián đoạn. |
+| Ảnh | Tạo **19 ảnh, duyệt 8**. Tạo lại 11: 1 ảnh cho phép thử thay cảnh 04, 10 ảnh vì lỗi bố cục do tham chiếu quá mạnh. |
+| Clip | Tạo **16 clip** (126,7 s video), **chọn 8**. Hai bản cảnh 05 và bản "gió nhẹ" là theo kịch bản thử; 5 clip làm lại vì đổi ảnh. |
+| Xuất | Lần đầu 35,5 s (8/8 đoạn) · đổi một cảnh 6,8–8,6 s (1/8) · bản cuối 25,4 s (5/8) · nháp 720p 10 s · Premiere 2 s |
+| Lỗi đồng bộ / kỹ thuật | 0. Mọi bản xuất đều đạt kiểm tra ffprobe. |
 
 ## 5. Chi phí
 
-⟪CHI_PHI⟫
+- Dự án mẫu **không tốn phí API**: mọi bước AI chạy cục bộ. Chỉ dùng khoảng 250 ký tự ElevenLabs TTS cho giọng hướng dẫn của
+  bài mẫu. Tài khoản ElevenLabs hiện chỉ còn 4 credit.
+- App ghi chi phí ước tính cho từng lần tạo, gồm cả lượt hỏng, từ bảng `[pricing]`. Hộp thoại xác nhận hiển thị số cảnh, số giây
+  và tổng tiền trước khi gửi.
+- Để so sánh API với GPU theo **chi phí trên mỗi phút MV đã duyệt**, dùng số đo thật từ dự án mẫu (đã gồm lượt làm lại):
+  - mỗi phút MV đã duyệt cần **≈ 131 giây video** và **≈ 20 ảnh**;
+  - chi phí API ≈ 131 × (đơn giá/giây video) + 20 × (đơn giá/ảnh) + phí LLM;
+  - chi phí GPU ≈ (131 giây video × thời gian GPU cho mỗi giây video + 20 ảnh × thời gian/ảnh) × đơn giá giờ GPU.
+- Chưa so sánh được bằng tiền thật vì chưa có GPU và chưa gọi được API (đã nói ở mục 1). Khi có, điền đơn giá vào `[pricing]`;
+  trang Tác vụ và bảng `jobs` trong SQLite sẽ cho số thực.
 
 ## 6. Còn thiếu cấu hình / hạn chế
 
-1. **Video AI thật**: cần một trong hai — (a) máy GPU ≥ 24 GB VRAM chạy ComfyUI + Wan2.2 TI2V-5B (workflow có sẵn
-   `workflows/comfyui/wan22_ti2v_5b_i2v.json`), hoặc (b) khóa ElevenLabs có quyền **image_video_generation** và đủ credit
-   (`[video] provider = "elevenlabs"`). Khi có, chỉ đổi `config.toml`, không phải sửa mã.
-2. **Claude API** cho kịch bản tiếng Việt tốt hơn: đặt `ANTHROPIC_API_KEY`, `[script] provider = "anthropic"`.
-3. **Vbee**: thiếu `App-Id` (không cần cho MV ở giai đoạn này).
-4. Workflow ComfyUI viết theo tên nút/model chuẩn của ComfyUI; nếu máy GPU dùng tên file model khác cần sửa trong JSON
-   (hướng dẫn trong README).
-5. Mốc lời tự động cho file TXT chỉ là nháp theo âm tiết + phách; cần chạm nhịp để chỉnh bằng tai (đã có công cụ).
-6. Chưa làm (theo phạm vi): hát nhép, karaoke từng chữ, video dọc, đăng nhập/phân quyền nhiều người dùng.
+1. **Video AI thật**, cần một trong hai:
+   - máy GPU ≥ 24 GB VRAM chạy ComfyUI + Wan2.2 TI2V-5B (dùng sẵn `workflows/comfyui/wan22_ti2v_5b_i2v.json`);
+   - khóa ElevenLabs có quyền **image_video_generation** và nạp credit, rồi đặt `[video] provider = "elevenlabs"`.
+
+   Cả hai đều chỉ cần đổi `config.toml`, không sửa mã.
+2. **Ảnh nhất quán hơn**: ComfyUI Qwen-Image-Edit-2509 (3 ảnh tham chiếu) hoặc ElevenLabs Flows `gemini-3.1-flash-image`.
+3. **Kịch bản tiếng Việt tốt và nhanh hơn**: đặt `ANTHROPIC_API_KEY` và `[script] provider = "anthropic"`, model mặc định
+   `claude-opus-5-5`. Trên CPU, LLM cục bộ mất khoảng 40 phút cho một bài 8 cảnh.
+4. Workflow ComfyUI viết theo tên nút và tên file model chuẩn. Nếu máy GPU đặt tên khác thì sửa trong JSON, hoặc xuất lại từ
+   ComfyUI rồi thay bằng placeholder (README có hướng dẫn).
+5. **RAM**: LLM cục bộ (khoảng 9 GB) và máy chủ ảnh (khoảng 8 GB) không chạy cùng lúc được trên máy 16 GB, phải bật lần lượt.
+6. Lời dạng TXT chỉ có mốc nháp; chỉnh bằng công cụ chạm nhịp. Vbee còn thiếu `App-Id` (không cần cho MV).
+7. Chưa làm, theo phạm vi giai đoạn này: hát nhép, karaoke từng chữ, video dọc, đăng nhập và phân quyền.
 
 ## 7. Tệp bàn giao
 
-⟪TEP⟫
+| Tệp | Nội dung |
+|---|---|
+| `samples/du_an_mau_me_oi_con_ve.bokin.zip` (54 MB) | Dự án mẫu đầy đủ: 19 phiên bản ảnh, 16 clip, lịch sử tác vụ, MP4 cuối. Mở lại được. |
+| Trong gói / sau khi mở: `data/projects/pj_d0e63e1d0a/exports/me-oi-con-ve_mv_20261202-075923.mp4` | **MV cuối 1080p** (57,9 s, 20 MB), đã gửi kèm trong phiên làm việc |
+| `samples/me_oi_con_ve_57s.*`, `samples/que_nha_4phut.*` | Nhạc mẫu + LRC/TXT (có nhãn đoạn) |
+| `docs/nghiem_thu/ket_qua_ai_cuc_bo.json`, `dong_bo_4phut.json` | Số liệu nghiệm thu |
+| `docs/nghiem_thu/anh/`, `docs/nghiem_thu/man_hinh/` | Bảng ảnh độ nhất quán, ảnh chụp 7 bước |
+| `config.example.toml`, `scripts/`, `README.md` | Cấu hình mẫu, lệnh cài/khởi động Linux + Windows, hướng dẫn |

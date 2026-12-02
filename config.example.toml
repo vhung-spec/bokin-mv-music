@@ -33,8 +33,8 @@ api_key_env = "OPENAI_API_KEY"          # để trống nếu máy chủ cục b
 json_mode = "json_object"               # json_object | json_schema | none
 temperature = 0.8
 max_tokens = 6000
-scenes_per_call = 3
-timeout = 900
+scenes_per_call = 2          # LLM cục bộ: 2 cảnh mỗi lần gọi (Claude/API lớn có thể 6–8)
+timeout = 3600                # giây; LLM chạy CPU có thể mất ~10 phút mỗi lô
 
 [script.anthropic]
 model = "claude-opus-5-5"
@@ -57,7 +57,7 @@ url = "http://127.0.0.1:8082"
 width = 896
 height = 504
 steps = 8
-ip_scale = 0.55
+ip_scale = 0.2                  # mặc định; theo cỡ cảnh: toàn 0.12, trung 0.2, cận 0.4 (xem docs/nghiem_thu)
 
 [image.comfyui]
 url = "http://127.0.0.1:8188"

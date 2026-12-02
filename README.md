@@ -9,6 +9,9 @@ nhạc** → Tạo chuyển động từ đúng ảnh đã duyệt → Chọn cl
 
 - Báo cáo bàn giao và kết quả nghiệm thu: [`docs/BAO_CAO_BAN_GIAO.md`](docs/BAO_CAO_BAN_GIAO.md)
 - Đánh giá Mondo / Music2Visual / Qwen-Image / Wan2.2 và lý do chọn: [`docs/DANH_GIA_LUA_CHON.md`](docs/DANH_GIA_LUA_CHON.md)
+- Ảnh chụp 7 bước: [`docs/nghiem_thu/man_hinh/`](docs/nghiem_thu/man_hinh/)
+
+![Màn hình dựng — bước Chuyển động, cảnh 05 giữ ảnh, đổi chuyển động "gió nhẹ"](docs/nghiem_thu/man_hinh/06_chuyen_dong_canh05.jpg)
 
 ---
 
@@ -35,7 +38,8 @@ scripts\start.bat                   # mỗi lần dùng: tự mở http://localh
 ```
 
 ### Mở dự án mẫu
-Trang chủ → **Mở gói dự án (.bokin.zip)…** → chọn `samples/du_an_mau_me_oi_con_ve.bokin.zip`.
+Trang chủ → **Mở gói dự án (.bokin.zip)…** → chọn `samples/du_an_mau_me_oi_con_ve.bokin.zip` (54 MB: nhạc, 19 phiên bản ảnh,
+16 clip, lịch sử tác vụ và MP4 cuối; xem ở bước 7 **Xuất MV**).
 Mỗi dự án có nút **Đóng gói** (góc trên) để mang sang máy khác với đủ ảnh, clip, phiên bản cũ và lịch sử.
 
 ---
@@ -119,7 +123,7 @@ tạo hai lượt; tác vụ tính phí bị gián đoạn lúc gửi chuyển s
 ## 4. Kiểm thử
 
 ```bash
-cd backend && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest -q   # 5 bài, ~2 phút
+cd backend && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest -q   # 13 bài, ~1–2 phút
 python tools/acceptance_run.py --script openai_compat --image local_sd --video local_motion --options 2   # app đang chạy
 python tools/sync_test.py         # bài 4 phút: ffprobe, đúng khung ở đầu/giữa/cuối, tương quan chéo nhạc
 python tools/mock_services.py     # máy chủ giả lập ComfyUI + ElevenLabs để thử tích hợp không tốn phí

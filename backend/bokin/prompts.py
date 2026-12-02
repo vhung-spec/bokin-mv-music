@@ -146,12 +146,14 @@ def compose_image_prompt(scene_desc: dict, bible: dict, brief: dict) -> str:
     shot = SHOT_EN.get((scene_desc.get("shot_size") or "").strip().lower(), "")
     chars = []
     names = (scene_desc.get("characters") or "").lower()
+    toks = set(names.replace(",", " ").split())
     for c in (bible or {}).get("characters", []):
-        if c.get("name") and c["name"].lower() in names:
+        if (c.get("name") and c["name"].lower() in names) or (c.get("key") and c["key"].lower() in toks):
             chars.append(f"{c.get('name')}: {c.get('age', '')}, {c.get('face', '')}, {c.get('hair', '')}, wearing {c.get('costume', '')}")
     loc = ""
     for l in (bible or {}).get("locations", []):
-        if l.get("name") and l["name"].lower() in (scene_desc.get("location") or "").lower():
+        loc_txt = (scene_desc.get("location") or "").lower()
+        if (l.get("name") and l["name"].lower() in loc_txt) or (l.get("key") and l["key"].lower() == loc_txt.strip()):
             loc = f"{l.get('description', '')} {l.get('details', '')}"
     if not base:
         base = ", ".join(x for x in [shot, scene_desc.get("action", ""), scene_desc.get("location", "")] if x)
@@ -167,7 +169,8 @@ def compose_image_prompt(scene_desc: dict, bible: dict, brief: dict) -> str:
     return ". ".join([base] + [t for t in tail if t])
 
 
-NEGATIVE_DEFAULT = ("text, subtitles, watermark, logo, extra fingers, deformed hands, distorted face, blurry, "
+NEGATIVE_DEFAULT = ("text, subtitles, watermark, logo, duplicate person, twins, clone, extra fingers, deformed hands, "
+                    "distorted face, blurry, "
                     "lowres, chinese architecture, japanese architecture, korean hanbok, kimono, western clothing anachronism")
 
 

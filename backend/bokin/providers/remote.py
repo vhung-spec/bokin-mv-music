@@ -158,7 +158,13 @@ class ComfyBase(BaseProvider):
     def poll(self, provider_job_id: str) -> dict:
         st = self.client.status(provider_job_id)
         if st["status"] == "missing":
-            return {"status": "failed", "error": "ComfyUI không còn giữ yêu cầu này (có thể đã khởi động lại)."}
+            # có khe hở ngắn giữa lúc rời hàng đợi và lúc ghi lịch sử: chỉ báo lỗi khi mất liên tục
+            misses = getattr(self, "_misses", {})
+            misses[provider_job_id] = misses.get(provider_job_id, 0) + 1
+            self._misses = misses
+            if misses[provider_job_id] >= int(self.cfg.get("missing_polls", 5)):
+                return {"status": "failed", "error": "ComfyUI không còn giữ yêu cầu này (có thể đã khởi động lại)."}
+            return {"status": "pending"}
         return st
 
     def find(self, client_ref: str, job: dict) -> str | None:

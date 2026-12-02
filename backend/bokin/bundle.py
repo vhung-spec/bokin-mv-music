@@ -26,8 +26,8 @@ def export_bundle(pid: str, out: Path, include_exports: str = "latest") -> Path:
             **{t: db.all(t, "project_id=?", (pid,)) for t in TABLES}}
     pdir = storage.data_dir() / "projects" / pid
     keep_exports: set[str] = set()
-    if include_exports == "latest":
-        for kind in ("final", "draft", "premiere"):
+    if include_exports in ("latest", "final"):
+        for kind in (("final",) if include_exports == "final" else ("final", "draft", "premiere")):
             e = next((x for x in sorted(data["exports"], key=lambda x: x["created_at"], reverse=True) if x["kind"] == kind), None)
             if e and e.get("path"):
                 keep_exports.add(Path(e["path"]).name)
@@ -44,7 +44,7 @@ def export_bundle(pid: str, out: Path, include_exports: str = "latest") -> Path:
             if rel.parts[0] == "exports":
                 if include_exports == "none":
                     continue
-                if include_exports == "latest" and f.name not in keep_exports:
+                if include_exports in ("latest", "final") and f.name not in keep_exports:
                     continue
             z.write(f, f"media/{rel.as_posix()}")
     return out

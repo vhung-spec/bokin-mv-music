@@ -105,10 +105,14 @@ class LocalSDImageProvider(BaseProvider):
         refs = []
         for p in req.ref_paths[: self.max_refs]:
             refs.append(base64.b64encode(Path(p).read_bytes()).decode())
+        # Mức ảnh hưởng ảnh tham chiếu theo cỡ cảnh: SD1.5 + IP-Adapter dễ biến mọi cảnh thành chân dung,
+        # nên cảnh toàn dùng mức thấp (giữ bố cục), cảnh cận dùng mức cao (giữ gương mặt).
+        shot = (req.scene_text.get("shot_size") or "").lower()
+        by_shot = {"toàn": 0.12, "trung": 0.2, "cận": 0.4, "đặc": 0.4, **(self.cfg.get("ip_scale_by_shot") or {})}
+        scale = next((v for k, v in by_shot.items() if k in shot), float(self.cfg.get("ip_scale", 0.2)))
         body = {"prompt": req.prompt, "negative_prompt": req.negative_prompt, "seed": req.seed,
                 "width": int(self.cfg.get("width", 1024)), "height": int(self.cfg.get("height", 576)),
-                "steps": int(self.cfg.get("steps", 8)), "ref_images": refs,
-                "ip_scale": float(self.cfg.get("ip_scale", 0.55))}
+                "steps": int(self.cfg.get("steps", 8)), "ref_images": refs, "ip_scale": scale}
         progress(0.1, "Đang tạo ảnh bằng AI cục bộ (CPU)…")
         try:
             r = httpx.post(f"{url}/generate", json=body, timeout=float(self.cfg.get("timeout", 900)))

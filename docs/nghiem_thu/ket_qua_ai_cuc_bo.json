@@ -1,9 +1,4 @@
 {
- "started": "2026-12-02 06:05",
- "project_id": "pj_d0e63e1d0a",
- "providers": {
-  "script": "openai_compat"
- },
  "steps": [
   {
    "buoc": "Tạo dự án + nhập nhạc + lời LRC",
@@ -38,6 +33,843 @@
    "buoc": "Gợi ý phương án cảnh — lượt 2 (hủy: giới hạn 450 token/phương án quá thấp, mỗi lô bị cắt rồi chạy lại)",
    "giay": 1027.0,
    "loi": "huy_va_chay_lai"
+  },
+  {
+   "buoc": "Gợi ý phương án cho từng cảnh + chọn",
+   "giay": 1825.3,
+   "phuong_an_moi_canh": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2
+   ]
+  },
+  {
+   "buoc": "Sửa cảnh 03 bằng tiếng Việt + viết lại prompt",
+   "giay": 54.6
+  },
+  {
+   "buoc": "Tạo + tải ảnh tham chiếu nhân vật",
+   "giay": 19.3,
+   "nhan_vat": "Người mẹ"
+  },
+  {
+   "buoc": "Tạo + duyệt ảnh mọi cảnh",
+   "giay": 234.5,
+   "so_anh": 8,
+   "loi": 0,
+   "ref_dung": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "buoc": "Xuất bản nháp ảnh tĩnh",
+   "giay": 10.2,
+   "file": "projects/pj_d0e63e1d0a/exports/me-oi-con-ve_nhap_20261202-073945.mp4",
+   "dat": true
+  },
+  {
+   "buoc": "Tạo chuyển động (cảnh 05: 2 bản, chọn bản 2)",
+   "giay": 105.4,
+   "so_clip": 9
+  },
+  {
+   "buoc": "Xuất MV 1080p lần 1",
+   "giay": 36.9,
+   "file": "projects/pj_d0e63e1d0a/exports/me-oi-con-ve_mv_20261202-074140.mp4",
+   "dat": true,
+   "canh05": {
+    "index": 5,
+    "scene_id": "sc_8d61bc3c0a",
+    "frames": 161,
+    "start_frame": 719,
+    "end_frame": 880,
+    "image_id": "im_a2c8a2624d",
+    "image_version": 1,
+    "clip_id": "cl_b61eb4d541",
+    "clip_version": 2,
+    "kind": "clip",
+    "source_in": 0.0,
+    "fit": "freeze"
+   },
+   "dung_dung_clip_v2": true,
+   "timing": {
+    "segments": 8,
+    "rendered": 8,
+    "reused": 0,
+    "seconds_segments": 32.9,
+    "seconds_total": 35.49
+   }
+  },
+  {
+   "buoc": "Cảnh 05: giữ ảnh, đổi chuyển động 'gió nhẹ', xuất lại",
+   "giay": 20.4,
+   "anh_giu_nguyen": true,
+   "clip_moi": 3,
+   "tu_anh": 1,
+   "canh_khac_giu_nguyen": true,
+   "timing": {
+    "segments": 8,
+    "rendered": 1,
+    "reused": 7,
+    "seconds_segments": 4.18,
+    "seconds_total": 6.77
+   },
+   "dat": true
+  },
+  {
+   "buoc": "Thay riêng cảnh 04, xuất lại",
+   "giay": 57.0,
+   "anh_moi": 2,
+   "clip_cu_danh_dau_thuoc_anh_truoc": [
+    1
+   ],
+   "canh_khac_giu_nguyen": true,
+   "timing": {
+    "segments": 8,
+    "rendered": 1,
+    "reused": 7,
+    "seconds_segments": 5.98,
+    "seconds_total": 8.58
+   },
+   "dat": true
+  },
+  {
+   "buoc": "Xuất bộ dựng Premiere",
+   "giay": 2.1,
+   "file": "projects/pj_d0e63e1d0a/exports/me-oi-con-ve_premiere_20261202-074335.zip",
+   "files": [
+    "00_nhac_goc.mp3",
+    "01_sc_246ebcd503.mp4",
+    "02_sc_d7fc1a471a.mp4",
+    "03_sc_6458827b6e.mp4",
+    "04_sc_4b96d414bd.mp4",
+    "05_sc_8d61bc3c0a.mp4",
+    "06_sc_4b0ec4828f.mp4",
+    "07_sc_ee804e782b.mp4",
+    "08_sc_71e38da6ca.mp4",
+    "HUONG_DAN.txt",
+    "timeline.csv",
+    "timeline_premiere.xml"
+   ]
+  },
+  {
+   "buoc": "Tạo lại ảnh 5 cảnh (02,03,04,06,07) — tham chiếu IP-Adapter làm mất bố cục; đổi mức tham chiếu theo cỡ cảnh",
+   "giay": 314.7,
+   "so_anh": 10,
+   "chon": {
+    "02": "v2",
+    "03": "v3",
+    "04": "v4",
+    "06": "v2",
+    "07": "v3"
+   }
+  },
+  {
+   "buoc": "Tạo lại chuyển động 5 cảnh vừa đổi ảnh",
+   "giay": 61.9,
+   "so_clip": 5
+  },
+  {
+   "buoc": "Xuất MV 1080p bản cuối (lần 4)",
+   "giay": 26.3,
+   "file": "projects/pj_d0e63e1d0a/exports/me-oi-con-ve_mv_20261202-075923.mp4",
+   "dat": true,
+   "timing": {
+    "segments": 8,
+    "rendered": 5,
+    "reused": 3,
+    "seconds_segments": 22.8,
+    "seconds_total": 25.36
+   },
+   "dung": [
+    [
+     1,
+     "clip",
+     1,
+     1,
+     ""
+    ],
+    [
+     2,
+     "clip",
+     2,
+     2,
+     ""
+    ],
+    [
+     3,
+     "clip",
+     3,
+     2,
+     ""
+    ],
+    [
+     4,
+     "clip",
+     4,
+     3,
+     ""
+    ],
+    [
+     5,
+     "clip",
+     1,
+     3,
+     ""
+    ],
+    [
+     6,
+     "clip",
+     2,
+     2,
+     ""
+    ],
+    [
+     7,
+     "clip",
+     3,
+     2,
+     ""
+    ],
+    [
+     8,
+     "clip",
+     1,
+     1,
+     ""
+    ]
+   ]
   }
- ]
+ ],
+ "started": "2026-12-02 06:05",
+ "providers": {
+  "script": "openai_compat",
+  "image": "local_sd",
+  "video": "local_motion"
+ },
+ "project_id": "pj_d0e63e1d0a",
+ "sua_canh_03": "A mid-shot of a 50s-old woman in a weathered green-brown áo bà ba with black short pants, standing on a porch. She places two ceramic bowls on a wooden tray, looks at an old bamboo chair with one empty seat, then gently puts one bowl into a cabinet. The scene is set in a rural southern Vietnam house by a canal: bamboo trees, a small coconut plant, and a broken bamboo chair. Warm golden twilight light casts long shadows. Palette: earthy green-brown, yellow sun, white ceramics, deep red thatch roof. Realistic film style, 16:9.",
+ "giay_pha_kich_ban": 4227.3,
+ "canh05_clip_v2": "cl_b61eb4d541",
+ "export_1": {
+  "id": "ex_f55d5b68db",
+  "project_id": "pj_d0e63e1d0a",
+  "kind": "final",
+  "path": "projects/pj_d0e63e1d0a/exports/me-oi-con-ve_mv_20261202-074140.mp4",
+  "status": "ok",
+  "report": {
+   "ok": true,
+   "checks": [
+    {
+     "name": "Kích thước",
+     "ok": true,
+     "detail": "1920×1080"
+    },
+    {
+     "name": "Tốc độ khung hình",
+     "ok": true,
+     "detail": "24.0 fps"
+    },
+    {
+     "name": "Codec hình",
+     "ok": true,
+     "detail": "h264 High yuv420p"
+    },
+    {
+     "name": "Codec tiếng",
+     "ok": true,
+     "detail": "aac 48000 Hz"
+    },
+    {
+     "name": "Lệch hình/nhạc ≤ 1 khung",
+     "ok": true,
+     "detail": "hình 57.8750s, nhạc gốc 57.8670s, lệch 8.0 ms (0.19 khung)"
+    },
+    {
+     "name": "Tiếng trong MP4 đủ dài",
+     "ok": true,
+     "detail": "luồng tiếng 57.8660s"
+    }
+   ],
+   "probe": {
+    "duration": 57.875,
+    "has_video": true,
+    "has_audio": true,
+    "width": 1920,
+    "height": 1080,
+    "fps": 24.0,
+    "avg_fps": 24.0,
+    "video_codec": "h264",
+    "pix_fmt": "yuv420p",
+    "profile": "High",
+    "nb_frames": 1389,
+    "video_duration": 57.875,
+    "audio_codec": "aac",
+    "audio_duration": 57.866,
+    "sample_rate": 48000,
+    "channels": 2
+   },
+   "video_duration": 57.875,
+   "timing": {
+    "segments": 8,
+    "rendered": 8,
+    "reused": 0,
+    "seconds_segments": 32.9,
+    "seconds_total": 35.49
+   },
+   "warnings": [],
+   "size_mb": 18.66
+  },
+  "snapshot": [
+   {
+    "index": 1,
+    "scene_id": "sc_246ebcd503",
+    "frames": 160,
+    "start_frame": 0,
+    "end_frame": 160,
+    "image_id": "im_a0cdf33aaf",
+    "image_version": 1,
+    "clip_id": "cl_dac08646f2",
+    "clip_version": 1,
+    "kind": "clip",
+    "source_in": 0.0,
+    "fit": "freeze"
+   },
+   {
+    "index": 2,
+    "scene_id": "sc_d7fc1a471a",
+    "frames": 160,
+    "start_frame": 160,
+    "end_frame": 320,
+    "image_id": "im_0000d3d2ab",
+    "image_version": 1,
+    "clip_id": "cl_390e04edc0",
+    "clip_version": 1,
+    "kind": "clip",
+    "source_in": 0.0,
+    "fit": "freeze"
+   },
+   {
+    "index": 3,
+    "scene_id": "sc_6458827b6e",
+    "frames": 160,
+    "start_frame": 320,
+    "end_frame": 480,
+    "image_id": "im_dc7ee4b068",
+    "image_version": 1,
+    "clip_id": "cl_48e6f98a70",
+    "clip_version": 1,
+    "kind": "clip",
+    "source_in": 0.0,
+    "fit": "freeze"
+   },
+   {
+    "index": 4,
+    "scene_id": "sc_4b96d414bd",
+    "frames": 239,
+    "start_frame": 480,
+    "end_frame": 719,
+    "image_id": "im_907bb613f7",
+    "image_version": 1,
+    "clip_id": "cl_9ab65c60ff",
+    "clip_version": 1,
+    "kind": "clip",
+    "source_in": 0.0,
+    "fit": "freeze"
+   },
+   {
+    "index": 5,
+    "scene_id": "sc_8d61bc3c0a",
+    "frames": 161,
+    "start_frame": 719,
+    "end_frame": 880,
+    "image_id": "im_a2c8a2624d",
+    "image_version": 1,
+    "clip_id": "cl_b61eb4d541",
+    "clip_version": 2,
+    "kind": "clip",
+    "source_in": 0.0,
+    "fit": "freeze"
+   },
+   {
+    "index": 6,
+    "scene_id": "sc_4b0ec4828f",
+    "frames": 160,
+    "start_frame": 880,
+    "end_frame": 1040,
+    "image_id": "im_d33b9a4e05",
+    "image_version": 1,
+    "clip_id": "cl_735e523afa",
+    "clip_version": 1,
+    "kind": "clip",
+    "source_in": 0.0,
+    "fit": "freeze"
+   },
+   {
+    "index": 7,
+    "scene_id": "sc_ee804e782b",
+    "frames": 180,
+    "start_frame": 1040,
+    "end_frame": 1220,
+    "image_id": "im_667c8cf1fa",
+    "image_version": 1,
+    "clip_id": "cl_4052b94184",
+    "clip_version": 1,
+    "kind": "clip",
+    "source_in": 0.0,
+    "fit": "freeze"
+   },
+   {
+    "index": 8,
+    "scene_id": "sc_71e38da6ca",
+    "frames": 169,
+    "start_frame": 1220,
+    "end_frame": 1389,
+    "image_id": "im_3a8510a69b",
+    "image_version": 1,
+    "clip_id": "cl_b82f6f5dad",
+    "clip_version": 1,
+    "kind": "clip",
+    "source_in": 0.0,
+    "fit": "freeze"
+   }
+  ],
+  "job_id": "jb_69d29585cf",
+  "created_at": "2026-12-02T07:42:16.425+00:00",
+  "url": "/media/projects/pj_d0e63e1d0a/exports/me-oi-con-ve_mv_20261202-074140.mp4"
+ },
+ "export_2": {
+  "id": "ex_6524a7880f",
+  "project_id": "pj_d0e63e1d0a",
+  "kind": "final",
+  "path": "projects/pj_d0e63e1d0a/exports/me-oi-con-ve_mv_20261202-074230.mp4",
+  "status": "ok",
+  "report": {
+   "ok": true,
+   "checks": [
+    {
+     "name": "Kích thước",
+     "ok": true,
+     "detail": "1920×1080"
+    },
+    {
+     "name": "Tốc độ khung hình",
+     "ok": true,
+     "detail": "24.0 fps"
+    },
+    {
+     "name": "Codec hình",
+     "ok": true,
+     "detail": "h264 High yuv420p"
+    },
+    {
+     "name": "Codec tiếng",
+     "ok": true,
+     "detail": "aac 48000 Hz"
+    },
+    {
+     "name": "Lệch hình/nhạc ≤ 1 khung",
+     "ok": true,
+     "detail": "hình 57.8750s, nhạc gốc 57.8670s, lệch 8.0 ms (0.19 khung)"
+    },
+    {
+     "name": "Tiếng trong MP4 đủ dài",
+     "ok": true,
+     "detail": "luồng tiếng 57.8660s"
+    }
+   ],
+   "probe": {
+    "duration": 57.875,
+    "has_video": true,
+    "has_audio": true,
+    "width": 1920,
+    "height": 1080,
+    "fps": 24.0,
+    "avg_fps": 24.0,
+    "video_codec": "h264",
+    "pix_fmt": "yuv420p",
+    "profile": "High",
+    "nb_frames": 1389,
+    "video_duration": 57.875,
+    "audio_codec": "aac",
+    "audio_duration": 57.866,
+    "sample_rate": 48000,
+    "channels": 2
+   },
+   "video_duration": 57.875,
+   "timing": {
+    "segments": 8,
+    "rendered": 1,
+    "reused": 7,
+    "seconds_segments": 4.18,
+    "seconds_total": 6.77
+   },
+   "warnings": [],
+   "size_mb": 18.49
+  },
+  "snapshot": [
+   {
+    "index": 1,
+    "scene_id": "sc_246ebcd503",
+    "frames": 160,
+    "start_frame": 0,
+    "end_frame": 160,
+    "image_id": "im_a0cdf33aaf",
+    "image_version": 1,
+    "clip_id": "cl_dac08646f2",
+    "clip_version": 1,
+    "kind": "clip",
+    "source_in": 0.0,
+    "fit": "freeze"
+   },
+   {
+    "index": 2,
+    "scene_id": "sc_d7fc1a471a",
+    "frames": 160,
+    "start_frame": 160,
+    "end_frame": 320,
+    "image_id": "im_0000d3d2ab",
+    "image_version": 1,
+    "clip_id": "cl_390e04edc0",
+    "clip_version": 1,
+    "kind": "clip",
+    "source_in": 0.0,
+    "fit": "freeze"
+   },
+   {
+    "index": 3,
+    "scene_id": "sc_6458827b6e",
+    "frames": 160,
+    "start_frame": 320,
+    "end_frame": 480,
+    "image_id": "im_dc7ee4b068",
+    "image_version": 1,
+    "clip_id": "cl_48e6f98a70",
+    "clip_version": 1,
+    "kind": "clip",
+    "source_in": 0.0,
+    "fit": "freeze"
+   },
+   {
+    "index": 4,
+    "scene_id": "sc_4b96d414bd",
+    "frames": 239,
+    "start_frame": 480,
+    "end_frame": 719,
+    "image_id": "im_907bb613f7",
+    "image_version": 1,
+    "clip_id": "cl_9ab65c60ff",
+    "clip_version": 1,
+    "kind": "clip",
+    "source_in": 0.0,
+    "fit": "freeze"
+   },
+   {
+    "index": 5,
+    "scene_id": "sc_8d61bc3c0a",
+    "frames": 161,
+    "start_frame": 719,
+    "end_frame": 880,
+    "image_id": "im_a2c8a2624d",
+    "image_version": 1,
+    "clip_id": "cl_b9dde672d4",
+    "clip_version": 3,
+    "kind": "clip",
+    "source_in": 0.0,
+    "fit": "freeze"
+   },
+   {
+    "index": 6,
+    "scene_id": "sc_4b0ec4828f",
+    "frames": 160,
+    "start_frame": 880,
+    "end_frame": 1040,
+    "image_id": "im_d33b9a4e05",
+    "image_version": 1,
+    "clip_id": "cl_735e523afa",
+    "clip_version": 1,
+    "kind": "clip",
+    "source_in": 0.0,
+    "fit": "freeze"
+   },
+   {
+    "index": 7,
+    "scene_id": "sc_ee804e782b",
+    "frames": 180,
+    "start_frame": 1040,
+    "end_frame": 1220,
+    "image_id": "im_667c8cf1fa",
+    "image_version": 1,
+    "clip_id": "cl_4052b94184",
+    "clip_version": 1,
+    "kind": "clip",
+    "source_in": 0.0,
+    "fit": "freeze"
+   },
+   {
+    "index": 8,
+    "scene_id": "sc_71e38da6ca",
+    "frames": 169,
+    "start_frame": 1220,
+    "end_frame": 1389,
+    "image_id": "im_3a8510a69b",
+    "image_version": 1,
+    "clip_id": "cl_b82f6f5dad",
+    "clip_version": 1,
+    "kind": "clip",
+    "source_in": 0.0,
+    "fit": "freeze"
+   }
+  ],
+  "job_id": "jb_33a9e6c690",
+  "created_at": "2026-12-02T07:42:37.011+00:00",
+  "url": "/media/projects/pj_d0e63e1d0a/exports/me-oi-con-ve_mv_20261202-074230.mp4"
+ },
+ "export_3": {
+  "id": "ex_fb7c6ee363",
+  "project_id": "pj_d0e63e1d0a",
+  "kind": "final",
+  "path": "projects/pj_d0e63e1d0a/exports/me-oi-con-ve_mv_20261202-074325.mp4",
+  "status": "ok",
+  "report": {
+   "ok": true,
+   "checks": [
+    {
+     "name": "Kích thước",
+     "ok": true,
+     "detail": "1920×1080"
+    },
+    {
+     "name": "Tốc độ khung hình",
+     "ok": true,
+     "detail": "24.0 fps"
+    },
+    {
+     "name": "Codec hình",
+     "ok": true,
+     "detail": "h264 High yuv420p"
+    },
+    {
+     "name": "Codec tiếng",
+     "ok": true,
+     "detail": "aac 48000 Hz"
+    },
+    {
+     "name": "Lệch hình/nhạc ≤ 1 khung",
+     "ok": true,
+     "detail": "hình 57.8750s, nhạc gốc 57.8670s, lệch 8.0 ms (0.19 khung)"
+    },
+    {
+     "name": "Tiếng trong MP4 đủ dài",
+     "ok": true,
+     "detail": "luồng tiếng 57.8660s"
+    }
+   ],
+   "probe": {
+    "duration": 57.875,
+    "has_video": true,
+    "has_audio": true,
+    "width": 1920,
+    "height": 1080,
+    "fps": 24.0,
+    "avg_fps": 24.0,
+    "video_codec": "h264",
+    "pix_fmt": "yuv420p",
+    "profile": "High",
+    "nb_frames": 1389,
+    "video_duration": 57.875,
+    "audio_codec": "aac",
+    "audio_duration": 57.866,
+    "sample_rate": 48000,
+    "channels": 2
+   },
+   "video_duration": 57.875,
+   "timing": {
+    "segments": 8,
+    "rendered": 1,
+    "reused": 7,
+    "seconds_segments": 5.98,
+    "seconds_total": 8.58
+   },
+   "warnings": [],
+   "size_mb": 18.22
+  },
+  "snapshot": [
+   {
+    "index": 1,
+    "scene_id": "sc_246ebcd503",
+    "frames": 160,
+    "start_frame": 0,
+    "end_frame": 160,
+    "image_id": "im_a0cdf33aaf",
+    "image_version": 1,
+    "clip_id": "cl_dac08646f2",
+    "clip_version": 1,
+    "kind": "clip",
+    "source_in": 0.0,
+    "fit": "freeze"
+   },
+   {
+    "index": 2,
+    "scene_id": "sc_d7fc1a471a",
+    "frames": 160,
+    "start_frame": 160,
+    "end_frame": 320,
+    "image_id": "im_0000d3d2ab",
+    "image_version": 1,
+    "clip_id": "cl_390e04edc0",
+    "clip_version": 1,
+    "kind": "clip",
+    "source_in": 0.0,
+    "fit": "freeze"
+   },
+   {
+    "index": 3,
+    "scene_id": "sc_6458827b6e",
+    "frames": 160,
+    "start_frame": 320,
+    "end_frame": 480,
+    "image_id": "im_dc7ee4b068",
+    "image_version": 1,
+    "clip_id": "cl_48e6f98a70",
+    "clip_version": 1,
+    "kind": "clip",
+    "source_in": 0.0,
+    "fit": "freeze"
+   },
+   {
+    "index": 4,
+    "scene_id": "sc_4b96d414bd",
+    "frames": 239,
+    "start_frame": 480,
+    "end_frame": 719,
+    "image_id": "im_afc7245301",
+    "image_version": 2,
+    "clip_id": "cl_05b5cb302f",
+    "clip_version": 2,
+    "kind": "clip",
+    "source_in": 0.0,
+    "fit": "freeze"
+   },
+   {
+    "index": 5,
+    "scene_id": "sc_8d61bc3c0a",
+    "frames": 161,
+    "start_frame": 719,
+    "end_frame": 880,
+    "image_id": "im_a2c8a2624d",
+    "image_version": 1,
+    "clip_id": "cl_b9dde672d4",
+    "clip_version": 3,
+    "kind": "clip",
+    "source_in": 0.0,
+    "fit": "freeze"
+   },
+   {
+    "index": 6,
+    "scene_id": "sc_4b0ec4828f",
+    "frames": 160,
+    "start_frame": 880,
+    "end_frame": 1040,
+    "image_id": "im_d33b9a4e05",
+    "image_version": 1,
+    "clip_id": "cl_735e523afa",
+    "clip_version": 1,
+    "kind": "clip",
+    "source_in": 0.0,
+    "fit": "freeze"
+   },
+   {
+    "index": 7,
+    "scene_id": "sc_ee804e782b",
+    "frames": 180,
+    "start_frame": 1040,
+    "end_frame": 1220,
+    "image_id": "im_667c8cf1fa",
+    "image_version": 1,
+    "clip_id": "cl_4052b94184",
+    "clip_version": 1,
+    "kind": "clip",
+    "source_in": 0.0,
+    "fit": "freeze"
+   },
+   {
+    "index": 8,
+    "scene_id": "sc_71e38da6ca",
+    "frames": 169,
+    "start_frame": 1220,
+    "end_frame": 1389,
+    "image_id": "im_3a8510a69b",
+    "image_version": 1,
+    "clip_id": "cl_b82f6f5dad",
+    "clip_version": 1,
+    "kind": "clip",
+    "source_in": 0.0,
+    "fit": "freeze"
+   }
+  ],
+  "job_id": "jb_340f023ff7",
+  "created_at": "2026-12-02T07:43:33.678+00:00",
+  "url": "/media/projects/pj_d0e63e1d0a/exports/me-oi-con-ve_mv_20261202-074325.mp4"
+ },
+ "jobs": {
+  "export": {
+   "tong": 5,
+   "loi": 0,
+   "chi_phi": 0
+  },
+  "image": {
+   "tong": 9,
+   "loi": 0,
+   "chi_phi": 0
+  },
+  "script_bible": {
+   "tong": 1,
+   "loi": 0,
+   "chi_phi": 0
+  },
+  "script_image_prompt": {
+   "tong": 1,
+   "loi": 0,
+   "chi_phi": 0
+  },
+  "script_scenes": {
+   "tong": 3,
+   "loi": 2,
+   "chi_phi": 0
+  },
+  "script_story": {
+   "tong": 1,
+   "loi": 0,
+   "chi_phi": 0
+  },
+  "video": {
+   "tong": 11,
+   "loi": 0,
+   "chi_phi": 0
+  }
+ },
+ "giay_pha_media": 485.7,
+ "tong_ket": {
+  "thoi_luong_mv_phut": 0.964,
+  "so_clip_da_tao": 16,
+  "giay_video_da_tao": 126.7,
+  "giay_video_tao_moi_phut_mv_duyet": 131.3,
+  "so_anh_da_tao": 19,
+  "so_anh_moi_phut_mv_duyet": 19.7,
+  "chi_phi_api_usd": 0,
+  "ghi_chu": "Mọi bước AI chạy cục bộ trên CPU, không tốn phí API."
+ }
 }
