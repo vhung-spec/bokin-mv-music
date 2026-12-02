@@ -160,13 +160,14 @@ def compose_image_prompt(scene_desc: dict, bible: dict, brief: dict) -> str:
     tail = [
         ("Characters — " + "; ".join(chars)) if chars else "",
         ("Setting — " + loc) if loc else "",
-        f"Vietnam, {brief.get('region', '')} region, {bible.get('era') or brief.get('era', '')}".strip(", "),
+        ", ".join(x for x in ["Vietnam", (f"{brief['region']} region" if (brief.get('region') or '').strip() else ""),
+                              (bible.get('era') or brief.get('era') or '').strip()] if x),
         ("Palette — " + bible.get("palette", "")) if bible.get("palette") else "",
         ("Lighting — " + bible.get("lighting", "")) if bible.get("lighting") else "",
         brief.get("visual_style", ""),
         "cinematic 16:9 film still, natural skin texture, no text, no watermark",
     ]
-    return ". ".join([base] + [t for t in tail if t])
+    return ". ".join(t.strip() for t in [base] + tail if t and t.strip())
 
 
 NEGATIVE_DEFAULT = ("text, subtitles, watermark, logo, duplicate person, twins, clone, extra fingers, deformed hands, "

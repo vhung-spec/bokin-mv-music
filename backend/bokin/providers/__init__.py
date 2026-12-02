@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from ..config import get_settings
 from .base import BaseProvider, ProviderError, ProviderNotConfigured  # noqa: F401
+from .flow_manual import FlowImageProvider, FlowVideoProvider
 from .google import GeminiImageProvider, GoogleVideoProvider
 from .image_basic import LocalSDImageProvider, SketchImageProvider
 from .openai_api import OpenAIImageProvider, OpenAIScriptProvider
@@ -14,9 +15,9 @@ from .video_local import LocalMotionProvider
 REGISTRY: dict[str, dict[str, type[BaseProvider]]] = {
     "script": {"template": TemplateScriptProvider, "anthropic": AnthropicScriptProvider, "openai": OpenAIScriptProvider,
                "openai_compat": OpenAICompatScriptProvider},
-    "image": {"sketch": SketchImageProvider, "gemini": GeminiImageProvider, "openai": OpenAIImageProvider,
+    "image": {"sketch": SketchImageProvider, "flow": FlowImageProvider, "gemini": GeminiImageProvider, "openai": OpenAIImageProvider,
               "elevenlabs": ElevenLabsImageProvider, "comfyui": ComfyImageProvider, "local_sd": LocalSDImageProvider},
-    "video": {"local_motion": LocalMotionProvider, "google": GoogleVideoProvider, "elevenlabs": ElevenLabsVideoProvider,
+    "video": {"local_motion": LocalMotionProvider, "flow": FlowVideoProvider, "google": GoogleVideoProvider, "elevenlabs": ElevenLabsVideoProvider,
               "comfyui": ComfyVideoProvider},
 }
 

@@ -53,13 +53,15 @@ max_tokens = 16000
 
 # ---------------------------------------------------------------------
 # 2) DỊCH VỤ TẠO ẢNH
+#    flow       : GOOGLE FLOW — dùng CREDIT GÓI Google AI Pro/Ultra, làm thủ công (Flow không có API):
+#                 app mở "Bảng Google Flow" có sẵn prompt + ảnh tham chiếu; tạo trong Flow, kéo ảnh về là xong
 #    gemini     : Google Gemini (Nano Banana) — ảnh AI trả phí, giữ mặt theo ảnh tham chiếu — cần GEMINI_API_KEY
 #    openai     : OpenAI GPT Image — ảnh AI trả phí — cần OPENAI_API_KEY
 #    elevenlabs : ElevenLabs Flows (Gemini / Seedream / GPT Image) — cần quyền image_video_generation
 #    comfyui    : ComfyUI trên GPU riêng (Qwen-Image)  ·  local_sd: AI chạy CPU  ·  sketch: phác thảo, không AI
 # ---------------------------------------------------------------------
 [image]
-provider = "gemini"
+provider = "flow"
 
 [image.gemini]
 model = "auto"          # "auto" = ưu tiên gemini-3-pro-image (Nano Banana Pro); hoặc ghi cụ thể
@@ -96,6 +98,8 @@ max_refs = 6
 
 # ---------------------------------------------------------------------
 # 3) DỊCH VỤ TẠO VIDEO TỪ ẢNH
+#    flow         : GOOGLE FLOW — dùng CREDIT GÓI, làm thủ công: "Bảng Google Flow" đưa ảnh đã duyệt làm khung đầu
+#                   + prompt; tạo trong Flow (Frames to Video), kéo clip về là tự gắn đúng cảnh, đúng ảnh
 #    google       : Google Veo — CÙNG MODEL VỚI GOOGLE FLOW, qua Gemini API (Flow không có API riêng).
 #                   Ảnh đã duyệt làm khung đầu. Tính phí theo giây vào dự án Google Cloud (credit gói
 #                   Google AI Pro/Ultra KHÔNG dùng được cho API — muốn dùng credit Flow thì làm thủ công
@@ -104,7 +108,7 @@ max_refs = 6
 #    comfyui      : Wan2.2 trên GPU riêng  ·  local_motion: máy quay mô phỏng, KHÔNG phải AI
 # ---------------------------------------------------------------------
 [video]
-provider = "google"
+provider = "flow"
 
 [video.google]
 model = "auto"          # "auto" = ưu tiên veo-3.1-fast (rẻ, nhanh); bản chất lượng cao: ghi "veo-3.1-generate-preview"

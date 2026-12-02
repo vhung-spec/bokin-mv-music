@@ -4,7 +4,7 @@ import Player from '../components/Player'
 import SceneStrip from '../components/SceneStrip'
 import Timeline from '../components/Timeline'
 import MotionDialog from '../components/MotionDialog'
-import FlowImportDialog from '../components/FlowImportDialog'
+import FlowBoard from '../components/FlowBoard'
 import { useProject } from '../project'
 import { ProviderSelect, usePlayback } from '../util'
 import Inspector from './Inspector'
@@ -125,20 +125,28 @@ function ImageToolbar() {
   }, [providers.length])
   const missing = ctx.state.scenes.filter((s) => !s.images.length && (s.data.desc?.action || s.data.image_prompt))
   const approved = ctx.state.scenes.filter((s) => s.approved_image_id).length
+  const manual = providers.find((p) => p.name === prov)?.manual
+  const [board, setBoard] = useState(false)
   return (
     <>
       <ProviderSelect list={providers} value={prov} onChange={setProv} />
-      <button
-        className="primary"
-        disabled={!missing.length}
-        onClick={async () => {
-          const k = newKey()
-          for (const s of missing) await ctx.run(api.genImages(ctx.pid, s.id, { provider: prov, count: 1, idempotency_key: `${k}:${s.id}` }))
-          ctx.watchJobs()
-        }}
-      >
-        Tạo ảnh cho {missing.length} cảnh chưa có ảnh
-      </button>
+      {manual ? (
+        <button className="primary" onClick={() => setBoard(true)}>Làm ảnh trong Google Flow ({ctx.state.scenes.length - approved} cảnh chưa duyệt)…</button>
+      ) : (
+        <button
+          className="primary"
+          disabled={!missing.length}
+          onClick={async () => {
+            const k = newKey()
+            for (const s of missing) await ctx.run(api.genImages(ctx.pid, s.id, { provider: prov, count: 1, idempotency_key: `${k}:${s.id}` }))
+            ctx.watchJobs()
+          }}
+        >
+          Tạo ảnh cho {missing.length} cảnh chưa có ảnh
+        </button>
+      )}
+      {!manual && <button onClick={() => setBoard(true)} title="Làm ảnh trong Google Flow bằng credit gói rồi nhập về">Google Flow…</button>}
+      {board && <FlowBoard mode="image" onClose={() => setBoard(false)} />}
       <QaButton />
       <span className="muted small">Đã duyệt {approved}/{ctx.state.scenes.length} ảnh. Dải cảnh bên dưới giúp phát hiện đổi mặt, đổi áo, lệch màu.</span>
     </>
@@ -179,12 +187,11 @@ function MotionToolbar({ checked, setChecked, onGenerate }: { checked: string[];
         Tạo chuyển động cho {checked.length} cảnh…
       </button>
       <QaButton />
-      <span className="flow-tools" title="Google Flow không có API: tải gói ảnh khung đầu + prompt, làm trong Flow bằng credit gói Google AI, rồi nhập clip về">
-        <a className="btn" href={api.flowPackUrl(ctx.pid, checked)} download>Gói Google Flow ({checked.length || ready.length} cảnh)</a>
-        <button onClick={() => setFlowOpen(true)}>Nhập clip từ Google Flow…</button>
-      </span>
+      <button onClick={() => setFlowOpen(true)} title="Làm video trong Google Flow bằng credit gói: ảnh khung đầu + prompt, rồi kéo clip về">
+        Google Flow{checked.length ? ` (${checked.length} cảnh)` : ''}…
+      </button>
       <span className="muted small">Clip luôn được tạo từ đúng tệp ảnh đã duyệt. Cảnh "giữ ảnh tĩnh" sẽ bỏ qua.</span>
-      {flowOpen && <FlowImportDialog onClose={() => setFlowOpen(false)} />}
+      {flowOpen && <FlowBoard mode="video" sceneIds={checked.length ? checked : undefined} onClose={() => setFlowOpen(false)} />}
     </>
   )
 }

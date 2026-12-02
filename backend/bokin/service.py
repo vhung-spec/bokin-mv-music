@@ -612,8 +612,8 @@ def add_image_record(pid: str, sid: str | None, src: Path, source: str, copy_fil
     return D().get("images", iid)  # type: ignore[return-value]
 
 
-def upload_image(pid: str, sid: str, src: Path, filename: str) -> dict:
-    get_scene(pid, sid)
+def upload_image(pid: str, sid: str, src: Path, filename: str, origin: str | None = None) -> dict:
+    s = get_scene(pid, sid)
     try:
         with Image.open(src) as im:
             im.verify()
@@ -622,7 +622,13 @@ def upload_image(pid: str, sid: str, src: Path, filename: str) -> dict:
     ext = storage.safe_ext(filename, {".png", ".jpg", ".jpeg", ".webp"}, ".png")
     tmp = src.with_suffix(ext)
     src.rename(tmp)
-    rec = add_image_record(pid, sid, tmp, "upload", note=f"Tải lên: {filename}")
+    if origin == "flow":
+        p = get_project(pid)
+        rec = add_image_record(pid, sid, tmp, "ai", provider="google_flow", model="Google Flow (credit gói)",
+                               prompt=scene_image_prompt(p, s), refs=[r["id"] for r in scene_refs(p, s, s["data"].get("ref_ids"))],
+                               note=f"Tạo trong Google Flow: {filename}")
+    else:
+        rec = add_image_record(pid, sid, tmp, "upload", note=f"Tải lên: {filename}")
     touch(pid)
     return rec
 
@@ -692,18 +698,33 @@ def _auto_refs(p: dict, scene: dict) -> list[dict]:
     return out
 
 
+def scene_image_prompt(p: dict, s: dict) -> str:
+    text = (s["data"].get("image_prompt") or "").strip()
+    return text or prompts.compose_image_prompt(s["data"].get("desc") or {}, p["bible"] or {}, p["brief"])
+
+
+def scene_refs(p: dict, s: dict, ref_ids: list[str] | None = None) -> list[dict]:
+    if ref_ids is not None:
+        return [r for r in D().all("refs", "project_id=?", (p["id"],)) if r["id"] in ref_ids]
+    return _auto_refs(p, s)
+
+
+MANUAL_MSG = "Dịch vụ Google Flow làm thủ công: mở Bảng Google Flow để tạo trong Flow rồi nhập kết quả về."
+
+
 def request_images(pid: str, sid: str, provider: str | None, count: int, idem: str, prompt: str | None = None,
                    seed: int | None = None, ref_ids: list[str] | None = None) -> list[dict]:
     p = get_project(pid)
     s = get_scene(pid, sid)
     prov = get_provider("image", provider)
+    if prov.manual:
+        raise BadRequest(MANUAL_MSG)
     data = s["data"]
-    text = prompt if prompt is not None else (data.get("image_prompt") or "")
-    if not text.strip():
-        text = prompts.compose_image_prompt(data.get("desc") or {}, p["bible"] or {}, p["brief"])
     if prompt is not None and prompt != data.get("image_prompt"):
         update_scene(pid, sid, {"data": {"image_prompt": prompt}})
-    refs = [r for r in D().all("refs", "project_id=?", (pid,)) if r["id"] in ref_ids] if ref_ids is not None else _auto_refs(p, s)
+        s = get_scene(pid, sid)
+    text = prompt if prompt is not None and prompt.strip() else scene_image_prompt(p, s)
+    refs = scene_refs(p, s, ref_ids)
     if not prov.supports_refs:
         refs_used = []
     else:
@@ -821,12 +842,18 @@ def add_clip_record(pid: str, sid: str, src: Path, source: str, image_id: str | 
     return D().get("clips", cid)  # type: ignore[return-value]
 
 
-def upload_clip(pid: str, sid: str, src: Path, filename: str, image_id: str | None = None) -> dict:
-    get_scene(pid, sid)
+def upload_clip(pid: str, sid: str, src: Path, filename: str, image_id: str | None = None, origin: str | None = None) -> dict:
+    s = get_scene(pid, sid)
     ext = storage.safe_ext(filename, {".mp4", ".mov", ".webm", ".mkv"}, ".mp4")
     tmp = src.with_suffix(ext)
     src.rename(tmp)
-    rec = add_clip_record(pid, sid, tmp, "upload", image_id, motion_prompt=f"Tải lên: {filename}")
+    if origin == "flow":
+        from . import flow_pack
+        rec = add_clip_record(pid, sid, tmp, "ai", image_id, provider="google_flow", model="Google Flow (credit gói)",
+                              motion_prompt=flow_pack.flow_prompt(s), motion=dict(s["data"].get("motion") or {}),
+                              params={"file": filename})
+    else:
+        rec = add_clip_record(pid, sid, tmp, "upload", image_id, motion_prompt=f"Tải lên: {filename}")
     touch(pid)
     return rec
 
@@ -939,6 +966,8 @@ def motion_plan(pid: str, scene_ids: list[str], provider: str | None, variants: 
 def request_motion(pid: str, scene_ids: list[str], provider: str | None, variants: int, idem: str) -> list[dict]:
     p = get_project(pid)
     prov = get_provider("video", provider)
+    if prov.manual:
+        raise BadRequest(MANUAL_MSG)
     plan = motion_plan(pid, scene_ids, provider, variants)
     if plan["missing_image"]:
         raise BadRequest("Các cảnh chưa duyệt ảnh: " + ", ".join(plan["missing_image"]))
@@ -999,6 +1028,8 @@ def request_extension(pid: str, sid: str, cid: str, provider: str | None, idem: 
     if not cl or cl["scene_id"] != sid:
         raise NotFound("Clip không thuộc cảnh này")
     prov = get_provider("video", provider)
+    if prov.manual:
+        raise BadRequest(MANUAL_MSG + " Cảnh dài hơn 8 giây: dùng 'Extend' trong Flow rồi tải bản dài lên.")
     chain = s["data"].get("clip_chain") if s.get("approved_clip_id") == cid else clip_lineage(cid)
     chain = chain or [cid]
     have = chain_seconds(chain, float((s["data"].get("fit") or {}).get("source_in") or 0))

@@ -65,6 +65,7 @@ class BaseProvider:
     is_async = False        # True: submit/poll/fetch (có ID phía dịch vụ)
     supports_refs = False
     supports_lipsync = False
+    manual = False          # True: làm thủ công ngoài app (Google Flow), không tạo tác vụ
     max_refs = 0
     description = ""
 
@@ -78,7 +79,7 @@ class BaseProvider:
         ok, msg = self.status()
         return {"name": self.name, "label": self.label, "service": self.service, "is_ai": self.is_ai,
                 "paid": self.paid, "is_async": self.is_async, "supports_refs": self.supports_refs,
-                "max_refs": self.max_refs, "supports_lipsync": self.supports_lipsync,
+                "max_refs": self.max_refs, "supports_lipsync": self.supports_lipsync, "manual": self.manual,
                 "available": ok, "status": msg, "description": self.description,
                 "model": self.cfg.get("model", ""), **self.extra_info()}
 

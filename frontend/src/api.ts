@@ -1,4 +1,4 @@
-import type { ProjectState, ProjectSummary, Settings, MotionPlan, Job, User, AuditRow, CostReport } from './types'
+import type { ProjectState, ProjectSummary, Settings, MotionPlan, Job, User, AuditRow, CostReport, FlowBoardData } from './types'
 
 export class ApiError extends Error {}
 
@@ -111,9 +111,10 @@ export const api = {
   deleteScene: (pid: string, sid: string) => req<ProjectState>('DELETE', `${P(pid)}/scenes/${sid}`),
   reorder: (pid: string, order: string[]) => req<ProjectState>('POST', `${P(pid)}/scenes/reorder`, { order }),
   genImages: (pid: string, sid: string, body: object) => req<{ jobs: Job[] }>('POST', `${P(pid)}/scenes/${sid}/images/generate`, body),
-  uploadImage: (pid: string, sid: string, file: File) => {
+  uploadImage: (pid: string, sid: string, file: File, origin: string | null = null) => {
     const f = new FormData()
     f.append('file', file)
+    if (origin) f.append('origin', origin)
     return req<ProjectState>('POST', `${P(pid)}/scenes/${sid}/images/upload`, undefined, f)
   },
   approveImage: (pid: string, sid: string, iid: string) => req<ProjectState>('POST', `${P(pid)}/scenes/${sid}/images/${iid}/approve`),
@@ -122,10 +123,11 @@ export const api = {
     req<MotionPlan>('POST', `${P(pid)}/motion/estimate`, { scene_ids, provider, variants }),
   motionGenerate: (pid: string, scene_ids: string[], provider: string, variants: number, idempotency_key: string) =>
     req<{ jobs: Job[] }>('POST', `${P(pid)}/motion/generate`, { scene_ids, provider, variants, idempotency_key }),
-  uploadClip: (pid: string, sid: string, file: File, image_id: string | null) => {
+  uploadClip: (pid: string, sid: string, file: File, image_id: string | null, origin: string | null = null) => {
     const f = new FormData()
     f.append('file', file)
     if (image_id) f.append('image_id', image_id)
+    if (origin) f.append('origin', origin)
     return req<ProjectState>('POST', `${P(pid)}/scenes/${sid}/clips/upload`, undefined, f)
   },
   approveClip: (pid: string, sid: string, clip_id: string | null) =>
@@ -169,7 +171,9 @@ export const api = {
   ytUpload: (pid: string, body: object) => req<Job>('POST', `${P(pid)}/youtube`, body),
   flowScene: (pid: string, sid: string) =>
     req<{ code: string; prompt: string; seconds: number; flow_seconds: number; image_url: string | null; image_id: string | null; flow_url: string }>('GET', `${P(pid)}/scenes/${sid}/flow`),
-  flowPackUrl: (pid: string, sceneIds: string[] = []) => `${P(pid)}/flow-pack${sceneIds.length ? `?scenes=${sceneIds.join(',')}` : ''}`,
+  flowPackUrl: (pid: string, sceneIds: string[] = [], mode: 'image' | 'video' = 'video') =>
+    `${P(pid)}/flow-pack?mode=${mode}${sceneIds.length ? `&scenes=${sceneIds.join(',')}` : ''}`,
+  flowBoard: (pid: string, mode: 'image' | 'video') => req<FlowBoardData>('GET', `${P(pid)}/flow-board?mode=${mode}`),
   providerModels: (service: string, provider: string) =>
     req<{ models: string[]; selected: string | null; configured?: string; error?: string }>('GET', `/api/settings/models?service=${service}&provider=${provider}`),
   jobs: (pid: string, active = false) => req<Job[]>('GET', `${P(pid)}/jobs${active ? '?active=true' : ''}`),

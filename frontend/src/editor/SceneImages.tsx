@@ -4,6 +4,7 @@ import { ACTIVE, useProject } from '../project'
 import type { ImageVersion, Scene } from '../types'
 import { AutoField, Modal, ProviderSelect, money, timeAgo } from '../util'
 import CropEditor from '../components/CropEditor'
+import FlowBoard from '../components/FlowBoard'
 
 export default function SceneImages({ scene }: { scene: Scene }) {
   const ctx = useProject()
@@ -15,6 +16,7 @@ export default function SceneImages({ scene }: { scene: Scene }) {
   const [showCmp, setShowCmp] = useState(false)
   const [showCrop, setShowCrop] = useState(false)
   const [busyClick, setBusyClick] = useState(false)
+  const [board, setBoard] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
     if (!prov && providers.length) setProv((providers.find((p) => p.default && p.available) ?? providers.find((p) => p.available) ?? providers[0]).name)
@@ -97,14 +99,19 @@ export default function SceneImages({ scene }: { scene: Scene }) {
 
       <div className="gen-row">
         <ProviderSelect list={providers} value={prov} onChange={setProv} />
-        <label className="inline small">Số ảnh <select value={count} onChange={(e) => setCount(+e.target.value)}>{[1, 2, 3, 4].map((x) => <option key={x}>{x}</option>)}</select></label>
-        <input className="seed" placeholder="seed (tùy chọn)" value={seed} onChange={(e) => setSeed(e.target.value.replace(/\D/g, ''))} />
-        <button className="primary" onClick={generate} disabled={busyClick || !pinfo?.available}>
-          {scene.images.length ? 'Tạo thêm phương án ảnh' : 'Tạo ảnh'}
-        </button>
+        {!pinfo?.manual && <label className="inline small">Số ảnh <select value={count} onChange={(e) => setCount(+e.target.value)}>{[1, 2, 3, 4].map((x) => <option key={x}>{x}</option>)}</select></label>}
+        {!pinfo?.manual && <input className="seed" placeholder="seed (tùy chọn)" value={seed} onChange={(e) => setSeed(e.target.value.replace(/\D/g, ''))} />}
+        {pinfo?.manual ? (
+          <button className="primary" onClick={() => setBoard(true)}>Làm ảnh này trong Google Flow…</button>
+        ) : (
+          <button className="primary" onClick={generate} disabled={busyClick || !pinfo?.available}>
+            {scene.images.length ? 'Tạo thêm phương án ảnh' : 'Tạo ảnh'}
+          </button>
+        )}
         <button onClick={() => fileRef.current?.click()}>Tải ảnh có sẵn…</button>
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && ctx.run(api.uploadImage(ctx.pid, scene.id, e.target.files[0]), 'Đã tải ảnh lên')} />
       </div>
+      {board && <FlowBoard mode="image" sceneIds={[scene.id]} onClose={() => setBoard(false)} />}
       {pinfo && <div className="small muted">{pinfo.description} {pinfo.price ? `Đơn giá ước tính ${money(pinfo.price)}/ảnh.` : ''}</div>}
       {jobs.map((j) => (
         <div key={j.id} className="job-inline">

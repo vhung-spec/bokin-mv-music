@@ -3,6 +3,7 @@ import { api, newKey } from '../api'
 import { ACTIVE, useProject } from '../project'
 import type { MotionPlan } from '../types'
 import { Modal, ProviderSelect, money } from '../util'
+import FlowBoard from './FlowBoard'
 
 /** Xác nhận trước khi gửi: số cảnh, số giây cần tạo, chi phí ước tính. Chỉ gửi khi bấm "Tạo". */
 export default function MotionDialog({ sceneIds, onClose }: { sceneIds: string[]; onClose: () => void }) {
@@ -22,6 +23,9 @@ export default function MotionDialog({ sceneIds, onClose }: { sceneIds: string[]
     api.motionEstimate(ctx.pid, sceneIds, prov, variants).then(setPlan).catch(() => setPlan(null))
   }, [prov, variants, sceneIds.join(',')])
   const scenes = ctx.state.scenes
+  const manual = providers.find((p) => p.name === prov)?.manual
+  const [board, setBoard] = useState(false)
+  if (board) return <FlowBoard mode="video" sceneIds={sceneIds} onClose={onClose} />
   const go = async () => {
     setSent(true)
     const r = await ctx.run(api.motionGenerate(ctx.pid, sceneIds, prov, variants, key), 'Đã gửi yêu cầu tạo chuyển động')
@@ -32,9 +36,16 @@ export default function MotionDialog({ sceneIds, onClose }: { sceneIds: string[]
     <Modal title="Tạo chuyển động" onClose={onClose} wide>
       <div className="gen-row">
         <ProviderSelect list={providers} value={prov} onChange={setProv} />
-        <label className="inline">Số phiên bản mỗi cảnh <select value={variants} onChange={(e) => setVariants(+e.target.value)}>{[1, 2, 3].map((x) => <option key={x}>{x}</option>)}</select></label>
+        {!manual && <label className="inline">Số phiên bản mỗi cảnh <select value={variants} onChange={(e) => setVariants(+e.target.value)}>{[1, 2, 3].map((x) => <option key={x}>{x}</option>)}</select></label>}
       </div>
-      {plan && (
+      {manual && (
+        <div className="notice">
+          <span>Google Flow không có API: video được tạo <b>trong Flow</b> bằng credit gói Google AI. App đưa ảnh đã duyệt làm
+            khung đầu + prompt cho {sceneIds.length} cảnh; tải clip về rồi kéo vào bảng là xong.</span>
+          <button className="primary" onClick={() => setBoard(true)}>Mở Bảng Google Flow ({sceneIds.length} cảnh)</button>
+        </div>
+      )}
+      {plan && !manual && (
         <>
           <div className="summary">
             <div><b>{plan.scenes}</b><span>cảnh</span></div>
@@ -77,9 +88,9 @@ export default function MotionDialog({ sceneIds, onClose }: { sceneIds: string[]
       )}
       <div className="row-end">
         <button className="ghost" onClick={onClose}>Hủy</button>
-        <button className="primary big" disabled={!plan || !plan.rows.length || !plan.available || sent} onClick={go}>
+        {!manual && <button className="primary big" disabled={!plan || !plan.rows.length || !plan.available || sent} onClick={go}>
           {sent ? 'Đang gửi…' : `Tạo ${plan?.clips ?? ''} clip`}
-        </button>
+        </button>}
       </div>
     </Modal>
   )

@@ -57,33 +57,38 @@ Mỗi dự án có nút **Đóng gói** (góc trên) để mang sang máy khác 
 Sửa `config.toml` (mẫu đầy đủ, có chú thích: [`config.example.toml`](config.example.toml)). **Khóa API chỉ đặt trong
 biến môi trường ở máy chủ**, giao diện không bao giờ nhận khóa. Trang **Cài đặt dịch vụ** trong app hiện trạng thái từng dịch vụ.
 
-**Mặc định (config mẫu): AI thật trả phí qua API chính thức.**
+**Mặc định (config mẫu): ảnh và video làm bằng Google Flow, dùng credit gói Google AI Pro/Ultra; kịch bản bằng ChatGPT.**
 
 | Dịch vụ | Mặc định | Lựa chọn khác | Khóa cần đặt |
 |---|---|---|---|
 | Viết ý tưởng / kịch bản | `openai` — **ChatGPT** (OpenAI API, JSON đúng cấu trúc) | `anthropic` — **Claude** (`claude-opus-5-5`); `openai_compat` LLM cục bộ; `template` | `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` |
-| Tạo ảnh | `gemini` — **Google Gemini / Nano Banana Pro**, gửi kèm tới 6 ảnh tham chiếu nhân vật | `openai` — GPT Image; `elevenlabs`; `comfyui` (GPU); `local_sd` (CPU); `sketch` | `GEMINI_API_KEY` / `OPENAI_API_KEY` |
-| Video từ ảnh | `google` — **Google Veo, cùng model với Google Flow**, ảnh đã duyệt làm khung đầu | `elevenlabs` (Veo/Seedance, hát nhép); `comfyui` Wan2.2 (GPU); `local_motion` (không AI) | `GEMINI_API_KEY` |
+| Tạo ảnh | `flow` — **Google Flow, credit gói** (làm thủ công qua Bảng Google Flow) | `gemini` Nano Banana Pro qua API (trả phí); `openai` GPT Image; `elevenlabs`; `comfyui`; `local_sd`; `sketch` | không cần (Flow) / `GEMINI_API_KEY` |
+| Video từ ảnh | `flow` — **Google Flow, credit gói** (Frames to Video, ảnh đã duyệt làm khung đầu) | `google` Veo qua Gemini API (trả phí, tự động); `elevenlabs`; `comfyui`; `local_motion` | không cần (Flow) / `GEMINI_API_KEY` |
 
-- `model = "auto"`: app hỏi danh mục model của nhà cung cấp (miễn phí) và chọn model mới nhất phù hợp; trang **Cài đặt
-  dịch vụ** → **Xem model khả dụng** cho biết đang dùng model nào. Muốn cố định thì ghi tên model trong `config.toml`.
-- Người dựng vẫn chọn được dịch vụ khác ngay trong hộp thoại tạo ảnh / tạo chuyển động / gợi ý.
-- Lỗi do tham số model không hỗ trợ (400, không tính phí) được tự bỏ tham số rồi gửi lại; bị chặn an toàn thì báo rõ
-  bằng tiếng Việt. Ảnh/video trả phí bị gián đoạn giữa lúc gửi chuyển "Chưa rõ", **không tự gửi lại** (không trả tiền 2 lần).
+**Làm ảnh/video bằng Google Flow (credit gói).** Flow là ứng dụng web, **không có API** — credit gói chỉ dùng được
+khi tạo trong Flow. App lo phần còn lại:
+1. Bước 4 (ảnh) / bước 6 (video) → **Google Flow…** (hoặc chọn dịch vụ "Google Flow" rồi bấm Tạo): mở **Bảng Google Flow**
+   liệt kê từng cảnh với mã `C01, C02…`, prompt (nút **Chép prompt**), ảnh tham chiếu nhân vật để làm *Ingredients* (ảnh)
+   hoặc **ảnh đã duyệt làm khung đầu** (video), lời hát của cảnh, cảnh nào dài hơn 8 giây cần *Extend*.
+2. Bấm **Mở Google Flow ↗**, tạo trong Flow, tải về, **đặt tên tệp bắt đầu bằng mã cảnh** (`C05.png`, `C05.mp4`, `C05_b.mp4`).
+3. **Kéo thả** các tệp vào bảng → app tự gắn đúng cảnh (sửa được trước khi nhập). Ảnh thành phiên bản mới (tùy chọn tự
+   duyệt nếu cảnh chưa có ảnh duyệt); clip gắn với **đúng ảnh đã duyệt**. Tệp được ghi nguồn "Google Flow" (AI) trong số
+   liệu và lịch sử phiên bản.
+4. Làm trên máy khác: **Tải gói .zip** (ảnh tham chiếu / ảnh khung đầu, `prompts.txt`, `prompts.csv`, hướng dẫn).
 
-**Google Flow:** Flow là ứng dụng web, **không có API**. App tích hợp theo hai cách:
-1. **Tự động (khuyên dùng):** dịch vụ `google` gọi chính các model Veo của Flow qua Gemini API. Lấy khóa ở Google AI Studio
-   (*Get API key*), bật thanh toán cho dự án Google Cloud. Tính phí theo giây video vào dự án Google Cloud — credit của gói
-   Google AI Pro/Ultra **không** dùng được cho API.
-2. **Thủ công (dùng credit gói Flow):** bước 6 → **Gói Google Flow** (ảnh khung đầu + prompt + hướng dẫn) → làm trong Flow →
-   đặt tên tệp tải về bắt đầu bằng mã cảnh (`C05.mp4`) → **Nhập clip từ Google Flow…**: app gắn đúng cảnh và đúng ảnh đã
-   duyệt. Mỗi cảnh cũng có mục *Làm cảnh này bằng Google Flow* (chép prompt, tải ảnh khung đầu, tải clip lên).
+Muốn tự động hoàn toàn (không thao tác trong Flow) thì dùng dịch vụ API `gemini` (ảnh) và `google` (Veo — cùng model với
+Flow): tính phí theo ảnh/giây vào dự án Google Cloud, **không** trừ credit gói.
+
+- `model = "auto"` (dịch vụ API): app đọc danh mục model của tài khoản (miễn phí) và chọn model mới nhất phù hợp; trang
+  **Cài đặt dịch vụ** → **Xem model khả dụng** cho biết đang dùng model nào.
+- Lỗi do tham số model không hỗ trợ (400, không tính phí) được tự bỏ rồi gửi lại; ảnh/video trả phí đang gửi mà app tắt
+  thì chuyển "Chưa rõ", **không tự gửi lại** (không trả tiền 2 lần).
 
 Ví dụ khởi động có khóa:
 ```bash
 export OPENAI_API_KEY=...         # Windows: set OPENAI_API_KEY=...
-export GEMINI_API_KEY=...
 export ANTHROPIC_API_KEY=...      # nếu dùng Claude
+export GEMINI_API_KEY=...         # chỉ khi dùng ảnh/video qua API thay cho Flow
 bash scripts/start.sh
 ```
 Đơn giá ước tính (bảng `[pricing]`) hiện trong hộp thoại xác nhận trước khi gửi: số cảnh, số giây cần tạo, chi phí.

@@ -195,3 +195,23 @@ trả phí đang gửi mà app tắt thì tác vụ chuyển "Chưa rõ", không
 
 Trên máy chủ của BOKIN: đặt `OPENAI_API_KEY`, `GEMINI_API_KEY` (và `ANTHROPIC_API_KEY` nếu dùng Claude) rồi mở
 **Cài đặt dịch vụ**: mỗi dịch vụ hiện "✓ Sẵn sàng — model …" là đã gọi được thật.
+
+## 10. Ảnh và video dùng credit gói Google Flow (mặc định)
+
+Google Flow không có API, nên credit gói Google AI Pro/Ultra chỉ dùng được khi tạo **trong Flow**. App biến Flow thành
+một bước làm việc liền mạch, không cần sao chép tay giữa các cửa sổ:
+
+| Việc | App chuẩn bị | Người dựng làm trong Flow | App nhận về |
+|---|---|---|---|
+| Ảnh (bước 4) | Prompt ảnh từng cảnh (mã `C01…`), ảnh tham chiếu nhân vật/bối cảnh đặt tên rõ ràng để làm *Ingredients*, lời hát | Tạo ảnh 16:9, tải về, đặt tên `C05.png` | Kéo thả: tự gắn cảnh, thành phiên bản ảnh mới (nguồn Google Flow), tùy chọn tự duyệt |
+| Video (bước 6) | Ảnh đã duyệt làm khung đầu, prompt chuyển động tiếng Anh, cảnh nào cần *Extend* | Frames to Video, 8 giây (+ Extend), tải về, đặt tên `C05.mp4` | Kéo thả: tự gắn cảnh và **đúng ảnh đã duyệt**, chọn bản như clip AI |
+
+- Mặc định `[image] provider = "flow"`, `[video] provider = "flow"`: bấm "Tạo ảnh" / "Tạo chuyển động" sẽ mở Bảng Google Flow
+  thay vì gửi yêu cầu tính phí; máy chủ cũng từ chối tạo tác vụ cho dịch vụ "flow" (không thể vô tình tốn tiền API).
+- Gói `.zip` cho người làm trên máy khác: ảnh tham chiếu hoặc ảnh khung đầu, `prompts.txt`, `prompts.csv` (mở bằng Excel),
+  `HUONG_DAN.txt`, `manifest.json`.
+- Không dùng dịch vụ bên thứ ba điều khiển tài khoản Flow tự động (vd. các "Google Flow API" không chính thức): trái điều
+  khoản của Google, phải giao phiên đăng nhập Google cho bên thứ ba, có nguy cơ khóa tài khoản.
+- Kiểm thử: bảng ảnh/video, gói zip, nhập ảnh/clip với nguồn Google Flow, chặn tạo tác vụ cho dịch vụ "flow"; chạy thử
+  trên trình duyệt: mở bảng từ bước 4 và hộp thoại Tạo chuyển động, chọn 2 ảnh `C02_flow.png`, `C04_b.png` → tự gắn đúng
+  cảnh 02 và 04 rồi nhập thành công.

@@ -315,10 +315,16 @@ def cost_report_csv(month: str | None = None):
 # ------------------------------------------------------------------ Google Flow (thủ công)
 
 @app.get("/api/projects/{pid}/flow-pack")
-def flow_pack_download(pid: str, scenes: str = ""):
+def flow_pack_download(pid: str, scenes: str = "", mode: str = "video"):
     from . import flow_pack
-    out = flow_pack.build_pack(pid, [x for x in scenes.split(",") if x] or None)
+    out = flow_pack.build_pack(pid, [x for x in scenes.split(",") if x] or None, mode)
     return FileResponse(out, filename=out.name, media_type="application/zip")
+
+
+@app.get("/api/projects/{pid}/flow-board")
+def flow_board(pid: str, mode: str = "image"):
+    from . import flow_pack
+    return flow_pack.board(pid, mode)
 
 
 @app.get("/api/projects/{pid}/scenes/{sid}/flow")
@@ -707,9 +713,9 @@ def gen_images(pid: str, sid: str, body: ImageGenIn):
 
 
 @app.post("/api/projects/{pid}/scenes/{sid}/images/upload")
-def upload_image(pid: str, sid: str, file: UploadFile = File(...)):
+def upload_image(pid: str, sid: str, file: UploadFile = File(...), origin: str | None = Form(None)):
     tmp = _tmp_upload(file, 50)
-    S.upload_image(pid, sid, tmp, file.filename or "anh.png")
+    S.upload_image(pid, sid, tmp, file.filename or "anh.png", origin)
     return S.project_state(pid)
 
 
@@ -748,9 +754,10 @@ def motion_generate(pid: str, body: MotionIn):
 
 
 @app.post("/api/projects/{pid}/scenes/{sid}/clips/upload")
-def upload_clip(pid: str, sid: str, file: UploadFile = File(...), image_id: str | None = Form(None)):
+def upload_clip(pid: str, sid: str, file: UploadFile = File(...), image_id: str | None = Form(None),
+                origin: str | None = Form(None)):
     tmp = _tmp_upload(file, 2000)
-    S.upload_clip(pid, sid, tmp, file.filename or "clip.mp4", image_id)
+    S.upload_clip(pid, sid, tmp, file.filename or "clip.mp4", image_id, origin)
     return S.project_state(pid)
 
 

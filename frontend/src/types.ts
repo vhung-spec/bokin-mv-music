@@ -306,6 +306,7 @@ export interface ProviderInfo {
   supports_refs: boolean
   max_refs: number
   supports_lipsync?: boolean
+  manual?: boolean
   available: boolean
   status: string
   description: string
@@ -354,3 +355,35 @@ export interface MotionPlan {
   missing_image: string[]
   budget?: Budget
 }
+
+export interface FlowRef { id: string; label: string; entity_type: string; entity_key: string; url: string; filename: string }
+
+export interface FlowRow {
+  scene_id: string
+  code: string
+  number: number
+  label: string
+  start: number
+  end: number
+  seconds: number
+  prompt: string
+  lyrics: string
+  // ảnh
+  action_vi?: string
+  refs?: FlowRef[]
+  images?: number
+  flow_images?: number
+  approved_image_id?: string | null
+  // video
+  flow_seconds?: number
+  needs_extend?: boolean
+  image_id?: string | null
+  image_version?: number | null
+  image_url?: string | null
+  frame_filename?: string
+  clips?: number
+  flow_clips?: number
+  approved_clip_id?: string | null
+}
+
+export interface FlowBoardData { mode: 'image' | 'video'; rows: FlowRow[]; flow_url: string; refs: FlowRef[] }

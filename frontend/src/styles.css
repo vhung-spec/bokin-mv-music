@@ -343,3 +343,19 @@ progress { width: 120px; height: 6px; accent-color: var(--accent); }
 .prompt-preview { font-family: ui-monospace, Consolas, monospace; font-size: 11px; background: #0f1116; border-radius: 4px; padding: 6px; margin-top: 4px; white-space: pre-wrap; max-height: 120px; overflow: auto; }
 .model-list code { display: inline-block; margin: 2px 3px 0 0; }
 .model-list code.sel { background: var(--accent); color: white; }
+
+/* ---------------- Bảng Google Flow */
+.flow-board { position: relative; }
+.flow-board.drag { outline: 2px dashed var(--accent2); outline-offset: 4px; }
+.flow-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 6px; }
+.flow-refs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.flow-ref { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px 2px 2px; }
+.flow-ref img { width: 34px; height: 34px; object-fit: cover; border-radius: 4px; }
+.flow-table td { vertical-align: top; }
+.flow-code { width: 120px; }
+.flow-media { width: 150px; }
+.flow-media img { width: 64px; height: 40px; object-fit: cover; border-radius: 4px; margin: 0 4px 4px 0; }
+.flow-media a > img { width: 140px; height: 79px; }
+.flow-actions { width: 170px; }
+.flow-actions button { display: block; margin-bottom: 4px; width: 100%; }
+.drop-hint { text-align: center; color: var(--muted); font-size: 12px; border: 1px dashed var(--line); border-radius: 6px; padding: 10px; margin-top: 8px; }
