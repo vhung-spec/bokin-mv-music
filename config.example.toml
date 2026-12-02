@@ -1,0 +1,126 @@
+# =====================================================================
+# BOKIN MV Studio — cấu hình mẫu
+# Sao chép thành config.toml rồi sửa. KHÔNG ghi khóa API vào file này:
+# khóa đặt trong biến môi trường (tên biến khai báo bằng api_key_env).
+# =====================================================================
+
+[server]
+host = "0.0.0.0"        # 0.0.0.0 để máy Windows trong mạng LAN mở được
+port = 8000
+data_dir = "data"       # nơi lưu SQLite + ảnh + clip + MP4 xuất
+
+[export]
+width = 1920
+height = 1080
+fps = 24
+crf = 18                # chất lượng H.264 (thấp hơn = nét hơn, file lớn hơn)
+preset = "medium"
+audio_bitrate = "192k"
+
+# ---------------------------------------------------------------------
+# 1) DỊCH VỤ VIẾT Ý TƯỞNG / KỊCH BẢN
+#    template      : mẫu gợi ý offline, không dùng AI (luôn chạy được)
+#    openai_compat : LLM cục bộ (llama.cpp / Ollama / LM Studio) hoặc dịch vụ chuẩn OpenAI
+#    anthropic     : Claude API (khuyên dùng cho tiếng Việt) — cần ANTHROPIC_API_KEY
+# ---------------------------------------------------------------------
+[script]
+provider = "template"
+
+[script.openai_compat]
+base_url = "http://127.0.0.1:8081/v1"   # Ollama: http://127.0.0.1:11434/v1
+model = "qwen3-4b"                      # Ollama: "qwen3:8b" ...
+api_key_env = "OPENAI_API_KEY"          # để trống nếu máy chủ cục bộ không cần khóa
+json_mode = "json_object"               # json_object | json_schema | none
+temperature = 0.8
+max_tokens = 6000
+scenes_per_call = 3
+timeout = 900
+
+[script.anthropic]
+model = "claude-opus-5-5"
+api_key_env = "ANTHROPIC_API_KEY"
+effort = "medium"
+max_tokens = 16000
+
+# ---------------------------------------------------------------------
+# 2) DỊCH VỤ TẠO ẢNH
+#    sketch     : thẻ phác thảo có chữ, không AI (luôn chạy được)
+#    local_sd   : AI chạy CPU trên máy chủ (tools/local_image_server.py)
+#    comfyui    : ComfyUI trên GPU, workflow Qwen-Image / Qwen-Image-Edit-2509
+#    elevenlabs : ElevenLabs Flows (Gemini 3.1 Flash Image, Seedream, GPT Image) — cần quyền image_video_generation
+# ---------------------------------------------------------------------
+[image]
+provider = "sketch"
+
+[image.local_sd]
+url = "http://127.0.0.1:8082"
+width = 896
+height = 504
+steps = 8
+ip_scale = 0.55
+
+[image.comfyui]
+url = "http://127.0.0.1:8188"
+workflow = "workflows/comfyui/qwen_image_t2i.json"
+workflow_with_refs = "workflows/comfyui/qwen_image_edit_2509_refs.json"
+width = 1664
+height = 928
+
+[image.elevenlabs]
+api_key_env = "ELEVENLABS_API_KEY"
+model = "gemini-3.1-flash-image"   # hoặc bytedance-seedream-5-pro, gpt-image-2
+resolution = "2K"
+max_refs = 6
+
+# ---------------------------------------------------------------------
+# 3) DỊCH VỤ TẠO VIDEO TỪ ẢNH
+#    local_motion : chuyển động máy quay mô phỏng bằng FFmpeg, không AI (luôn chạy được)
+#    comfyui      : ComfyUI trên GPU, workflow Wan2.2 TI2V-5B (ảnh -> video)
+#    elevenlabs   : ElevenLabs Flows (Veo 3.1 / Seedance 2) — ảnh đã duyệt làm khung đầu
+# ---------------------------------------------------------------------
+[video]
+provider = "local_motion"
+
+[video.local_motion]
+max_seconds = 30
+
+[video.comfyui]
+url = "http://127.0.0.1:8188"
+workflow = "workflows/comfyui/wan22_ti2v_5b_i2v.json"
+width = 1280
+height = 704
+fps = 24
+max_frames = 121
+
+[video.elevenlabs]
+api_key_env = "ELEVENLABS_API_KEY"
+model = "veo-3.1-fast-generate-001"   # hoặc bytedance-seedance-v2
+resolution = "1080p"
+
+# ---------------------------------------------------------------------
+# ĐƠN GIÁ ƯỚC TÍNH (hiện trong hộp thoại xác nhận trước khi gửi)
+# image: mỗi ảnh; video_per_second: mỗi giây clip được tạo; script_per_call: mỗi lần gọi
+# Điền theo bảng giá thực tế của tài khoản. 0 = không tính phí / chưa biết.
+# ---------------------------------------------------------------------
+[pricing]
+currency = "USD"
+[pricing.image]
+sketch = 0
+local_sd = 0
+comfyui = 0
+elevenlabs = 0
+[pricing.video_per_second]
+local_motion = 0
+comfyui = 0
+elevenlabs = 0
+[pricing.script_per_call]
+template = 0
+openai_compat = 0
+anthropic = 0
+
+[workers]
+local = 1     # số tác vụ chạy cùng lúc trên CPU máy chủ
+remote = 4    # số yêu cầu đồng thời tới dịch vụ ngoài
+
+[jobs]
+poll_seconds = 3

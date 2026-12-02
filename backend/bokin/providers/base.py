@@ -1,0 +1,99 @@
+"""Giao diện chung cho ba dịch vụ: viết kịch bản, tạo ảnh, tạo video từ ảnh."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+
+
+class ProviderError(RuntimeError):
+    """Lỗi từ dịch vụ (thông điệp tiếng Việt, hiển thị cho người dùng)."""
+
+
+class ProviderNotConfigured(ProviderError):
+    pass
+
+
+Progress = Callable[[float, str], None]
+
+
+@dataclass
+class ImageRequest:
+    prompt: str
+    negative_prompt: str = ""
+    width: int = 1920
+    height: int = 1080
+    seed: int | None = None
+    ref_paths: list[Path] = field(default_factory=list)
+    scene_text: dict = field(default_factory=dict)   # mô tả tiếng Việt (dùng cho ảnh phác thảo)
+    palette: str = ""
+
+
+@dataclass
+class VideoRequest:
+    image_path: Path
+    prompt: str
+    negative_prompt: str = ""
+    duration: float = 5.0
+    seed: int | None = None
+    motion: dict = field(default_factory=dict)
+
+
+@dataclass
+class MediaResult:
+    path: Path
+    model: str = ""
+    seed: int | None = None
+    cost: float | None = None
+    params: dict = field(default_factory=dict)
+
+
+class BaseProvider:
+    name = "base"
+    label = ""
+    service = ""
+    is_ai = True
+    paid = False
+    is_async = False        # True: submit/poll/fetch (có ID phía dịch vụ)
+    supports_refs = False
+    max_refs = 0
+    description = ""
+
+    def __init__(self, cfg: dict):
+        self.cfg = cfg or {}
+
+    def status(self) -> tuple[bool, str]:
+        return True, "Sẵn sàng"
+
+    def info(self) -> dict:
+        ok, msg = self.status()
+        return {"name": self.name, "label": self.label, "service": self.service, "is_ai": self.is_ai,
+                "paid": self.paid, "is_async": self.is_async, "supports_refs": self.supports_refs,
+                "max_refs": self.max_refs, "available": ok, "status": msg, "description": self.description,
+                "model": self.cfg.get("model", ""), **self.extra_info()}
+
+    def extra_info(self) -> dict:
+        return {}
+
+    # ---- đồng bộ
+    def run(self, req, out_path: Path, progress: Progress) -> MediaResult:  # pragma: no cover
+        raise NotImplementedError
+
+    # ---- bất đồng bộ (dịch vụ ngoài)
+    def submit(self, req, client_ref: str) -> str:  # pragma: no cover
+        raise NotImplementedError
+
+    def poll(self, provider_job_id: str) -> dict:  # pragma: no cover
+        """{'status': 'pending'|'running'|'completed'|'failed', 'progress': float, 'error': str}"""
+        raise NotImplementedError
+
+    def fetch(self, provider_job_id: str, out_path: Path) -> MediaResult:  # pragma: no cover
+        raise NotImplementedError
+
+    def find(self, client_ref: str, job: dict) -> str | None:
+        """Tìm lại yêu cầu đã gửi (khi chưa rõ dịch vụ đã nhận chưa). None = không tìm thấy."""
+        return None
+
+    # ---- video
+    def plan_duration(self, scene_seconds: float) -> float:
+        return scene_seconds

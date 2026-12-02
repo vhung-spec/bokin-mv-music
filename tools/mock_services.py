@@ -1,0 +1,213 @@
+"""Máy chủ GIẢ LẬP ComfyUI + ElevenLabs Flows để kiểm thử tích hợp (không tạo nội dung AI thật).
+
+- Kiểm tra định dạng yêu cầu (workflow không còn placeholder, ảnh đầu vào được tải lên,
+  start_frame có ảnh, generate_audio=false...).
+- Mô phỏng thời gian xử lý, trả kết quả: ảnh có chữ "GIẢ LẬP", clip zoom từ đúng ảnh đầu vào.
+- GET /_mock/requests để xem lại các yêu cầu đã nhận (dùng trong test chống gửi trùng).
+
+Chạy: python tools/mock_services.py --port 8199
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import io
+import subprocess
+import tempfile
+import threading
+import time
+import uuid
+from pathlib import Path
+
+import uvicorn
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+from PIL import Image, ImageDraw
+
+app = FastAPI()
+WORK = Path(tempfile.mkdtemp(prefix="bokin_mock_"))
+(WORK / "input").mkdir()
+(WORK / "output").mkdir()
+STATE = {"prompts": {}, "flows": {}, "requests": [], "delay": 1.5}
+LOCK = threading.Lock()
+
+
+def _log(kind: str, body):
+    with LOCK:
+        STATE["requests"].append({"t": time.time(), "kind": kind, "body": body})
+
+
+def _make_image(text: str, out: Path, size=(1024, 576)):
+    im = Image.new("RGB", size, (60, 70, 90))
+    d = ImageDraw.Draw(im)
+    d.text((30, 30), "GIA LAP / MOCK", fill=(255, 200, 120))
+    d.text((30, 70), text[:120], fill=(255, 255, 255))
+    im.save(out)
+
+
+def _make_video(src: Path | None, frames: int, out: Path, fps: int = 24):
+    if src is None or not src.exists():
+        src = WORK / "blank.png"
+        _make_image("no input", src)
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-loop", "1", "-i", str(src), "-f", "lavfi", "-i", "sine=frequency=440",
+                    "-filter_complex", f"[0:v]scale=1280:720,zoompan=z='1+0.001*on':d={frames}:s=1280x720:fps={fps}[v]",
+                    "-map", "[v]", "-map", "1:a", "-frames:v", str(frames), "-shortest", "-c:v", "libx264",
+                    "-pix_fmt", "yuv420p", "-c:a", "aac", str(out)], check=True)
+
+
+# ------------------------------------------------------------------ ComfyUI
+@app.get("/system_stats")
+def stats():
+    return {"devices": [{"name": "MOCK GPU (giả lập)"}]}
+
+
+@app.post("/upload/image")
+async def upload(image: UploadFile = File(...), overwrite: str = Form("true"), type: str = Form("input")):
+    dest = WORK / "input" / image.filename
+    dest.write_bytes(await image.read())
+    _log("comfy_upload", {"name": image.filename})
+    return {"name": image.filename, "subfolder": "", "type": "input"}
+
+
+@app.post("/prompt")
+async def prompt(req: Request):
+    body = await req.json()
+    wf = body["prompt"]
+    pid = body.get("prompt_id") or str(uuid.uuid4())
+    raw = str(wf)
+    if "{{" in raw:
+        return JSONResponse({"error": "placeholder còn sót", "node_errors": {"x": raw[:200]}}, status_code=400)
+    _log("comfy_prompt", {"prompt_id": pid, "classes": sorted({n["class_type"] for n in wf.values()})})
+    with LOCK:
+        if pid in STATE["prompts"]:
+            return {"prompt_id": pid, "number": 0, "node_errors": {}}
+        STATE["prompts"][pid] = {"wf": wf, "t": time.time()}
+    return {"prompt_id": pid, "number": len(STATE["prompts"]), "node_errors": {}}
+
+
+def _finish_comfy(pid: str):
+    job = STATE["prompts"][pid]
+    if "outputs" in job:
+        return job["outputs"]
+    wf = job["wf"]
+    is_video = any(n["class_type"] == "SaveVideo" for n in wf.values())
+    imgs = [n["inputs"]["image"] for n in wf.values() if n["class_type"] == "LoadImage"]
+    if is_video:
+        frames = next((int(n["inputs"]["length"]) for n in wf.values() if n["class_type"] == "Wan22ImageToVideoLatent"), 49)
+        name = f"clip_{pid[:8]}.mp4"
+        _make_video(WORK / "input" / imgs[0] if imgs else None, frames, WORK / "output" / name)
+        job["outputs"] = {"12": {"images": [{"filename": name, "subfolder": "", "type": "output"}], "animated": [True]}}
+    else:
+        text = next((n["inputs"].get("text") or n["inputs"].get("prompt") for n in wf.values()
+                     if n["class_type"] in ("CLIPTextEncode", "TextEncodeQwenImageEditPlus")), "")
+        name = f"img_{pid[:8]}.png"
+        _make_image(f"{text} | refs={len(imgs)}", WORK / "output" / name)
+        job["outputs"] = {"10": {"images": [{"filename": name, "subfolder": "", "type": "output"}]}}
+    return job["outputs"]
+
+
+@app.get("/history/{pid}")
+def history(pid: str):
+    job = STATE["prompts"].get(pid)
+    if not job or time.time() - job["t"] < STATE["delay"]:
+        return {}
+    outs = _finish_comfy(pid)
+    return {pid: {"status": {"status_str": "success", "completed": True, "messages": []}, "outputs": outs}}
+
+
+@app.get("/queue")
+def queue():
+    running = [[0, pid, {}, {}, []] for pid, j in STATE["prompts"].items() if time.time() - j["t"] < STATE["delay"]]
+    return {"queue_running": running, "queue_pending": []}
+
+
+@app.get("/view")
+def view(filename: str, subfolder: str = "", type: str = "output"):
+    p = WORK / type / filename
+    if not p.exists():
+        raise HTTPException(404)
+    return FileResponse(p)
+
+
+# ------------------------------------------------------------------ ElevenLabs Flows
+@app.post("/v1/flows/{kind}")
+async def flows_create(kind: str, req: Request):
+    body = await req.json()
+    if not req.headers.get("xi-api-key"):
+        raise HTTPException(401, {"detail": {"code": "unauthorized", "message": "missing key"}})
+    summary = {k: (v if k not in ("images", "start_frame") else "…") for k, v in body.items()}
+    if kind == "video":
+        sf = body.get("start_frame") or {}
+        if sf.get("type") != "inline_base64":
+            raise HTTPException(422, "start_frame bắt buộc")
+        summary["start_frame_bytes"] = len(base64.b64decode(sf["content_base64"]))
+        if body.get("generate_audio") is not False:
+            raise HTTPException(422, "BOKIN phải tắt generate_audio")
+    else:
+        summary["n_images"] = len(body.get("images") or [])
+    gid = uuid.uuid4().hex[:20]
+    with LOCK:
+        STATE["flows"][gid] = {"kind": kind, "body": body, "t": time.time()}
+    _log(f"el_{kind}", summary)
+    return {"id": gid, "status": "pending"}
+
+
+@app.get("/v1/flows/{kind}")
+def flows_list(kind: str):
+    return {"generations": [{"id": g, "status": "completed"} for g, j in STATE["flows"].items() if j["kind"] == kind],
+            "next_cursor": None, "has_more": False}
+
+
+@app.get("/v1/flows/{kind}/{gid}")
+def flows_get(kind: str, gid: str, request: Request):
+    j = STATE["flows"].get(gid)
+    if not j:
+        raise HTTPException(404)
+    if time.time() - j["t"] < STATE["delay"]:
+        return {"id": gid, "status": "generating"}
+    out = WORK / "output" / f"el_{gid}.{'mp4' if kind == 'video' else 'png'}"
+    if not out.exists():
+        if kind == "video":
+            src = WORK / "input" / f"el_{gid}_start.png"
+            Image.open(io.BytesIO(base64.b64decode(j["body"]["start_frame"]["content_base64"]))).convert("RGB").save(src)
+            _make_video(src, int(j["body"].get("duration_secs", 4)) * 24, out)
+        else:
+            _make_image(j["body"]["prompt"], out)
+    base = str(request.base_url).rstrip("/")
+    return {"id": gid, "status": "completed", "content_url": f"{base}/_files/{out.name}",
+            "content_mime_type": "video/mp4" if kind == "video" else "image/png"}
+
+
+@app.get("/_files/{name}")
+def files(name: str):
+    return FileResponse(WORK / "output" / name)
+
+
+@app.get("/_mock/requests")
+def requests_log():
+    return STATE["requests"]
+
+
+@app.post("/_mock/delay")
+def set_delay(seconds: float):
+    STATE["delay"] = seconds
+    return {"delay": seconds}
+
+
+def serve_in_thread(port: int) -> threading.Thread:
+    cfg = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
+    server = uvicorn.Server(cfg)
+    th = threading.Thread(target=server.run, daemon=True)
+    th.start()
+    for _ in range(100):
+        if server.started:
+            break
+        time.sleep(0.05)
+    return th
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=8199)
+    a = ap.parse_args()
+    uvicorn.run(app, host="127.0.0.1", port=a.port)

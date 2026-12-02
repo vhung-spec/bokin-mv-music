@@ -1,0 +1,25 @@
+import { useEffect, useState } from 'react'
+import { ToastProvider } from './util'
+import Home from './pages/Home'
+import ProjectPage from './pages/ProjectPage'
+import SettingsPage from './pages/SettingsPage'
+
+function useHash() {
+  const [h, setH] = useState(window.location.hash)
+  useEffect(() => {
+    const f = () => setH(window.location.hash)
+    window.addEventListener('hashchange', f)
+    return () => window.removeEventListener('hashchange', f)
+  }, [])
+  return h
+}
+
+export default function App() {
+  const hash = useHash()
+  const parts = hash.replace(/^#\/?/, '').split('/')
+  let page: React.ReactNode
+  if (parts[0] === 'p' && parts[1]) page = <ProjectPage key={parts[1]} pid={parts[1]} step={parts[2] || 'bai-hat'} />
+  else if (parts[0] === 'cai-dat') page = <SettingsPage />
+  else page = <Home />
+  return <ToastProvider>{page}</ToastProvider>
+}

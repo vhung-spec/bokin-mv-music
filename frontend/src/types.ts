@@ -1,0 +1,291 @@
+export interface LyricLine {
+  id: string
+  text: string
+  start: number | null
+  end: number | null
+  draft: boolean
+  section: string | null
+}
+
+export interface Brief {
+  title?: string
+  idea?: string
+  genre?: string
+  mv_type?: string
+  setting?: string
+  region?: string
+  era?: string
+  visual_style?: string
+  notes?: string
+}
+
+export interface StoryOption {
+  id: string
+  title: string
+  angle: string
+  protagonist: string
+  point_of_view: string
+  opening: string
+  development: string
+  ending: string
+  key_images: string[]
+  motif: string
+  source?: string
+}
+
+export interface Character {
+  key: string; name: string; role: string; age: string; face: string; hair: string; costume: string; notes: string
+}
+export interface Location { key: string; name: string; description: string; details: string }
+export interface Prop { key: string; name: string; description: string }
+export interface Bible {
+  characters?: Character[]
+  locations?: Location[]
+  props?: Prop[]
+  era?: string
+  region?: string
+  palette?: string
+  lighting?: string
+  camera_style?: string
+  consistency_rules?: string[]
+}
+
+export interface AudioInfo {
+  path: string
+  url: string
+  filename: string
+  duration: number
+  codec: string
+  sample_rate: number
+  channels: number
+  tempo: number | null
+}
+
+export interface Project {
+  id: string
+  name: string
+  brief: Brief
+  audio: AudioInfo | null
+  lyrics: { lines: LyricLine[]; format: string | null; raw: string }
+  story: { options: StoryOption[]; chosen: StoryOption | null; chosen_id?: string }
+  bible: Bible
+  settings: Record<string, unknown>
+  created_at: string
+  updated_at: string
+  rev: number
+}
+
+export interface SceneOption {
+  id: string
+  title: string
+  characters: string
+  location: string
+  action: string
+  shot_size: string
+  link_prev: string
+  link_next: string
+  mood: string
+  image_prompt?: string
+  motion_subject?: string
+  motion_environment?: string
+  motion_camera?: string
+  source?: string
+}
+
+export interface SceneDesc {
+  title?: string; characters?: string; location?: string; action?: string; shot_size?: string
+  link_prev?: string; link_next?: string; mood?: string
+}
+
+export interface Crop { x: number; y: number; w: number }
+
+export interface SceneData {
+  options: SceneOption[]
+  chosen_option_id: string | null
+  desc: SceneDesc
+  desc_source?: string
+  image_prompt: string
+  image_prompt_auto: boolean
+  prompt_stale?: boolean
+  negative_prompt: string
+  ref_ids: string[] | null
+  motion: { subject: string; environment: string; camera: string }
+  motion_auto?: boolean
+  hold_still: boolean
+  still_motion: 'none' | 'zoom_in' | 'zoom_out'
+  fit: { mode: 'freeze' | 'slow'; source_in: number }
+  crop: Crop | null
+  notes: string
+  planned_duration?: number
+}
+
+export interface ImageVersion {
+  id: string
+  version: number
+  url: string
+  thumb: string
+  source: string
+  provider: string | null
+  model: string | null
+  prompt: string | null
+  seed: number | null
+  refs: string[]
+  cost: number | null
+  created_at: string
+  note: string | null
+  width: number
+  height: number
+  approved: boolean
+  job_id: string | null
+  params: Record<string, unknown>
+}
+
+export interface ClipVersion {
+  id: string
+  version: number
+  url: string
+  poster: string
+  image_id: string | null
+  image_version: number | null
+  from_current_image: boolean
+  duration: number
+  width: number
+  height: number
+  fps: number
+  has_audio: boolean
+  source: string
+  provider: string | null
+  model: string | null
+  motion_prompt: string | null
+  motion: Record<string, string>
+  seed: number | null
+  cost: number | null
+  created_at: string
+  approved: boolean
+  job_id: string | null
+}
+
+export interface Scene {
+  id: string
+  index: number
+  number: string
+  start: number
+  end: number
+  duration: number
+  label: string
+  data: SceneData
+  approved_image_id: string | null
+  approved_clip_id: string | null
+  image_locked: boolean
+  lyrics: LyricLine[]
+  images: ImageVersion[]
+  clips: ClipVersion[]
+  current_image: ImageVersion | null
+  approved_clip: ClipVersion | null
+}
+
+export interface Ref {
+  id: string
+  entity_type: string
+  entity_key: string
+  label: string
+  path: string
+  url: string
+}
+
+export interface Job {
+  id: string
+  project_id: string
+  scene_id: string | null
+  kind: string
+  status: string
+  provider: string | null
+  provider_job_id: string | null
+  paid: number
+  request: Record<string, any>
+  result: Record<string, any> | null
+  error: string | null
+  message: string | null
+  progress: number
+  cost_estimate: number | null
+  attempts: number
+  created_at: string
+  updated_at: string
+  finished_at: string | null
+}
+
+export interface ExportItem {
+  id: string
+  kind: 'draft' | 'final' | 'premiere'
+  path: string
+  url: string
+  status: string
+  report: any
+  snapshot: any[]
+  created_at: string
+}
+
+export interface ProjectState {
+  project: Project
+  scenes: Scene[]
+  refs: Ref[]
+  exports: ExportItem[]
+  jobs: Job[]
+}
+
+export interface ProviderInfo {
+  name: string
+  label: string
+  service: string
+  is_ai: boolean
+  paid: boolean
+  is_async: boolean
+  supports_refs: boolean
+  max_refs: number
+  available: boolean
+  status: string
+  description: string
+  model: string
+  default: boolean
+  price: number
+  max_seconds?: number
+  fixed_durations?: number[] | null
+}
+
+export interface Settings {
+  providers: { script: ProviderInfo[]; image: ProviderInfo[]; video: ProviderInfo[] }
+  pricing: { currency: string }
+  export: Record<string, number | string>
+  config_file: string
+  config_exists: boolean
+  data_dir: string
+}
+
+export interface ProjectSummary {
+  id: string
+  name: string
+  brief: Brief
+  updated_at: string
+  duration: number | null
+  scene_count: number
+  approved_images: number
+  approved_clips: number
+  thumb: string | null
+}
+
+export interface MotionPlan {
+  provider: string
+  provider_label: string
+  paid: boolean
+  is_ai: boolean
+  available: boolean
+  status: string
+  scenes: number
+  clips: number
+  seconds_total: number
+  unit_price: number
+  currency: string
+  cost_total: number
+  rows: { scene_id: string; scene_seconds: number; generate_seconds: number; variants: number; note: string }[]
+  missing_image: string[]
+}

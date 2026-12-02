@@ -1,0 +1,62 @@
+{
+ "title": "Quê Nhà (bản dài 4 phút)",
+ "bpm": 72.0,
+ "duration": 267.867,
+ "sections": [
+  {
+   "label": "Intro",
+   "start": 0.0,
+   "end": 13.333
+  },
+  {
+   "label": "Phiên khúc 1",
+   "start": 13.333,
+   "end": 40.0
+  },
+  {
+   "label": "Điệp khúc 1",
+   "start": 40.0,
+   "end": 66.667
+  },
+  {
+   "label": "Nhạc dạo",
+   "start": 66.667,
+   "end": 80.0
+  },
+  {
+   "label": "Phiên khúc 2",
+   "start": 80.0,
+   "end": 106.667
+  },
+  {
+   "label": "Điệp khúc 2",
+   "start": 106.667,
+   "end": 133.333
+  },
+  {
+   "label": "Cầu nối",
+   "start": 133.333,
+   "end": 160.0
+  },
+  {
+   "label": "Phiên khúc 3",
+   "start": 160.0,
+   "end": 186.667
+  },
+  {
+   "label": "Điệp khúc 3",
+   "start": 186.667,
+   "end": 213.333
+  },
+  {
+   "label": "Điệp khúc cuối",
+   "start": 213.333,
+   "end": 240.0
+  },
+  {
+   "label": "Outro",
+   "start": 240.0,
+   "end": 266.667
+  }
+ ]
+}

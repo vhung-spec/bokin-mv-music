@@ -1,0 +1,134 @@
+import type { ProjectState, ProjectSummary, Settings, MotionPlan, Job } from './types'
+
+export class ApiError extends Error {}
+
+let pending = 0
+let lastSaved: Date | null = null
+const listeners = new Set<() => void>()
+export function saveStatus() {
+  return { pending, lastSaved }
+}
+export function onSaveStatus(fn: () => void) {
+  listeners.add(fn)
+  return () => {
+    listeners.delete(fn)
+  }
+}
+function emit() {
+  listeners.forEach((f) => f())
+}
+
+async function req<T>(method: string, url: string, body?: unknown, form?: FormData): Promise<T> {
+  const mutating = method !== 'GET'
+  if (mutating) {
+    pending++
+    emit()
+  }
+  try {
+    const res = await fetch(url, {
+      method,
+      headers: form ? undefined : body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      body: form ?? (body !== undefined ? JSON.stringify(body) : undefined),
+    })
+    if (!res.ok) {
+      let msg = `Lỗi ${res.status}`
+      try {
+        const j = await res.json()
+        msg = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail)
+      } catch {
+        /* ignore */
+      }
+      throw new ApiError(msg)
+    }
+    const data = (await res.json()) as T
+    if (mutating) lastSaved = new Date()
+    return data
+  } finally {
+    if (mutating) {
+      pending--
+      emit()
+    }
+  }
+}
+
+export const newKey = () =>
+  (crypto as any).randomUUID ? (crypto as any).randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`
+
+const P = (pid: string) => `/api/projects/${pid}`
+
+export const api = {
+  settings: () => req<Settings>('GET', '/api/settings'),
+  projects: () => req<ProjectSummary[]>('GET', '/api/projects'),
+  createProject: (name: string, brief: object) => req<ProjectState>('POST', '/api/projects', { name, brief }),
+  project: (pid: string) => req<ProjectState>('GET', P(pid)),
+  patchProject: (pid: string, patch: object) => req<ProjectState>('PATCH', P(pid), patch),
+  deleteProject: (pid: string) => req<{ ok: boolean }>('DELETE', P(pid)),
+  uploadAudio: (pid: string, file: File) => {
+    const f = new FormData()
+    f.append('file', file)
+    return req<ProjectState>('POST', `${P(pid)}/audio`, undefined, f)
+  },
+  peaks: (pid: string) => req<{ per_sec: number; data: number[] }>('GET', `${P(pid)}/audio/peaks`),
+  analysis: (pid: string) => req<{ tempo: number; beats: number[]; downbeats: number[]; novelty: { t: number }[] }>('GET', `${P(pid)}/audio/analysis`),
+  setLyrics: (pid: string, raw: string) => req<ProjectState>('PUT', `${P(pid)}/lyrics`, { raw }),
+  lyricsFile: (pid: string, file: File) => {
+    const f = new FormData()
+    f.append('file', file)
+    return req<ProjectState>('POST', `${P(pid)}/lyrics/file`, undefined, f)
+  },
+  setLines: (pid: string, lines: object[]) => req<ProjectState>('PUT', `${P(pid)}/lyrics/lines`, { lines }),
+  redraft: (pid: string, vocal_start: number | null, vocal_end: number | null = null) =>
+    req<ProjectState>('POST', `${P(pid)}/lyrics/redraft`, { vocal_start, vocal_end }),
+  script: (pid: string, kind: string, body: object) => req<Job>('POST', `${P(pid)}/script/${kind}`, body),
+  chooseStory: (pid: string, option_id: string | null, custom?: object) =>
+    req<ProjectState>('POST', `${P(pid)}/story/choose`, { option_id, custom }),
+  addRef: (pid: string, file: File, entity_type: string, entity_key: string, label = '') => {
+    const f = new FormData()
+    f.append('file', file)
+    f.append('entity_type', entity_type)
+    f.append('entity_key', entity_key)
+    f.append('label', label)
+    return req<ProjectState>('POST', `${P(pid)}/refs`, undefined, f)
+  },
+  delRef: (pid: string, rid: string) => req<ProjectState>('DELETE', `${P(pid)}/refs/${rid}`),
+  segment: (pid: string, count: number | null) => req<ProjectState>('POST', `${P(pid)}/scenes/segment`, { count, replace: true }),
+  draftScenes: (pid: string, count: number, planned: number) => req<ProjectState>('POST', `${P(pid)}/scenes/draft`, { count, planned }),
+  fitAudio: (pid: string) => req<ProjectState>('POST', `${P(pid)}/scenes/fit-audio`),
+  addScene: (pid: string, after_id: string | null) => req<ProjectState>('POST', `${P(pid)}/scenes`, { after_id }),
+  patchScene: (pid: string, sid: string, patch: object) => req<ProjectState>('PATCH', `${P(pid)}/scenes/${sid}`, patch),
+  chooseOption: (pid: string, sid: string, option_id: string | null, custom?: object) =>
+    req<ProjectState>('POST', `${P(pid)}/scenes/${sid}/choose`, { option_id, custom }),
+  composePrompt: (pid: string, sid: string) => req<ProjectState>('POST', `${P(pid)}/scenes/${sid}/compose-prompt`),
+  cut: (pid: string, sid: string, end: number) => req<ProjectState>('POST', `${P(pid)}/scenes/${sid}/cut`, { end }),
+  split: (pid: string, sid: string, t: number | null) => req<ProjectState>('POST', `${P(pid)}/scenes/${sid}/split`, { t }),
+  mergeNext: (pid: string, sid: string) => req<ProjectState>('POST', `${P(pid)}/scenes/${sid}/merge-next`),
+  deleteScene: (pid: string, sid: string) => req<ProjectState>('DELETE', `${P(pid)}/scenes/${sid}`),
+  reorder: (pid: string, order: string[]) => req<ProjectState>('POST', `${P(pid)}/scenes/reorder`, { order }),
+  genImages: (pid: string, sid: string, body: object) => req<{ jobs: Job[] }>('POST', `${P(pid)}/scenes/${sid}/images/generate`, body),
+  uploadImage: (pid: string, sid: string, file: File) => {
+    const f = new FormData()
+    f.append('file', file)
+    return req<ProjectState>('POST', `${P(pid)}/scenes/${sid}/images/upload`, undefined, f)
+  },
+  approveImage: (pid: string, sid: string, iid: string) => req<ProjectState>('POST', `${P(pid)}/scenes/${sid}/images/${iid}/approve`),
+  unlock: (pid: string, sid: string) => req<ProjectState>('POST', `${P(pid)}/scenes/${sid}/unlock`),
+  motionEstimate: (pid: string, scene_ids: string[], provider: string, variants: number) =>
+    req<MotionPlan>('POST', `${P(pid)}/motion/estimate`, { scene_ids, provider, variants }),
+  motionGenerate: (pid: string, scene_ids: string[], provider: string, variants: number, idempotency_key: string) =>
+    req<{ jobs: Job[] }>('POST', `${P(pid)}/motion/generate`, { scene_ids, provider, variants, idempotency_key }),
+  uploadClip: (pid: string, sid: string, file: File, image_id: string | null) => {
+    const f = new FormData()
+    f.append('file', file)
+    if (image_id) f.append('image_id', image_id)
+    return req<ProjectState>('POST', `${P(pid)}/scenes/${sid}/clips/upload`, undefined, f)
+  },
+  approveClip: (pid: string, sid: string, clip_id: string | null) =>
+    req<ProjectState>('POST', `${P(pid)}/scenes/${sid}/clips/approve`, { clip_id }),
+  trimToClip: (pid: string, sid: string) => req<ProjectState>('POST', `${P(pid)}/scenes/${sid}/trim-to-clip`),
+  exportJob: (pid: string, kind: string, idempotency_key: string) => req<Job>('POST', `${P(pid)}/export`, { kind, idempotency_key }),
+  exportPlan: (pid: string, kind: string) => req<{ snapshot: any[]; warnings: string[]; duration: number }>('GET', `${P(pid)}/export/plan?kind=${kind}`),
+  jobs: (pid: string, active = false) => req<Job[]>('GET', `${P(pid)}/jobs${active ? '?active=true' : ''}`),
+  cancelJob: (jid: string) => req<Job>('POST', `/api/jobs/${jid}/cancel`),
+  checkJob: (jid: string) => req<{ job: Job; found: boolean | null; message: string }>('POST', `/api/jobs/${jid}/check`),
+  retryJob: (jid: string, idempotency_key: string) => req<Job>('POST', `/api/jobs/${jid}/retry`, { idempotency_key }),
+}
