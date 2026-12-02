@@ -79,12 +79,14 @@ def test_elevenlabs_video_and_cost(client, mock_url):
     assert est["rows"][0]["generate_seconds"] in (4, 6, 8)
     assert abs(est["cost_total"] - est["seconds_total"] * 0.15) < 1e-6
     k = key()
+    import time as _t
+    t_before = _t.time()
     a = client.post(f"/api/projects/{pid}/motion/generate", json={"scene_ids": [sid], "provider": "elevenlabs", "variants": 2, "idempotency_key": k}).json()
     b = client.post(f"/api/projects/{pid}/motion/generate", json={"scene_ids": [sid], "provider": "elevenlabs", "variants": 2, "idempotency_key": k}).json()
     assert [j["id"] for j in a["jobs"]] == [j["id"] for j in b["jobs"]]
     wait_jobs(client, pid)
     log = [x for x in httpx.get(f"{mock_url}/_mock/requests").json() if x["kind"] == "el_video"]
-    mine = [x for x in log if x["body"]["model_id"].startswith("veo")]
+    mine = [x for x in log if x["body"]["model_id"].startswith("veo") and x["t"] >= t_before]
     assert len(mine) == 2  # đúng 2 lượt tính phí, không trùng
     assert all(x["body"]["generate_audio"] is False and x["body"]["start_frame_bytes"] > 1000 for x in mine)
     s = next(x for x in client.get(f"/api/projects/{pid}").json()["scenes"] if x["id"] == sid)

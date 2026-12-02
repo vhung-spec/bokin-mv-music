@@ -60,7 +60,7 @@ export default function SceneImages({ scene }: { scene: Scene }) {
           ) : cur ? (
             <b className="warn">Ảnh v{cur.version} chưa duyệt</b>
           ) : null}
-          <button className="ghost" onClick={() => setShowCrop(true)} disabled={!cur}>Chọn vùng cắt 16:9{d.crop ? ' (đã chỉnh)' : ''}</button>
+          <button className="ghost" onClick={() => setShowCrop(true)} disabled={!cur}>Vùng cắt (16:9 / dọc / vuông){d.crop || (d.crops && Object.keys(d.crops).length) ? ' (đã chỉnh)' : ''}</button>
         </div>
       </div>
 

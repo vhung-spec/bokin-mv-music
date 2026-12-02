@@ -35,6 +35,11 @@ STATE: dict = {}
 LOCK = threading.Lock()
 
 
+class AnalyzeIn(BaseModel):
+    image: str                 # base64
+    refs: list[str] = []       # base64 ảnh tham chiếu nhân vật
+
+
 class GenIn(BaseModel):
     prompt: str
     negative_prompt: str = ""
@@ -104,6 +109,51 @@ def generate(body: GenIn):
     return Response(buf.getvalue(), media_type="image/png",
                     headers={"x-gen-seed": str(seed), "x-gen-seconds": f"{dt:.1f}", "x-gen-refs": str(len(refs)),
                              "x-gen-model": "dreamshaper-8-lcm" + ("+ip-adapter-plus" if refs else "")})
+
+
+def _faces(img: Image.Image):
+    import cv2
+    import numpy as np
+    g = cv2.cvtColor(np.array(img.convert("RGB")), cv2.COLOR_RGB2GRAY)
+    casc = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+    min_side = max(24, int(min(g.shape) * 0.06))
+    found = casc.detectMultiScale(g, scaleFactor=1.1, minNeighbors=6, minSize=(min_side, min_side))
+    return sorted([tuple(int(v) for v in f) for f in found], key=lambda f: -f[2] * f[3])
+
+
+def _face_crop(img: Image.Image, box) -> Image.Image:
+    x, y, w, h = box
+    m = int(0.35 * w)
+    return img.crop((max(0, x - m), max(0, y - m), min(img.width, x + w + m), min(img.height, y + h + m)))
+
+
+def _embed(pipe, img: Image.Image):
+    enc = getattr(pipe, "image_encoder", None)
+    fe = getattr(pipe, "feature_extractor", None)
+    if enc is None or fe is None:
+        return None
+    with torch.inference_mode():
+        px = fe(images=img.convert("RGB"), return_tensors="pt").pixel_values.to(enc.dtype)
+        e = enc(px).image_embeds[0]
+    return e / e.norm()
+
+
+@app.post("/analyze")
+def analyze(body: AnalyzeIn):
+    """Kiểm tra chất lượng: đếm khuôn mặt + độ giống (CLIP) giữa mặt trong ảnh và mặt trong ảnh tham chiếu."""
+    if "pipe" not in STATE:
+        raise HTTPException(503, "Đang nạp model")
+    img = Image.open(io.BytesIO(base64.b64decode(body.image))).convert("RGB")
+    faces = _faces(img)
+    sims = []
+    with LOCK:
+        target = _embed(STATE["pipe"], _face_crop(img, faces[0]) if faces else img)
+        for r in body.refs[:3]:
+            ref = Image.open(io.BytesIO(base64.b64decode(r))).convert("RGB")
+            rf = _faces(ref)
+            e = _embed(STATE["pipe"], _face_crop(ref, rf[0]) if rf else ref)
+            sims.append(round(float((target * e).sum()), 3) if target is not None and e is not None else None)
+    return {"faces": len(faces), "boxes": faces[:5], "similarity": sims, "size": [img.width, img.height]}
 
 
 def main():

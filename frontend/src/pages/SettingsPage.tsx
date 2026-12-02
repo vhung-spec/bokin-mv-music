@@ -11,6 +11,16 @@ const SERVICE_NAMES: Record<string, string> = {
 export default function SettingsPage() {
   const [s, setS] = useState<Settings | null>(null)
   const [err, setErr] = useState('')
+  const [comfy, setComfy] = useState<any>(null)
+  const [checking, setChecking] = useState(false)
+  const checkComfy = async () => {
+    setChecking(true)
+    try {
+      setComfy(await (await fetch('/api/settings/check-comfyui', { method: 'POST' })).json())
+    } finally {
+      setChecking(false)
+    }
+  }
   useEffect(() => {
     api.settings().then(setS).catch((e) => setErr(e.message))
   }, [])
@@ -29,6 +39,22 @@ export default function SettingsPage() {
               Cấu hình đọc từ <code>{s.config_file}</code> {s.config_exists ? '' : '(chưa có — đang dùng mặc định)'}. Khóa API đặt trong biến
               môi trường ở máy chủ, không bao giờ gửi về trình duyệt. Dữ liệu dự án: <code>{s.data_dir}</code>
             </p>
+            <section className="card">
+              <h3>Kiểm tra máy chủ ComfyUI (GPU)</h3>
+              <p className="muted small">Đối chiếu từng workflow với máy chủ thật: nút có tồn tại, file model đã tải đủ, thông số hợp lệ — trước khi chạy tạo ảnh/video.</p>
+              <button onClick={checkComfy} disabled={checking}>{checking ? 'Đang kiểm tra…' : 'Kiểm tra workflow ComfyUI'}</button>
+              {comfy?.servers?.map((sv: any) => (
+                <div key={sv.url} className="export-card">
+                  <b>{sv.url}</b> {sv.connected ? <span className="ok">✓ kết nối được {sv.device ? `(${sv.device})` : ''} {sv.comfyui_version ?? ''}</span> : <span className="warn">✗ {sv.error}</span>}
+                  {Object.entries(sv.workflows || {}).map(([name, w]: [string, any]) => (
+                    <div key={name} className="small">
+                      <span className={w.ok ? 'ok' : 'warn'}>{w.ok ? '✓' : '✗'} {name}</span> <code>{w.path.split('/').pop()}</code>
+                      <ul>{w.issues.map((i: any, k: number) => <li key={k} className={i.level === 'error' ? 'error' : 'warn'}>{i.message}</li>)}</ul>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </section>
             {(['script', 'image', 'video'] as const).map((svc) => (
               <section key={svc} className="card">
                 <h3>{SERVICE_NAMES[svc]}</h3>

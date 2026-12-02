@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { api } from '../api'
+import { api, newKey } from '../api'
 import { ACTIVE, useProject } from '../project'
 import type { ClipVersion, Scene } from '../types'
 import { AutoField, fmt, timeAgo, usePlayback } from '../util'
@@ -14,7 +14,12 @@ export default function SceneMotion({ scene, onMotion }: { scene: Scene; onMotio
   const clip = scene.approved_clip
   const img = scene.images.find((i) => i.approved)
   const saveMotion = (k: string) => (v: string) => ctx.run(api.patchScene(ctx.pid, scene.id, { data: { motion: { [k]: v } } }))
-  const avail = clip ? clip.duration - (d.fit?.source_in ?? 0) : 0
+  const chain = (d.clip_chain && clip && d.clip_chain[d.clip_chain.length - 1] === clip.id ? d.clip_chain : clip ? [clip.id] : [])
+  const chainClips = chain.map((id) => scene.clips.find((c) => c.id === id)).filter(Boolean) as ClipVersion[]
+  const avail = chainClips.reduce((t, c, i) => t + Math.max(0, c.duration - (i === 0 ? d.fit?.source_in ?? 0 : 1 / 24)), 0)
+  const vprov = ctx.settings?.providers.video ?? []
+  const defVideo = (vprov.find((p) => p.default && p.available) ?? vprov.find((p) => p.available))?.name ?? 'local_motion'
+  const lipProv = vprov.filter((p) => p.supports_lipsync && p.available)
 
   return (
     <div className="motion">
@@ -39,6 +44,23 @@ export default function SceneMotion({ scene, onMotion }: { scene: Scene; onMotio
           </select>
         </label>
       )}
+      <div className="gen-row">
+        <label className="inline small" title="Model hát nhép theo đúng đoạn nhạc của cảnh (cần dịch vụ hỗ trợ: ElevenLabs Creatify hoặc ComfyUI Wan2.2 S2V)">
+          <input type="checkbox" checked={!!d.lipsync} onChange={(e) => ctx.run(api.patchScene(ctx.pid, scene.id, { data: { lipsync: e.target.checked } }))} />
+          Cảnh hát nhép
+        </label>
+        {d.lipsync && !lipProv.length && <span className="warn small">Chưa có dịch vụ hát nhép sẵn sàng — sẽ tạo chuyển động thường.</span>}
+        <label className="inline small">Vào cảnh
+          <select value={d.transition_in ?? 'cut'} onChange={(e) => ctx.run(api.patchScene(ctx.pid, scene.id, { data: { transition_in: e.target.value } }))}>
+            <option value="cut">Cắt thẳng</option><option value="fade">Mờ từ đen</option>
+          </select>
+        </label>
+        <label className="inline small">Ra cảnh
+          <select value={d.transition_out ?? 'cut'} onChange={(e) => ctx.run(api.patchScene(ctx.pid, scene.id, { data: { transition_out: e.target.value } }))}>
+            <option value="cut">Cắt thẳng</option><option value="fade">Mờ về đen</option>
+          </select>
+        </label>
+      </div>
       <h4>Chỉ dẫn chuyển động</h4>
       <div className="desc-form">
         <label>Chủ thể<AutoField value={m.subject} onSave={saveMotion('subject')} placeholder="người mẹ từ từ nhìn ra sân" /></label>
@@ -60,8 +82,8 @@ export default function SceneMotion({ scene, onMotion }: { scene: Scene; onMotio
 
       {clip && !d.hold_still && (
         <div className="fit-box">
-          <b>Khớp thời lượng:</b> clip v{clip.version} dài {clip.duration.toFixed(2)}s, cảnh {scene.duration.toFixed(2)}s.
-          {clip.duration > scene.duration + 0.05 && (
+          <b>Khớp thời lượng:</b> {chainClips.length > 1 ? `chuỗi ${chainClips.map((c) => 'v' + c.version).join(' + ')} dài ${avail.toFixed(2)}s` : `clip v${clip.version} dài ${clip.duration.toFixed(2)}s`}, cảnh {scene.duration.toFixed(2)}s.
+          {chainClips.length <= 1 && clip.duration > scene.duration + 0.05 && (
             <label className="inline">
               Chọn đoạn trích bắt đầu từ
               <input type="range" min={0} max={Math.max(0, clip.duration - scene.duration)} step={0.04} value={d.fit.source_in}
@@ -75,7 +97,9 @@ export default function SceneMotion({ scene, onMotion }: { scene: Scene; onMotio
               <label className="inline"><input type="radio" checked={d.fit.mode === 'freeze'} onChange={() => ctx.run(api.patchScene(ctx.pid, scene.id, { data: { fit: { mode: 'freeze' } } }))} /> Giữ khung cuối</label>
               <label className="inline"><input type="radio" checked={d.fit.mode === 'slow'} onChange={() => ctx.run(api.patchScene(ctx.pid, scene.id, { data: { fit: { mode: 'slow' } } }))} /> Làm chậm clip cho vừa</label>
               <button onClick={() => ctx.run(api.trimToClip(ctx.pid, scene.id), 'Đã chỉnh điểm cắt theo clip')}>Chỉnh điểm cắt theo clip</button>
-              <button onClick={() => onMotion([scene.id])}>Tạo thêm (bản dài hơn)</button>
+              <button onClick={() => ctx.run(api.extendClip(ctx.pid, scene.id, clip.id, defVideo, newKey()), 'Đang tạo clip nối tiếp từ khung cuối…')}
+                title="Tạo clip mới bắt đầu từ khung cuối của clip này, rồi nối liền khi xuất">Nối tiếp từ khung cuối</button>
+              <button onClick={() => onMotion([scene.id])}>Tạo bản dài hơn</button>
             </div>
           )}
         </div>
@@ -98,6 +122,8 @@ function ClipCard({ c, scene }: { c: ClipVersion; scene: Scene }) {
       <div className="v-meta">
         <b>Clip v{c.version}</b>
         <span className={`small ${c.from_current_image ? 'ok' : 'warn'}`}>
+          {c.params?.parent_clip_id ? `nối tiếp từ clip v${scene.clips.find((x) => x.id === c.params!.parent_clip_id)?.version ?? '?'} · ` : ''}
+          {c.params?.lipsync ? 'hát nhép · ' : ''}
           {c.image_version ? (c.from_current_image ? `từ ảnh v${c.image_version} (ảnh hiện tại)` : `thuộc ảnh trước (v${c.image_version})`) : 'tải lên'}
         </span>
         <span className="small muted">{c.duration.toFixed(2)}s · {c.provider} · seed {c.seed ?? '—'} · {timeAgo(c.created_at)}</span>

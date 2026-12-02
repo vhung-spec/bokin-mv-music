@@ -16,6 +16,7 @@ fps = 24
 crf = 18                # chất lượng H.264 (thấp hơn = nét hơn, file lớn hơn)
 preset = "medium"
 audio_bitrate = "192k"
+fade_seconds = 0.5      # độ dài hiệu ứng "mờ từ đen / về đen" khi chuyển cảnh
 
 # ---------------------------------------------------------------------
 # 1) DỊCH VỤ VIẾT Ý TƯỞNG / KỊCH BẢN
@@ -91,11 +92,19 @@ width = 1280
 height = 704
 fps = 24
 max_frames = 121
+# Hát nhép: Wan2.2 S2V (căn tiếng cố định 16 fps, tối đa ~77 khung/lần)
+workflow_lipsync = "workflows/comfyui/wan22_s2v_lipsync.json"
+lipsync_fps = 16
+lipsync_max_frames = 77
+lipsync_width = 832
+lipsync_height = 480
 
 [video.elevenlabs]
 api_key_env = "ELEVENLABS_API_KEY"
 model = "veo-3.1-fast-generate-001"   # hoặc bytedance-seedance-v2
 resolution = "1080p"
+lipsync_model = "creatify-aurora-2"   # cảnh hát nhép: ảnh + đúng đoạn nhạc của cảnh
+lipsync_resolution = "1080p"
 
 # ---------------------------------------------------------------------
 # ĐƠN GIÁ ƯỚC TÍNH (hiện trong hộp thoại xác nhận trước khi gửi)
@@ -124,3 +133,8 @@ remote = 4    # số yêu cầu đồng thời tới dịch vụ ngoài
 
 [jobs]
 poll_seconds = 3
+
+[qa]
+# ngưỡng độ giống gương mặt (CLIP) dưới mức này thì cảnh báo "có thể đổi mặt";
+# hiệu chỉnh trên dự án mẫu: cùng người 0,76–0,90, người khác 0,54–0,60
+face_similarity_min = 0.7

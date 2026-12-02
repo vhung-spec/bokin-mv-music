@@ -3,15 +3,23 @@ import { api, newKey } from '../api'
 import { ACTIVE, useProject } from '../project'
 import type { ExportItem } from '../types'
 import { fmt, timeAgo } from '../util'
+import { MetricsTable, ProviderTable } from '../pages/MetricsPage'
 
 export default function StepExport() {
   const ctx = useProject()
-  const [plan, setPlan] = useState<{ snapshot: any[]; warnings: string[] } | null>(null)
+  const [plan, setPlan] = useState<{ snapshot: any[]; warnings: string[]; size?: number[] } | null>(null)
+  const [metrics, setMetrics] = useState<any>(null)
+  const [aspect, setAspect] = useState('16:9')
+  const kar = { enabled: false, size: 64, sung: '#FFD23F', unsung: '#FFFFFF', position: 'bottom', ...((ctx.state.project.settings as any)?.karaoke ?? {}) }
+  const setKar = (patch: object) => ctx.run(api.patchProject(ctx.pid, { settings: { karaoke: { ...kar, ...patch } } }))
   useEffect(() => {
-    api.exportPlan(ctx.pid, 'final').then(setPlan).catch(() => setPlan(null))
-  }, [ctx.state.project.rev, ctx.state.scenes.length])
+    fetch(`/api/projects/${ctx.pid}/metrics`).then((r) => r.json()).then(setMetrics).catch(() => {})
+  }, [ctx.state.project.rev, ctx.state.jobs.length])
+  useEffect(() => {
+    api.exportPlan(ctx.pid, 'final', aspect).then(setPlan).catch(() => setPlan(null))
+  }, [ctx.state.project.rev, ctx.state.scenes.length, aspect])
   const running = ctx.jobsFor(null, ['export']).filter((j) => ACTIVE.includes(j.status))
-  const start = (kind: string, msg: string) => ctx.run(api.exportJob(ctx.pid, kind, newKey()), msg)
+  const start = (kind: string, msg: string) => ctx.run(api.exportJob(ctx.pid, kind, newKey(), aspect, kar.enabled), msg)
   const scenes = ctx.state.scenes
   return (
     <div className="step-export">
@@ -22,7 +30,26 @@ export default function StepExport() {
           lại các cảnh đã thay đổi.
         </p>
         <div className="gen-row">
-          <button className="primary big" disabled={running.length > 0} onClick={() => start('final', 'Đang xuất MV…')}>Xuất MV 1080p</button>
+          <span className="small">Tỷ lệ khung</span>
+          <div className="seg">
+            {[['16:9', '16:9 YouTube'], ['9:16', '9:16 dọc (Shorts/TikTok)'], ['1:1', '1:1 vuông']].map(([k, l]) => (
+              <button key={k} className={aspect === k ? 'on' : ''} onClick={() => setAspect(k)}>{l}</button>
+            ))}
+          </div>
+          <label className="inline"><input type="checkbox" checked={!!kar.enabled} onChange={(e) => setKar({ enabled: e.target.checked })} /> In chữ karaoke từng chữ</label>
+        </div>
+        {kar.enabled && (
+          <div className="gen-row small">
+            <label className="inline">Cỡ chữ <input type="number" min={24} max={140} value={kar.size} style={{ width: 70 }} onChange={(e) => setKar({ size: +e.target.value })} /></label>
+            <label className="inline">Màu đã hát <input type="color" value={kar.sung} onChange={(e) => setKar({ sung: e.target.value })} /></label>
+            <label className="inline">Màu chưa hát <input type="color" value={kar.unsung} onChange={(e) => setKar({ unsung: e.target.value })} /></label>
+            <label className="inline">Vị trí <select value={kar.position} onChange={(e) => setKar({ position: e.target.value })}>
+              <option value="bottom">Dưới</option><option value="middle">Giữa</option><option value="top">Trên</option></select></label>
+            <span className="muted">Mốc từng chữ chỉnh ở bước 1 (chạm nhịp từng chữ). Bản xuất luôn kèm file .srt để đăng phụ đề YouTube.</span>
+          </div>
+        )}
+        <div className="gen-row">
+          <button className="primary big" disabled={running.length > 0} onClick={() => start('final', 'Đang xuất MV…')}>Xuất MV {plan?.size ? `${plan.size[0]}×${plan.size[1]}` : ''}</button>
           <button disabled={running.length > 0} onClick={() => start('draft', 'Đang xuất bản nháp…')}>Xuất bản nháp (ảnh tĩnh, 720p)</button>
           <button disabled={running.length > 0} onClick={() => start('premiere', 'Đang gom bộ dựng Premiere…')}>Xuất bộ dựng Premiere</button>
         </div>
@@ -44,7 +71,10 @@ export default function StepExport() {
                     <td>{s && `${fmt(s.start)} – ${fmt(s.end)}`}</td>
                     <td>{r.start_frame}–{r.end_frame} ({r.frames})</td>
                     <td>{r.kind === 'clip' ? `Clip v${r.clip_version} (ảnh v${r.image_version})` : r.kind === 'image' ? `Ảnh tĩnh v${r.image_version}` : 'Màn đen'}</td>
-                    <td className="muted">{r.fit_note || (r.kind === 'clip' && r.source_in ? `trích từ ${r.source_in.toFixed(2)}s` : '')}</td>
+                    <td className="muted">
+                      {r.chain ? `nối ${r.chain.length} clip · ` : ''}{r.fit_note || (r.kind === 'clip' && r.source_in ? `trích từ ${r.source_in.toFixed(2)}s` : '')}
+                      {r.fade?.[0] ? ' · mờ vào' : ''}{r.fade?.[1] ? ' · mờ ra' : ''}
+                    </td>
                   </tr>
                 )
               })}
@@ -52,6 +82,16 @@ export default function StepExport() {
           </table>
         )}
       </section>
+      {metrics && (
+        <section className="card">
+          <h3>Số liệu dự án</h3>
+          <MetricsTable m={metrics} />
+          <details>
+            <summary className="small">Chi tiết theo dịch vụ</summary>
+            <ProviderTable rows={metrics.theo_dich_vu} />
+          </details>
+        </section>
+      )}
       <section className="card">
         <h3>Các bản đã xuất</h3>
         {ctx.state.exports.length === 0 && <p className="muted">Chưa có bản xuất nào.</p>}
@@ -68,7 +108,9 @@ function ExportCard({ e }: { e: ExportItem }) {
   return (
     <div className="export-card">
       <div className="ex-head">
-        <b>{name}</b> <span className="muted small">{timeAgo(e.created_at)}</span>
+        <b>{name}</b> {r.aspect && r.aspect !== '16:9' && <span className="tag">{r.aspect}</span>} {r.karaoke && <span className="tag">karaoke</span>}
+        <span className="muted small">{timeAgo(e.created_at)}</span>
+        {r.srt && <a className="btn small ghost" href={`/download/${r.srt}`}>Phụ đề .srt</a>}
         {e.kind !== 'premiere' && <span className={r.ok ? 'ok' : 'warn'}>{r.ok ? '✓ Đạt kiểm tra kỹ thuật' : '⚠ Cần xem lại'}</span>}
         <a className="btn small" href={dl}>Tải về</a>
       </div>

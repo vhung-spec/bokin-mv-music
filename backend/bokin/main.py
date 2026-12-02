@@ -30,6 +30,13 @@ def _register_handlers() -> None:
     m.register("export", S.handle_export_job)
     for k in ("story", "bible", "scenes", "image_prompt"):
         m.register(f"script_{k}", S.handle_script_job)
+    m.register("lyrics_align", S.handle_align_job)
+
+    def qa_job(ctx):
+        from . import qa
+        r = qa.check_project(ctx.job["project_id"], lambda p, m: ctx.progress(p, m))
+        return {**r, "message": f"Đã kiểm tra {r['scenes']} cảnh, {r['warnings']} cảnh báo"}
+    m.register("qa", qa_job)
 
     def lane(job: dict) -> str:
         if job["kind"] == "export":
@@ -37,7 +44,7 @@ def _register_handlers() -> None:
         prov = job.get("provider") or ""
         if prov in ("sketch", "template"):
             return "fast"
-        if prov in ("comfyui", "elevenlabs", "anthropic"):
+        if prov in ("comfyui", "elevenlabs", "anthropic", "youtube"):
             return "remote"
         return "local"
     m.lane_of = lane
@@ -47,6 +54,8 @@ def _register_handlers() -> None:
 async def lifespan(app: FastAPI):
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     get_db()
+    from . import library
+    library.ensure_schema()
     _register_handlers()
     get_manager().start()
     log.info("BOKIN MV Studio sẵn sàng. Dữ liệu: %s", get_settings().data_dir)
@@ -100,6 +109,23 @@ def settings():
     return {"providers": {svc: list_providers(svc) for svc in ("script", "image", "video")},
             "pricing": s.get("pricing"), "export": s.get("export"), "config_file": str(s.path),
             "config_exists": s.path.exists(), "data_dir": str(s.data_dir)}
+
+
+@app.post("/api/settings/check-comfyui")
+def check_comfyui():
+    """Kiểm tra máy chủ ComfyUI: kết nối, nút và file model mà từng workflow cần (trước khi chạy thật)."""
+    from .providers import comfy_check
+    s = get_settings()
+    wfs = comfy_check.workflows_from_config(s.data, REPO_ROOT)
+    by_url: dict[str, dict] = {}
+    for name, w in wfs.items():
+        by_url.setdefault(w["url"], {})[name] = w
+    out = []
+    for url, items in by_url.items():
+        r = comfy_check.check_server(url, {n: w["path"] for n, w in items.items()},
+                                     values={n: w["values"] for n, w in items.items()})
+        out.append(r)
+    return {"servers": out, "ok": all(r["ok"] for r in out)}
 
 
 # ------------------------------------------------------------------ dự án
@@ -480,17 +506,52 @@ def trim_to_clip(pid: str, sid: str):
 class ExportIn(BaseModel):
     kind: str
     idempotency_key: str
+    aspect: str = "16:9"
+    karaoke: bool | None = None
 
 
 @app.post("/api/projects/{pid}/export")
 def export(pid: str, body: ExportIn):
-    return S.request_export(pid, body.kind, body.idempotency_key)
+    return S.request_export(pid, body.kind, body.idempotency_key, body.aspect, body.karaoke)
 
 
 @app.get("/api/projects/{pid}/export/plan")
-def export_plan(pid: str, kind: str = "final"):
-    _, snapshot, _, meta = S.build_export_plan(pid, kind)
-    return {"snapshot": snapshot, "warnings": meta["warnings"], "duration": meta["duration"]}
+def export_plan(pid: str, kind: str = "final", aspect: str = "16:9"):
+    _, snapshot, _, meta = S.build_export_plan(pid, kind, aspect)
+    return {"snapshot": snapshot, "warnings": meta["warnings"], "duration": meta["duration"], "size": [meta["cfg"]["width"], meta["cfg"]["height"]]}
+
+
+class ExtendIn(BaseModel):
+    provider: str | None = None
+    idempotency_key: str
+
+
+@app.post("/api/projects/{pid}/scenes/{sid}/clips/{cid}/extend")
+def extend_clip(pid: str, sid: str, cid: str, body: ExtendIn):
+    return S.request_extension(pid, sid, cid, body.provider, body.idempotency_key)
+
+
+@app.post("/api/projects/{pid}/audio/vocal")
+def upload_vocal(pid: str, file: UploadFile = File(...)):
+    tmp = _tmp_upload(file)
+    try:
+        S.set_vocal(pid, tmp, file.filename or "giong_hat.wav")
+    finally:
+        tmp.unlink(missing_ok=True)
+    return S.project_state(pid)
+
+
+class AlignIn(BaseModel):
+    idempotency_key: str
+
+
+@app.post("/api/projects/{pid}/lyrics/align")
+def align_lyrics(pid: str, body: AlignIn):
+    """Căn lời tự động tới từng chữ bằng ElevenLabs (tính phí, cần quyền speech/alignment)."""
+    S.get_project(pid)
+    job, _ = get_manager().create(kind="lyrics_align", idempotency_key=body.idempotency_key, project_id=pid,
+                                  provider="elevenlabs", paid=True, request={}, message="Đang chờ căn lời")
+    return job
 
 
 # ------------------------------------------------------------------ tác vụ
@@ -552,6 +613,89 @@ def retry_job(jid: str, body: RetryIn):
                                   scene_id=j["scene_id"], provider=j["provider"], paid=bool(j["paid"]),
                                   request=j["request"], cost_estimate=j.get("cost_estimate"))
     return new
+
+
+# ------------------------------------------------------------------ kiểm tra chất lượng & thư viện
+
+class QaIn(BaseModel):
+    idempotency_key: str
+
+
+@app.post("/api/projects/{pid}/qa")
+def run_qa(pid: str, body: QaIn):
+    S.get_project(pid)
+    job, _ = get_manager().create(kind="qa", idempotency_key=body.idempotency_key, project_id=pid, provider="qa",
+                                  request={}, message="Đang chờ kiểm tra chất lượng")
+    return job
+
+
+@app.get("/api/library")
+def library_list():
+    from . import library
+    return {"items": library.list_items(), "styles": library.STYLE_PRESETS}
+
+
+class LibSaveIn(BaseModel):
+    kind: str
+    key: str
+
+
+@app.post("/api/projects/{pid}/library/save")
+def library_save(pid: str, body: LibSaveIn):
+    from . import library
+    return library.save_entity(pid, body.kind, body.key)
+
+
+class LibUseIn(BaseModel):
+    item_id: str
+
+
+@app.post("/api/projects/{pid}/library/use")
+def library_use(pid: str, body: LibUseIn):
+    from . import library
+    library.use_item(pid, body.item_id)
+    return S.project_state(pid)
+
+
+@app.delete("/api/library/{item_id}")
+def library_delete(item_id: str):
+    from . import library
+    library.delete_item(item_id)
+    return {"ok": True}
+
+
+class StyleIn(BaseModel):
+    preset_id: str
+
+
+@app.post("/api/projects/{pid}/style")
+def apply_style(pid: str, body: StyleIn):
+    from . import library
+    library.apply_style(pid, body.preset_id)
+    return S.project_state(pid)
+
+
+# ------------------------------------------------------------------ số liệu thí điểm
+
+@app.get("/api/projects/{pid}/metrics")
+def project_metrics(pid: str):
+    from . import metrics
+    S.get_project(pid)
+    return metrics.project_metrics(pid)
+
+
+@app.get("/api/metrics")
+def all_metrics():
+    from . import metrics
+    return metrics.all_metrics()
+
+
+@app.get("/api/metrics.csv")
+def metrics_csv():
+    from fastapi.responses import Response
+    from . import metrics
+    return Response(metrics.metrics_csv(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": "attachment; filename=bokin_so_lieu.csv"})
 
 
 # ------------------------------------------------------------------ media & giao diện

@@ -1,3 +1,4 @@
+export interface LyricWord { w: string; t: number }
 export interface LyricLine {
   id: string
   text: string
@@ -5,6 +6,8 @@ export interface LyricLine {
   end: number | null
   draft: boolean
   section: string | null
+  words?: LyricWord[]
+  words_manual?: boolean
 }
 
 export interface Brief {
@@ -59,6 +62,8 @@ export interface AudioInfo {
   sample_rate: number
   channels: number
   tempo: number | null
+  vocal_path?: string
+  vocal_filename?: string
 }
 
 export interface Project {
@@ -115,8 +120,14 @@ export interface SceneData {
   still_motion: 'none' | 'zoom_in' | 'zoom_out'
   fit: { mode: 'freeze' | 'slow'; source_in: number }
   crop: Crop | null
+  crops?: Record<string, Crop>
   notes: string
   planned_duration?: number
+  transition_in?: 'cut' | 'fade'
+  transition_out?: 'cut' | 'fade'
+  lipsync?: boolean
+  clip_chain?: string[]
+  qa?: { checked_at: string; warnings: string[]; faces?: number; similarity?: (number | null)[]; image_id?: string; clip_id?: string }
 }
 
 export interface ImageVersion {
@@ -163,6 +174,7 @@ export interface ClipVersion {
   created_at: string
   approved: boolean
   job_id: string | null
+  params?: Record<string, any>
 }
 
 export interface Scene {
@@ -242,6 +254,7 @@ export interface ProviderInfo {
   is_async: boolean
   supports_refs: boolean
   max_refs: number
+  supports_lipsync?: boolean
   available: boolean
   status: string
   description: string

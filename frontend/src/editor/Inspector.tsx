@@ -43,6 +43,12 @@ export default function Inspector({ mode, onMotion }: { mode: string; onMotion: 
           </div>
         )) : <div className="muted small">{ctx.state.project.audio ? 'Đoạn nhạc không lời (intro / nhạc dạo / outro)' : 'Chưa có nhạc'}</div>}
       </div>
+      {!!s.data.qa?.warnings?.length && (
+        <div className="qa-box">
+          <b>Cảnh báo chất lượng</b> <span className="muted">({new Date(s.data.qa.checked_at).toLocaleString('vi-VN')})</span>
+          <ul>{s.data.qa.warnings.map((w) => <li key={w}>{w}</li>)}</ul>
+        </div>
+      )}
       <div className="insp-actions">
         <button onClick={() => pb.playRange(s.start, s.end)} disabled={!ctx.state.project.audio}>▶ Nghe đoạn này</button>
         <button onClick={() => ctx.run(api.split(ctx.pid, s.id, inScene ? pb.time : null), 'Đã tách cảnh')} title="Tách tại đầu phát (hoặc giữa cảnh)">Tách cảnh</button>

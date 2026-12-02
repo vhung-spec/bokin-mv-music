@@ -9,5 +9,6 @@ pillow
 fastapi
 uvicorn
 huggingface_hub
+opencv-python-headless<5   # kiểm tra chất lượng: đếm khuôn mặt (Haar cascade)
 # 2) LLM cục bộ chuẩn OpenAI: python -m llama_cpp.server --model <file.gguf> --port 8081
 llama-cpp-python[server]

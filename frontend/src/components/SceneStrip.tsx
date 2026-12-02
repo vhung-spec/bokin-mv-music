@@ -48,6 +48,7 @@ export default function SceneStrip({ mode, checked, setChecked }: { mode: string
             <div className="cs-thumb">
               {img ? <img src={img.thumb} alt="" draggable={false} /> : <span className="muted small">chưa có ảnh</span>}
               {s.approved_clip && !s.data.hold_still && <span className="cs-clip">▶ v{s.approved_clip.version}</span>}
+              {!!s.data.qa?.warnings?.length && <span className="qa-badge" title={s.data.qa.warnings.join('\n')}>⚠ {s.data.qa.warnings.length}</span>}
               {mode === 'chuyen-dong' && (
                 <input
                   type="checkbox"

@@ -138,6 +138,7 @@ function ImageToolbar() {
       >
         Tạo ảnh cho {missing.length} cảnh chưa có ảnh
       </button>
+      <QaButton />
       <span className="muted small">Đã duyệt {approved}/{ctx.state.scenes.length} ảnh. Dải cảnh bên dưới giúp phát hiện đổi mặt, đổi áo, lệch màu.</span>
     </>
   )
@@ -175,7 +176,20 @@ function MotionToolbar({ checked, setChecked, onGenerate }: { checked: string[];
       <button className="primary" disabled={!checked.length} onClick={() => onGenerate(checked)}>
         Tạo chuyển động cho {checked.length} cảnh…
       </button>
+      <QaButton />
       <span className="muted small">Clip luôn được tạo từ đúng tệp ảnh đã duyệt. Cảnh "giữ ảnh tĩnh" sẽ bỏ qua.</span>
     </>
+  )
+}
+
+function QaButton() {
+  const ctx = useProject()
+  const busy = ctx.jobsFor(null, ['qa']).some((j) => ['queued', 'running'].includes(j.status))
+  const n = ctx.state.scenes.reduce((t, s) => t + (s.data.qa?.warnings?.length ?? 0), 0)
+  return (
+    <button disabled={busy} title="Đếm khuôn mặt (thừa người), so gương mặt với ảnh tham chiếu, tìm khung đen / đứng hình trong clip"
+      onClick={() => ctx.run(api.runQa(ctx.pid, newKey()), 'Đang kiểm tra chất lượng…')}>
+      {busy ? 'Đang kiểm tra…' : `Kiểm tra chất lượng${n ? ` (${n} cảnh báo)` : ''}`}
+    </button>
   )
 }

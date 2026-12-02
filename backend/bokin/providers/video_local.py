@@ -61,7 +61,7 @@ class LocalMotionProvider(BaseProvider):
     def extra_info(self):
         return {"max_seconds": float(self.cfg.get("max_seconds", 30)), "fixed_durations": None}
 
-    def plan_duration(self, scene_seconds: float) -> float:
+    def plan_duration(self, scene_seconds: float, lipsync: bool = False) -> float:
         return round(min(float(self.cfg.get("max_seconds", 30)), scene_seconds + 0.5), 3)
 
     def run(self, req: VideoRequest, out_path: Path, progress) -> MediaResult:

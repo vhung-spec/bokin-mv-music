@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api } from '../api'
+import { api, newKey } from '../api'
 import Timeline from '../components/Timeline'
 import { useProject } from '../project'
 import { ERAS, GENRES, MV_TYPES, REGIONS, STYLES } from '../pages/Home'
@@ -16,11 +16,50 @@ export default function StepSong() {
   const [raw, setRaw] = useState(p.lyrics.raw || '')
   const [uploading, setUploading] = useState(false)
   const [tap, setTap] = useState<number | null>(null) // chỉ số câu đang chờ chạm
+  const [wtap, setWtap] = useState<{ line: number; word: number; times: number[] } | null>(null) // chạm nhịp từng chữ
+  const vocalRef = useRef<HTMLInputElement>(null)
+  const st = (p.settings || {}) as any
+  const factor = st.tempo_factor ?? 1
+  const setBeat = (patch: object) => ctx.run(api.patchProject(ctx.pid, { settings: patch }), 'Đã chỉnh nhịp')
+
+
   const lines = p.lyrics.lines
   const setBrief = (k: string) => (v: string) => ctx.run(api.patchProject(ctx.pid, { brief: { [k]: v } }))
 
   const saveLines = (ls: LyricLine[]) => ctx.run(api.setLines(ctx.pid, ls))
   const setLineTime = (id: string, t: number | null) => saveLines(lines.map((l) => (l.id === id ? { ...l, start: t, draft: false } : l)))
+
+  // chạm nhịp từng chữ cho karaoke: Enter/T đúng lúc mỗi chữ bắt đầu
+  useEffect(() => {
+    if (!wtap) return
+    const l = lines[wtap.line]
+    const words = (l?.text ?? '').split(/\s+/).filter(Boolean)
+    const k = (e: KeyboardEvent) => {
+      if (e.code === 'Enter' || e.code === 'KeyT') {
+        e.preventDefault()
+        const times = [...wtap.times, Math.round(pb.time * 1000) / 1000]
+        if (times.length >= words.length) {
+          const next = lines.map((x, i) => (i === wtap.line ? { ...x, start: times[0], draft: false, words_manual: true,
+            words: words.map((w, j) => ({ w, t: times[j] })) } : x))
+          saveLines(next)
+          setWtap(null)
+          pb.pause()
+        } else setWtap({ ...wtap, word: times.length, times })
+      } else if (e.code === 'Escape') setWtap(null)
+      else if (e.code === 'Space') {
+        e.preventDefault()
+        pb.toggle()
+      }
+    }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [wtap, pb.time, lines])
+  const startWordTap = (i: number) => {
+    setTap(null)
+    setWtap({ line: i, word: 0, times: [] })
+    pb.seek(Math.max(0, (lines[i].start ?? 1) - 1.5))
+    pb.play()
+  }
 
   // chạm nhịp: phát nhạc, bấm phím Enter / T đúng lúc câu bắt đầu
   useEffect(() => {
@@ -93,7 +132,8 @@ export default function StepSong() {
           {p.audio ? (
             <div>
               <b>{p.audio.filename}</b> · {fmt(p.audio.duration)} ({p.audio.duration.toFixed(3)}s) · {p.audio.codec} {p.audio.sample_rate} Hz
-              {p.audio.tempo ? ` · khoảng ${p.audio.tempo} BPM` : ''}
+              {p.audio.tempo ? ` · khoảng ${Math.round(p.audio.tempo * factor * 10) / 10} BPM` : ''}
+              {p.audio.vocal_filename && <> · giọng hát tách: <b>{p.audio.vocal_filename}</b></>}
             </div>
           ) : (
             <div className="muted">Chưa có nhạc. Kéo thả file WAV/MP3 vào đây — hoặc bỏ qua, bắt đầu từ ý tưởng rồi gắn thời gian sau.</div>
@@ -106,6 +146,14 @@ export default function StepSong() {
             <div className="gen-row">
               <button className="primary" onClick={pb.toggle}>{pb.playing ? '❚❚ Dừng' : '▶ Phát'}</button>
               <span className="time">{fmt(pb.time)}</span>
+              <span className="sep" />
+              <button className="small" onClick={() => setBeat({ tempo_factor: Math.min(2, factor * 2) })} disabled={factor >= 2} title="Máy nhận nhịp chậm gấp đôi thực tế">Nhịp ×2</button>
+              <button className="small" onClick={() => setBeat({ tempo_factor: Math.max(0.5, factor / 2) })} disabled={factor <= 0.5} title="Máy nhận nhịp nhanh gấp đôi thực tế">Nhịp ÷2</button>
+              <button className="small" onClick={() => setBeat({ downbeat_anchor: Math.round(pb.time * 1000) / 1000 })} title="Nghe tới phách mạnh (đầu ô nhịp) rồi bấm">Phách mạnh tại đầu phát</button>
+              {(factor !== 1 || st.downbeat_anchor != null) && <button className="small ghost" onClick={() => setBeat({ tempo_factor: 1, downbeat_anchor: null })}>Bỏ chỉnh nhịp</button>}
+              <span className="sep" />
+              <button className="small" onClick={() => vocalRef.current?.click()} title="File giọng hát đã tách khỏi nhạc (cùng độ dài) giúp model hát nhép chính xác hơn">Tải giọng hát tách…</button>
+              <input ref={vocalRef} type="file" accept="audio/*" hidden onChange={(e) => e.target.files?.[0] && ctx.run(api.uploadVocal(ctx.pid, e.target.files[0]), 'Đã thêm giọng hát tách')} />
             </div>
             <Timeline mode="lyrics" onLineDrag={(id, t) => setLineTime(id, t)} />
             <p className="muted small">Kéo câu hát trên timeline để chỉnh mốc. Vạch dài là phách mạnh, vạch ngắn là phách.</p>
@@ -129,6 +177,12 @@ export default function StepSong() {
                 if (st) setRaw(st.project.lyrics.raw)
               }} />
               {lines.length > 0 && <a className="btn ghost" href={`/api/projects/${ctx.pid}/lyrics.lrc`}>Tải LRC</a>}
+              {lines.length > 0 && p.audio && (
+                <button className="ghost" title="Dùng ElevenLabs căn lời tới từng chữ (tính phí, cần quyền trên khóa API)"
+                  onClick={() => confirm('Căn lời tự động bằng ElevenLabs sẽ tính phí theo thời lượng bài. Tiếp tục?') && ctx.run(api.alignLyrics(ctx.pid, newKey()), 'Đang căn lời tự động…')}>
+                  Căn lời từng chữ tự động (ElevenLabs)
+                </button>
+              )}
             </div>
           </div>
           <div>
@@ -155,11 +209,22 @@ export default function StepSong() {
                       <TimeInput value={l.start} onSave={(t) => setLineTime(l.id, t)} />
                       {l.draft && <span className="tag amber">nháp</span>}
                     </td>
-                    <td onClick={() => l.start !== null && pb.seek(l.start)} className="clickable">{l.text}</td>
+                    <td onClick={() => l.start !== null && pb.seek(l.start)} className="clickable">
+                      {l.text}
+                      {l.words && l.words.length > 0 && (
+                        <div className="words" title={l.words_manual ? 'Mốc chữ đã chỉnh' : 'Mốc chữ nháp (chia theo âm tiết)'}>
+                          {l.words.map((w, j) => (
+                            <span key={j} className={wtap?.line === i && wtap.word === j ? 'cur' : ''}>{w.w} {l.words_manual ? w.t.toFixed(2) : ''}</span>
+                          ))}
+                        </div>
+                      )}
+                      {wtap?.line === i && <div className="tap-hint small">Bấm <kbd>Enter</kbd> đúng lúc chữ <b>“{(l.text.split(/\s+/).filter(Boolean))[wtap.word]}”</b> bắt đầu · <kbd>Esc</kbd> thoát</div>}
+                    </td>
                     <td className="small muted">{l.section}</td>
                     <td>
                       <button className="small ghost" title="Đặt mốc = đầu phát" onClick={() => setLineTime(l.id, Math.round(pb.time * 1000) / 1000)}>⤓ {fmt(pb.time)}</button>
                       <button className="small ghost" onClick={() => setTap(i)}>chạm từ đây</button>
+                      <button className="small ghost" onClick={() => startWordTap(i)} title="Chạm nhịp từng chữ cho karaoke">từng chữ</button>
                     </td>
                   </tr>
                 ))}

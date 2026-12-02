@@ -136,7 +136,14 @@ async def flows_create(kind: str, req: Request):
     if not req.headers.get("xi-api-key"):
         raise HTTPException(401, {"detail": {"code": "unauthorized", "message": "missing key"}})
     summary = {k: (v if k not in ("images", "start_frame") else "…") for k, v in body.items()}
-    if kind == "video":
+    if kind == "video" and body.get("model_id", "").startswith("creatify"):
+        # hát nhép: ảnh + audio
+        if (body.get("image") or {}).get("type") != "inline_base64" or (body.get("audio") or {}).get("type") != "inline_base64":
+            raise HTTPException(422, "creatify cần image + audio")
+        summary = {"model_id": body["model_id"], "image_bytes": len(base64.b64decode(body["image"]["content_base64"])),
+                   "audio_bytes": len(base64.b64decode(body["audio"]["content_base64"])), "audio_mime": body["audio"]["mime_type"]}
+        body = {**body, "start_frame": body["image"], "duration_secs": 4}
+    elif kind == "video":
         sf = body.get("start_frame") or {}
         if sf.get("type") != "inline_base64":
             raise HTTPException(422, "start_frame bắt buộc")
@@ -176,6 +183,16 @@ def flows_get(kind: str, gid: str, request: Request):
     base = str(request.base_url).rstrip("/")
     return {"id": gid, "status": "completed", "content_url": f"{base}/_files/{out.name}",
             "content_mime_type": "video/mp4" if kind == "video" else "image/png"}
+
+
+@app.post("/v1/forced-alignment")
+async def forced_alignment(file: UploadFile = File(...), text: str = Form(...)):
+    data = await file.read()
+    words = [w for w in text.split() if w]
+    _log("el_align", {"bytes": len(data), "words": len(words)})
+    # giả lập: mỗi chữ 0,4 s bắt đầu từ 1,0 s
+    return {"characters": [], "loss": 0.1,
+            "words": [{"text": w, "start": 1.0 + 0.4 * i, "end": 1.0 + 0.4 * i + 0.35, "loss": 0.1} for i, w in enumerate(words)]}
 
 
 @app.get("/_files/{name}")

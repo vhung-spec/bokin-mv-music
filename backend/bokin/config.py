@@ -41,9 +41,12 @@ DEFAULTS: dict[str, Any] = {
         "provider": "local_motion",
         "local_motion": {"max_seconds": 12},
         "comfyui": {"url": "http://127.0.0.1:8188", "workflow": "workflows/comfyui/wan22_ti2v_5b_i2v.json",
-                    "width": 1280, "height": 704, "fps": 24, "max_frames": 121, "timeout": 3600},
+                    "width": 1280, "height": 704, "fps": 24, "max_frames": 121, "timeout": 3600,
+                    "workflow_lipsync": "workflows/comfyui/wan22_s2v_lipsync.json", "lipsync_fps": 16,
+                    "lipsync_max_frames": 77, "lipsync_width": 832, "lipsync_height": 480},
         "elevenlabs": {"base_url": "https://api.elevenlabs.io", "api_key_env": "ELEVENLABS_API_KEY",
-                       "model": "veo-3.1-fast-generate-001", "resolution": "1080p", "timeout": 1800},
+                       "model": "veo-3.1-fast-generate-001", "resolution": "1080p", "timeout": 1800,
+                       "lipsync_model": "creatify-aurora-2", "lipsync_resolution": "1080p"},
     },
     # Đơn giá ước tính. image: mỗi ảnh; video: mỗi giây clip được tạo.
     "pricing": {

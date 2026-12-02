@@ -24,7 +24,8 @@ export default function Timeline({ mode, onLineDrag, height }: { mode: 'lyrics' 
   const pb = usePlayback()
   const { state, duration } = ctx
   const audio = state.project.audio
-  const data = useAudioData(ctx.pid, audio?.path)
+  const bst = (state.project.settings || {}) as any
+  const data = useAudioData(ctx.pid, audio?.path ? `${audio.path}|${bst.tempo_factor ?? 1}|${bst.downbeat_anchor ?? ''}` : undefined)
   const wrap = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const [cw, setCw] = useState(800)

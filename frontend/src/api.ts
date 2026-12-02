@@ -130,8 +130,24 @@ export const api = {
   approveClip: (pid: string, sid: string, clip_id: string | null) =>
     req<ProjectState>('POST', `${P(pid)}/scenes/${sid}/clips/approve`, { clip_id }),
   trimToClip: (pid: string, sid: string) => req<ProjectState>('POST', `${P(pid)}/scenes/${sid}/trim-to-clip`),
-  exportJob: (pid: string, kind: string, idempotency_key: string) => req<Job>('POST', `${P(pid)}/export`, { kind, idempotency_key }),
-  exportPlan: (pid: string, kind: string) => req<{ snapshot: any[]; warnings: string[]; duration: number }>('GET', `${P(pid)}/export/plan?kind=${kind}`),
+  exportJob: (pid: string, kind: string, idempotency_key: string, aspect = '16:9', karaoke: boolean | null = null) =>
+    req<Job>('POST', `${P(pid)}/export`, { kind, idempotency_key, aspect, karaoke }),
+  exportPlan: (pid: string, kind: string, aspect = '16:9') =>
+    req<{ snapshot: any[]; warnings: string[]; duration: number; size: number[] }>('GET', `${P(pid)}/export/plan?kind=${kind}&aspect=${encodeURIComponent(aspect)}`),
+  extendClip: (pid: string, sid: string, cid: string, provider: string, idempotency_key: string) =>
+    req<Job>('POST', `${P(pid)}/scenes/${sid}/clips/${cid}/extend`, { provider, idempotency_key }),
+  uploadVocal: (pid: string, file: File) => {
+    const f = new FormData()
+    f.append('file', file)
+    return req<ProjectState>('POST', `${P(pid)}/audio/vocal`, undefined, f)
+  },
+  alignLyrics: (pid: string, idempotency_key: string) => req<Job>('POST', `${P(pid)}/lyrics/align`, { idempotency_key }),
+  runQa: (pid: string, idempotency_key: string) => req<Job>('POST', `${P(pid)}/qa`, { idempotency_key }),
+  library: () => req<{ items: any[]; styles: any[] }>('GET', '/api/library'),
+  librarySave: (pid: string, kind: string, key: string) => req<any>('POST', `${P(pid)}/library/save`, { kind, key }),
+  libraryUse: (pid: string, item_id: string) => req<ProjectState>('POST', `${P(pid)}/library/use`, { item_id }),
+  libraryDelete: (item_id: string) => req<{ ok: boolean }>('DELETE', `/api/library/${item_id}`),
+  applyStyle: (pid: string, preset_id: string) => req<ProjectState>('POST', `${P(pid)}/style`, { preset_id }),
   jobs: (pid: string, active = false) => req<Job[]>('GET', `${P(pid)}/jobs${active ? '?active=true' : ''}`),
   cancelJob: (jid: string) => req<Job>('POST', `/api/jobs/${jid}/cancel`),
   checkJob: (jid: string) => req<{ job: Job; found: boolean | null; message: string }>('POST', `/api/jobs/${jid}/check`),

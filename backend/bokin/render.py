@@ -24,15 +24,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-RENDER_VERSION = "r3"
+RENDER_VERSION = "r4"
 
 
 class RenderError(RuntimeError):
     pass
 
 
-def run(cmd: list[str], timeout: int = 3600) -> str:
-    p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+def run(cmd: list[str], timeout: int = 3600, cwd: str | Path | None = None) -> str:
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, cwd=cwd)
     if p.returncode != 0:
         raise RenderError(f"FFmpeg lỗi: {p.stderr.strip()[-800:]}")
     return p.stdout
@@ -98,7 +98,7 @@ def crop_scale_filter(src_w: int, src_h: int, out_w: int, out_h: int, crop: dict
 
 @dataclass
 class SegmentSpec:
-    kind: str                 # image | clip | black
+    kind: str                 # image | clip | chain | black
     frames: int
     path: Path | None = None
     crop: dict | None = None
@@ -106,14 +106,18 @@ class SegmentSpec:
     fit: str = "freeze"       # freeze | slow
     still_motion: str = "none"  # none | zoom_in | zoom_out
     meta: dict = field(default_factory=dict)
+    pieces: list[Path] | None = None   # chain: clip gốc + các clip nối tiếp (từ khung cuối)
+    fade_in: int = 0          # số khung mờ từ đen ở đầu cảnh
+    fade_out: int = 0         # số khung mờ về đen ở cuối cảnh
 
     def key(self, cfg: dict) -> str:
-        st = None
-        if self.path:
-            s = self.path.stat()
-            st = [str(self.path), s.st_size, int(s.st_mtime)]
-        payload = json.dumps([RENDER_VERSION, self.kind, self.frames, st, self.crop, round(self.source_in, 3), self.fit,
-                              self.still_motion, cfg], sort_keys=True)
+        def stat(p: Path):
+            s = p.stat()
+            return [str(p), s.st_size, int(s.st_mtime)]
+        st = stat(self.path) if self.path else None
+        ps = [stat(p) for p in self.pieces] if self.pieces else None
+        payload = json.dumps([RENDER_VERSION, self.kind, self.frames, st, ps, self.crop, round(self.source_in, 3), self.fit,
+                              self.still_motion, self.fade_in, self.fade_out, cfg], sort_keys=True)
         return hashlib.sha1(payload.encode()).hexdigest()[:20]
 
 
@@ -123,11 +127,40 @@ def _x264(cfg: dict) -> list[str]:
             "-r", str(cfg["fps"]), "-an"]
 
 
+def _fades(spec: SegmentSpec) -> str:
+    n = spec.frames
+    f = []
+    if spec.fade_in:
+        f.append(f"fade=t=in:s=0:n={min(spec.fade_in, n)}")
+    if spec.fade_out:
+        k = min(spec.fade_out, n)
+        f.append(f"fade=t=out:s={n - k}:n={k}")
+    return ("," + ",".join(f)) if f else ""
+
+
 def render_segment(spec: SegmentSpec, out: Path, cfg: dict) -> None:
     W, H, fps, n = cfg["width"], cfg["height"], cfg["fps"], spec.frames
     tmp = out.with_suffix(".part.mp4")
-    if spec.kind == "black" or not spec.path:
+    fades = _fades(spec)
+    if spec.kind == "black" or (not spec.path and not spec.pieces):
         cmd = ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", f"color=c=black:s={W}x{H}:r={fps}",
+               "-frames:v", str(n), *_x264(cfg), str(tmp)]
+    elif spec.kind == "chain" and spec.pieces:
+        # clip gốc (từ source_in) + các clip nối tiếp (bỏ khung đầu trùng với khung cuối clip trước)
+        inputs, parts, total = [], [], 0.0
+        for i, p in enumerate(spec.pieces or []):
+            info = probe_media(p)
+            dur = info.get("video_duration") or info["duration"]
+            start = spec.source_in if i == 0 else 1.0 / fps
+            total += max(0.0, dur - start)
+            inputs += ["-i", str(p)]
+            parts.append(f"[{i}:v]trim=start={start:.4f},setpts=PTS-STARTPTS,fps={fps},"
+                         f"{crop_scale_filter(info['width'], info['height'], W, H, spec.crop)},format=yuv420p[v{i}]")
+        k = len(spec.pieces or [])
+        pad = max(0.0, n / fps - total) + 2.0 / fps
+        graph = ";".join(parts) + ";" + "".join(f"[v{i}]" for i in range(k)) + \
+            f"concat=n={k}:v=1:a=0,tpad=stop_mode=clone:stop_duration={pad:.4f}{fades},format=yuv420p[out]"
+        cmd = ["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex", graph, "-map", "[out]",
                "-frames:v", str(n), *_x264(cfg), str(tmp)]
     elif spec.kind == "image":
         sw, sh = image_size(spec.path)
@@ -137,11 +170,11 @@ def render_segment(spec: SegmentSpec, out: Path, cfg: dict) -> None:
             z = "1+0.08*on/{n}" if spec.still_motion == "zoom_in" else "1.08-0.08*on/{n}"
             z = z.format(n=max(1, n - 1))
             vf = (f"{cs},scale={W * 2}:{H * 2}:flags=lanczos,zoompan=z='{z}':x='iw/2-(iw/zoom/2)':"
-                  f"y='ih/2-(ih/zoom/2)':d={n}:s={W}x{H}:fps={fps},format=yuv420p")
+                  f"y='ih/2-(ih/zoom/2)':d={n}:s={W}x{H}:fps={fps}{fades},format=yuv420p")
             cmd = ["ffmpeg", "-y", "-v", "error", "-i", str(spec.path), "-vf", vf, "-frames:v", str(n), *_x264(cfg), str(tmp)]
         else:
             cmd = ["ffmpeg", "-y", "-v", "error", "-loop", "1", "-framerate", str(fps), "-i", str(spec.path),
-                   "-vf", f"{cs},format=yuv420p", "-frames:v", str(n), *_x264(cfg), str(tmp)]
+                   "-vf", f"{cs}{fades},format=yuv420p", "-frames:v", str(n), *_x264(cfg), str(tmp)]
     elif spec.kind == "clip":
         info = probe_media(spec.path)
         dur = info.get("video_duration") or info["duration"]
@@ -155,7 +188,7 @@ def render_segment(spec: SegmentSpec, out: Path, cfg: dict) -> None:
         chain.append(f"fps={fps}")
         chain.append(crop_scale_filter(sw, sh, W, H, spec.crop))
         pad = max(0.0, need - avail) + 2.0 / fps
-        chain.append(f"tpad=stop_mode=clone:stop_duration={pad:.4f}")
+        chain.append(f"tpad=stop_mode=clone:stop_duration={pad:.4f}{fades}")
         chain.append("format=yuv420p")
         cmd = ["ffmpeg", "-y", "-v", "error", "-ss", f"{s0:.4f}", "-i", str(spec.path), "-an", "-vf", ",".join(chain),
                "-frames:v", str(n), *_x264(cfg), str(tmp)]
@@ -182,7 +215,7 @@ def frame_plan(bounds: list[tuple[float, float]], duration: float, fps: int) -> 
 
 def export_video(segments: list[SegmentSpec], audio_path: Path | None, out_path: Path, cache_dir: Path, cfg: dict,
                  progress: Callable[[float, str], None] | None = None, workers: int = 2,
-                 title: str = "") -> dict:
+                 title: str = "", subtitles_ass: str | None = None) -> dict:
     """Render từng đoạn (có cache), ghép, gắn nhạc gốc. Trả về thông tin thời gian render."""
     t0 = time.time()
     cache_dir.mkdir(parents=True, exist_ok=True)
@@ -219,13 +252,20 @@ def export_video(segments: list[SegmentSpec], audio_path: Path | None, out_path:
         run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy", str(video_only)])
         progress(0.94, "Đang ghép nhạc gốc")
         tmp_out = out_path.with_suffix(".part.mp4")
+        vcodec = ["-c:v", "copy"]
+        if subtitles_ass:
+            # in chữ karaoke lên hình: phải nén lại luồng hình một lần (libass)
+            (Path(td) / "karaoke.ass").write_text(subtitles_ass, encoding="utf-8")
+            vcodec = ["-vf", "ass=karaoke.ass", *_x264(cfg)[:-1]]
+            progress(0.9, "Đang in chữ karaoke")
         if audio_path:
-            run(["ffmpeg", "-y", "-v", "error", "-i", str(video_only), "-i", str(audio_path), "-map", "0:v:0", "-map", "1:a:0",
-                 "-c:v", "copy", "-c:a", "aac", "-b:a", cfg.get("audio_bitrate", "192k"), "-ar", "48000", "-ac", "2",
+            run(["ffmpeg", "-y", "-v", "error", "-i", str(video_only.resolve()), "-i", str(Path(audio_path).resolve()),
+                 "-map", "0:v:0", "-map", "1:a:0", *vcodec, "-c:a", "aac", "-b:a", cfg.get("audio_bitrate", "192k"), "-ar", "48000", "-ac", "2",
                  "-metadata", f"title={title}", "-metadata", "encoder=BOKIN MV Studio", "-movflags", "+faststart",
-                 str(tmp_out)])
+                 str(tmp_out.resolve())], cwd=td)
         else:
-            run(["ffmpeg", "-y", "-v", "error", "-i", str(video_only), "-c", "copy", "-movflags", "+faststart", str(tmp_out)])
+            run(["ffmpeg", "-y", "-v", "error", "-i", str(video_only.resolve()), *vcodec, "-movflags", "+faststart",
+                 str(tmp_out.resolve())], cwd=td)
         tmp_out.replace(out_path)
     return {"segments": len(seg_files), "rendered": len(todo), "reused": reused,
             "seconds_segments": round(t_seg, 2), "seconds_total": round(time.time() - t0, 2)}

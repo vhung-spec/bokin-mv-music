@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, newKey } from '../api'
 import { ACTIVE, useProject } from '../project'
 import type { Bible, StoryOption } from '../types'
-import { AutoField, ProviderSelect } from '../util'
+import { AutoField, Modal, ProviderSelect } from '../util'
 
 const STORY_FIELDS: [keyof StoryOption, string][] = [
   ['title', 'Tên cách kể'], ['angle', 'Kiểu kể'], ['protagonist', 'Nhân vật chính'], ['point_of_view', 'Điểm nhìn'],
@@ -88,9 +88,50 @@ export default function StepStory() {
   )
 }
 
+function LibraryBar() {
+  const ctx = useProject()
+  const [lib, setLib] = useState<{ items: any[]; styles: any[] } | null>(null)
+  const [open, setOpen] = useState(false)
+  const load = () => api.library().then(setLib)
+  useEffect(() => {
+    load()
+  }, [])
+  const kindName: Record<string, string> = { character: 'Nhân vật', location: 'Địa điểm', prop: 'Đạo cụ' }
+  return (
+    <div className="gen-row">
+      <label className="inline small">Phong cách mẫu
+        <select value="" onChange={(e) => e.target.value && ctx.run(api.applyStyle(ctx.pid, e.target.value), 'Đã áp dụng phong cách mẫu')}>
+          <option value="">— chọn —</option>
+          {lib?.styles.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+        </select>
+      </label>
+      <button onClick={() => { load(); setOpen(true) }}>Thêm từ thư viện… ({lib?.items.length ?? 0})</button>
+      {open && (
+        <Modal title="Thư viện nhân vật / bối cảnh / đạo cụ" wide onClose={() => setOpen(false)}>
+          {!lib?.items.length && <p className="muted">Thư viện trống. Bấm "Lưu vào thư viện" ở một nhân vật/địa điểm để dùng lại cho dự án sau.</p>}
+          <div className="entities">
+            {lib?.items.map((it) => (
+              <div key={it.id} className="entity compact">
+                <b>{kindName[it.kind] ?? it.kind}: {it.name}</b>
+                <div className="small muted">{[it.data.age, it.data.face, it.data.costume, it.data.description].filter(Boolean).join(' · ')}</div>
+                <div className="refs">{it.ref_urls.map((u: string) => <div key={u} className="ref"><img src={u} alt="" /></div>)}</div>
+                <div className="gen-row">
+                  <button className="primary small" onClick={() => { ctx.run(api.libraryUse(ctx.pid, it.id), `Đã thêm ${it.name} vào hồ sơ`); setOpen(false) }}>Dùng trong dự án này</button>
+                  <button className="ghost small danger" onClick={() => confirm(`Xóa "${it.name}" khỏi thư viện?`) && api.libraryDelete(it.id).then(load)}>Xóa khỏi thư viện</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Modal>
+      )}
+    </div>
+  )
+}
+
 function BibleEditor() {
   const ctx = useProject()
   const bible: Bible = ctx.state.project.bible || {}
+  const saveLib = (kind: string, key: string) => ctx.run(api.librarySave(ctx.pid, kind, key), 'Đã lưu vào thư viện')
   const save = (b: Bible) => ctx.run(api.patchProject(ctx.pid, { bible: b }))
   const setList = <K extends 'characters' | 'locations' | 'props'>(k: K, i: number, field: string, v: string) => {
     const list = [...((bible[k] as any[]) || [])]
@@ -107,6 +148,7 @@ function BibleEditor() {
 
   return (
     <div className="bible">
+      <LibraryBar />
       <div className="grid3">
         {(['era', 'region', 'palette', 'lighting', 'camera_style'] as const).map((k) => (
           <label key={k}>{({ era: 'Thời kỳ', region: 'Vùng miền', palette: 'Bảng màu', lighting: 'Ánh sáng', camera_style: 'Lối quay' } as any)[k]}
@@ -129,7 +171,10 @@ function BibleEditor() {
               ))}
             </div>
             <Refs entityType="character" entityKey={c.key} />
-            <button className="ghost small danger" onClick={() => remove('characters', i)}>Xóa nhân vật</button>
+            <div className="gen-row">
+              <button className="ghost small" onClick={() => saveLib('character', c.key)}>Lưu vào thư viện</button>
+              <button className="ghost small danger" onClick={() => remove('characters', i)}>Xóa nhân vật</button>
+            </div>
           </div>
         ))}
       </div>
@@ -145,7 +190,10 @@ function BibleEditor() {
               ))}
             </div>
             <Refs entityType="location" entityKey={l.key} />
-            <button className="ghost small danger" onClick={() => remove('locations', i)}>Xóa địa điểm</button>
+            <div className="gen-row">
+              <button className="ghost small" onClick={() => saveLib('location', l.key)}>Lưu vào thư viện</button>
+              <button className="ghost small danger" onClick={() => remove('locations', i)}>Xóa địa điểm</button>
+            </div>
           </div>
         ))}
       </div>
@@ -156,6 +204,7 @@ function BibleEditor() {
             <label className="small">Tên<AutoField value={x.name} onSave={(v) => setList('props', i, 'name', v)} /></label>
             <label className="small">Mô tả<AutoField value={x.description} onSave={(v) => setList('props', i, 'description', v)} /></label>
             <Refs entityType="prop" entityKey={x.key} />
+            <button className="ghost small" onClick={() => saveLib('prop', x.key)}>Lưu vào thư viện</button>
             <button className="ghost small danger" onClick={() => remove('props', i)}>Xóa</button>
           </div>
         ))}

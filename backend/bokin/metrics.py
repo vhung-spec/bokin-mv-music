@@ -1,0 +1,138 @@
+"""Số liệu thí điểm (KPI) để quyết định dùng API hay GPU.
+
+Theo dự án:
+- thời gian từ lúc tạo dự án (ý tưởng) đến bản MV cuối đầu tiên
+- tỷ lệ cảnh được duyệt ngay ảnh đầu tiên (ảnh duyệt là v1)
+- số lượt tạo lại ảnh / clip (mọi lượt ngoài lượt đầu của mỗi cảnh)
+- số giây video và số ảnh phải tạo cho MỖI PHÚT MV đã duyệt (gồm cả lượt hỏng/bỏ)
+- chi phí ước tính (gồm cả lượt hỏng) và chi phí trên mỗi phút MV đã duyệt
+- thời gian xử lý theo dịch vụ
+"""
+from __future__ import annotations
+
+import csv
+import io
+from collections import defaultdict
+from datetime import datetime
+
+from .db import get_db
+
+
+def _ts(s: str | None) -> datetime | None:
+    if not s:
+        return None
+    try:
+        return datetime.fromisoformat(s)
+    except ValueError:
+        return None
+
+
+def project_metrics(pid: str) -> dict:
+    db = get_db()
+    p = db.get("projects", pid)
+    if not p:
+        raise KeyError(pid)
+    scenes = db.all("scenes", "project_id=? AND deleted=0", (pid,), order="position")
+    images = db.all("images", "project_id=?", (pid,))
+    clips = db.all("clips", "project_id=?", (pid,))
+    jobs = db.all("jobs", "project_id=?", (pid,))
+    exports = db.all("exports", "project_id=?", (pid,), order="created_at")
+    dur = (p.get("audio") or {}).get("duration") or (scenes[-1]["end"] if scenes else 0)
+    minutes = dur / 60 if dur else 0
+    approved_imgs = [db.get("images", s["approved_image_id"]) for s in scenes if s.get("approved_image_id")]
+    approved_imgs = [i for i in approved_imgs if i]
+    first_pass = sum(1 for i in approved_imgs if i["version"] == 1 and i["source"] != "copy")
+    by_scene_img: dict[str, int] = defaultdict(int)
+    for i in images:
+        if i.get("scene_id") and i["source"] != "copy":
+            by_scene_img[i["scene_id"]] += 1
+    by_scene_clip: dict[str, int] = defaultdict(int)
+    gen_seconds = 0.0
+    for c in clips:
+        by_scene_clip[c["scene_id"]] += 1
+        gen_seconds += float((c.get("params") or {}).get("requested_duration") or c.get("duration") or 0)
+    gen_images = sum(1 for i in images if i["source"] in ("ai", "sketch"))
+    ai_images = sum(1 for i in images if i["source"] == "ai")
+    cost = sum(float(j.get("cost_estimate") or 0) for j in jobs if j["status"] in ("succeeded", "failed", "unknown")
+               or (j["status"] == "cancelled" and j.get("provider_job_id")))
+    providers: dict[str, dict] = {}
+    for j in jobs:
+        key = f"{j['kind']}:{j.get('provider') or '-'}"
+        d = providers.setdefault(key, {"kind": j["kind"], "provider": j.get("provider"), "so_lan": 0, "thanh_cong": 0,
+                                        "loi": 0, "huy": 0, "chua_ro": 0, "chi_phi": 0.0, "giay_xu_ly": 0.0})
+        d["so_lan"] += 1
+        d["thanh_cong"] += j["status"] == "succeeded"
+        d["loi"] += j["status"] == "failed"
+        d["huy"] += j["status"] == "cancelled"
+        d["chua_ro"] += j["status"] == "unknown"
+        d["chi_phi"] += float(j.get("cost_estimate") or 0) if j["status"] != "cancelled" or j.get("provider_job_id") else 0
+        a, b = _ts(j["created_at"]), _ts(j.get("finished_at"))
+        if a and b:
+            d["giay_xu_ly"] += (b - a).total_seconds()
+    for d in providers.values():
+        d["chi_phi"] = round(d["chi_phi"], 4)
+        d["giay_xu_ly"] = round(d["giay_xu_ly"], 1)
+        d["giay_tb_moi_lan"] = round(d["giay_xu_ly"] / d["so_lan"], 1) if d["so_lan"] else 0
+    first_final = next((e for e in exports if e["kind"] == "final"), None)
+    hours = None
+    if first_final:
+        a, b = _ts(p["created_at"]), _ts(first_final["created_at"])
+        if a and b:
+            hours = round((b - a).total_seconds() / 3600, 2)
+    render = [((e.get("report") or {}).get("timing") or {}) for e in exports if e["kind"] in ("final", "draft")]
+    n_sc = len(scenes) or 1
+    return {
+        "project_id": pid, "ten": p["name"], "tao_luc": p["created_at"],
+        "thoi_luong_giay": round(dur, 3), "so_canh": len(scenes),
+        "canh_da_duyet_anh": len(approved_imgs),
+        "canh_da_chon_clip": sum(1 for s in scenes if s.get("approved_clip_id")),
+        "ty_le_duyet_anh_dau": round(first_pass / len(approved_imgs), 3) if approved_imgs else None,
+        "so_anh_da_tao": gen_images, "so_anh_ai": ai_images, "so_anh_tai_len": sum(1 for i in images if i["source"] == "upload"),
+        "luot_tao_lai_anh": sum(max(0, n - 1) for n in by_scene_img.values()),
+        "so_clip_da_tao": len(clips), "luot_tao_lai_clip": sum(max(0, n - 1) for n in by_scene_clip.values()),
+        "giay_video_da_tao": round(gen_seconds, 1),
+        "giay_video_moi_phut_mv": round(gen_seconds / minutes, 1) if minutes else None,
+        "anh_moi_phut_mv": round(gen_images / minutes, 1) if minutes else None,
+        "anh_tb_moi_canh": round(gen_images / n_sc, 2),
+        "chi_phi_uoc_tinh": round(cost, 4),
+        "chi_phi_moi_phut_mv": round(cost / minutes, 4) if minutes else None,
+        "gio_tu_y_tuong_den_mv": hours,
+        "so_ban_xuat": len(exports), "giay_dung_tong": round(sum(r.get("seconds_total", 0) for r in render), 1),
+        "theo_dich_vu": sorted(providers.values(), key=lambda d: (d["kind"], d["provider"] or "")),
+    }
+
+
+def all_metrics() -> dict:
+    db = get_db()
+    rows = [project_metrics(p["id"]) for p in db.all("projects", "archived=0", order="created_at")]
+    agg: dict[str, dict] = {}
+    for r in rows:
+        for d in r["theo_dich_vu"]:
+            k = f"{d['kind']}:{d['provider']}"
+            a = agg.setdefault(k, {"kind": d["kind"], "provider": d["provider"], "so_lan": 0, "thanh_cong": 0, "loi": 0,
+                                   "chi_phi": 0.0, "giay_xu_ly": 0.0})
+            for f in ("so_lan", "thanh_cong", "loi", "chi_phi", "giay_xu_ly"):
+                a[f] += d[f]
+    for a in agg.values():
+        a["chi_phi"] = round(a["chi_phi"], 4)
+        a["ty_le_loi"] = round(a["loi"] / a["so_lan"], 3) if a["so_lan"] else 0
+    minutes = sum(r["thoi_luong_giay"] for r in rows if r["canh_da_chon_clip"] or r["so_ban_xuat"]) / 60
+    cost = sum(r["chi_phi_uoc_tinh"] for r in rows)
+    return {"du_an": rows, "theo_dich_vu": sorted(agg.values(), key=lambda d: (d["kind"], d["provider"] or "")),
+            "tong": {"so_du_an": len(rows), "phut_mv": round(minutes, 2), "chi_phi": round(cost, 4),
+                     "chi_phi_moi_phut_mv": round(cost / minutes, 4) if minutes else None}}
+
+
+CSV_COLS = ["project_id", "ten", "thoi_luong_giay", "so_canh", "canh_da_duyet_anh", "canh_da_chon_clip",
+            "ty_le_duyet_anh_dau", "so_anh_da_tao", "luot_tao_lai_anh", "so_clip_da_tao", "luot_tao_lai_clip",
+            "giay_video_da_tao", "giay_video_moi_phut_mv", "anh_moi_phut_mv", "chi_phi_uoc_tinh", "chi_phi_moi_phut_mv",
+            "gio_tu_y_tuong_den_mv", "so_ban_xuat", "giay_dung_tong"]
+
+
+def metrics_csv() -> str:
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(CSV_COLS)
+    for r in all_metrics()["du_an"]:
+        w.writerow([r.get(c) for c in CSV_COLS])
+    return "﻿" + buf.getvalue()

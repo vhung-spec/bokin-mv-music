@@ -204,27 +204,43 @@ class ComfyImageProvider(ComfyBase):
 
 class ComfyVideoProvider(ComfyBase):
     name = "comfyui"
-    label = "ComfyUI trên GPU (Wan2.2 ảnh→video)"
+    label = "ComfyUI trên GPU (Wan2.2 ảnh→video; hát nhép: Wan2.2 S2V)"
     service = "video"
     description = "Workflow Wan2.2 TI2V-5B / I2V-A14B. Ảnh đã duyệt được tải lên làm khung đầu."
 
+    @property
+    def supports_lipsync(self) -> bool:  # type: ignore[override]
+        p = self.cfg.get("workflow_lipsync")
+        return bool(p) and get_settings().resolve_path(p).exists()
+
     def extra_info(self):
         fps = int(self.cfg.get("fps", 24))
-        return {"max_seconds": round(int(self.cfg.get("max_frames", 121)) / fps, 2), "fixed_durations": None}
+        return {"max_seconds": round(int(self.cfg.get("max_frames", 121)) / fps, 2), "fixed_durations": None,
+                "lipsync_max_seconds": round(int(self.cfg.get("lipsync_max_frames", 77)) / int(self.cfg.get("lipsync_fps", 16)), 2)}
 
-    def plan_duration(self, scene_seconds: float) -> float:
+    def plan_duration(self, scene_seconds: float, lipsync: bool = False) -> float:
+        if lipsync and self.supports_lipsync:
+            return min(scene_seconds, int(self.cfg.get("lipsync_max_frames", 77)) / int(self.cfg.get("lipsync_fps", 16)))
         fps = int(self.cfg.get("fps", 24))
         return min(scene_seconds, int(self.cfg.get("max_frames", 121)) / fps)
 
     def submit(self, req: VideoRequest, client_ref: str) -> str:
         c = self.client
-        fps = int(self.cfg.get("fps", 24))
+        lip = bool(req.lipsync and req.audio_path and self.supports_lipsync)
+        # Wan2.2 S2V căn tiếng ở 16 fps cố định; Wan2.2 TI2V chạy 24 fps
+        fps = int(self.cfg.get("lipsync_fps", 16)) if lip else int(self.cfg.get("fps", 24))
+        cap = int(self.cfg.get("lipsync_max_frames", 77)) if lip else int(self.cfg.get("max_frames", 121))
         frames = int(round(req.duration * fps))
-        frames = min(int(self.cfg.get("max_frames", 121)), max(17, frames + (4 - (frames - 1) % 4) % 4))  # 4n+1
+        frames = min(cap, max(17, frames + (4 - (frames - 1) % 4) % 4))  # 4n+1
+        w = int(self.cfg.get("lipsync_width", 832)) if lip else int(self.cfg.get("width", 1280))
+        h = int(self.cfg.get("lipsync_height", 480)) if lip else int(self.cfg.get("height", 704))
         values = {"PROMPT": req.prompt, "NEGATIVE": req.negative_prompt or " ", "SEED": int(req.seed or 0),
-                  "WIDTH": int(self.cfg.get("width", 1280)), "HEIGHT": int(self.cfg.get("height", 704)),
-                  "FRAMES": frames, "FPS": fps, "IMAGE": c.upload(req.image_path)}
-        return c.queue_prompt(fill_workflow(self._workflow("workflow"), values), _uuid_for(client_ref))
+                  "WIDTH": w, "HEIGHT": h, "FRAMES": frames, "FPS": fps, "IMAGE": c.upload(req.image_path)}
+        wf_key = "workflow"
+        if lip:
+            values["AUDIO"] = c.upload(req.audio_path)  # ComfyUI nhận audio qua /upload/image (LoadAudio đọc thư mục input)
+            wf_key = "workflow_lipsync"
+        return c.queue_prompt(fill_workflow(self._workflow(wf_key), values), _uuid_for(client_ref))
 
     def fetch(self, provider_job_id: str, out_path: Path) -> MediaResult:
         st = self.client.status(provider_job_id)
@@ -332,9 +348,10 @@ class ElevenLabsImageProvider(ElevenLabsBase):
 
 class ElevenLabsVideoProvider(ElevenLabsBase):
     name = "elevenlabs"
-    label = "ElevenLabs Flows (Veo 3.1 / Seedance 2)"
+    label = "ElevenLabs Flows (Veo 3.1 / Seedance 2; hát nhép: Creatify Aurora)"
     service = "video"
     kind = "video"
+    supports_lipsync = True
     description = "API chính thức. Ảnh đã duyệt gửi làm khung đầu (start_frame); tắt âm thanh do model tự sinh."
 
     def _durations(self) -> list[int] | None:
@@ -347,13 +364,25 @@ class ElevenLabsVideoProvider(ElevenLabsBase):
         d = self._durations()
         return {"max_seconds": max(d) if d else 12, "fixed_durations": d}
 
-    def plan_duration(self, scene_seconds: float) -> float:
+    def plan_duration(self, scene_seconds: float, lipsync: bool = False) -> float:
+        if lipsync:
+            return float(scene_seconds)  # Creatify: clip dài đúng bằng đoạn audio
         d = self._durations()
         if d:
             return float(next((x for x in d if x >= scene_seconds - 0.05), d[-1]))
         return float(min(12, max(4, int(-(-scene_seconds // 1)))))
 
+    @staticmethod
+    def _inline_audio(path: Path) -> dict:
+        mime = "audio/wav" if str(path).lower().endswith(".wav") else "audio/mpeg"
+        return {"type": "inline_base64", "content_base64": base64.b64encode(Path(path).read_bytes()).decode(), "mime_type": mime}
+
     def submit(self, req: VideoRequest, client_ref: str) -> str:
+        if req.lipsync and req.audio_path:
+            # hát nhép: ảnh đã duyệt + đúng đoạn nhạc của cảnh
+            body = {"model_id": self.cfg.get("lipsync_model", "creatify-aurora-2"), "image": self._inline(req.image_path),
+                    "audio": self._inline_audio(req.audio_path), "resolution": self.cfg.get("lipsync_resolution", "1080p")}
+            return self._req("POST", "/v1/flows/video", json=body).json()["id"]
         model = self.cfg.get("model", "veo-3.1-fast-generate-001")
         body: dict = {"model_id": model, "prompt": req.prompt, "start_frame": self._inline(req.image_path),
                       "duration_secs": int(self.plan_duration(req.duration)), "aspect_ratio": "16:9",

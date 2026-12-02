@@ -37,6 +37,8 @@ class VideoRequest:
     duration: float = 5.0
     seed: int | None = None
     motion: dict = field(default_factory=dict)
+    lipsync: bool = False                 # hát nhép theo audio_path
+    audio_path: Path | None = None        # đoạn nhạc/giọng hát đúng thời lượng cảnh
 
 
 @dataclass
@@ -56,6 +58,7 @@ class BaseProvider:
     paid = False
     is_async = False        # True: submit/poll/fetch (có ID phía dịch vụ)
     supports_refs = False
+    supports_lipsync = False
     max_refs = 0
     description = ""
 
@@ -69,7 +72,8 @@ class BaseProvider:
         ok, msg = self.status()
         return {"name": self.name, "label": self.label, "service": self.service, "is_ai": self.is_ai,
                 "paid": self.paid, "is_async": self.is_async, "supports_refs": self.supports_refs,
-                "max_refs": self.max_refs, "available": ok, "status": msg, "description": self.description,
+                "max_refs": self.max_refs, "supports_lipsync": self.supports_lipsync,
+                "available": ok, "status": msg, "description": self.description,
                 "model": self.cfg.get("model", ""), **self.extra_info()}
 
     def extra_info(self) -> dict:
@@ -95,5 +99,5 @@ class BaseProvider:
         return None
 
     # ---- video
-    def plan_duration(self, scene_seconds: float) -> float:
+    def plan_duration(self, scene_seconds: float, lipsync: bool = False) -> float:
         return scene_seconds
