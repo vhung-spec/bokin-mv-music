@@ -11,6 +11,9 @@ Ví dụ (bài thử 31 s có stem giọng):
   python tools/pilot_singer.py --base http://127.0.0.1:8010 --song lipsync_test --image local_sd
 Bài dài (chỉ có bản phối):
   python tools/pilot_singer.py --base http://127.0.0.1:8010 --song que_nha_4phut --image local_sd
+Bài thật của BOKIN + ảnh thật ca sĩ + hát nhép AI (khi đã có quyền):
+  python tools/pilot_singer.py --mix bai.wav --lrc bai.lrc --stem giong.wav --title "Tên bài" \
+      --singer-photos ca_si_1.jpg ca_si_2.jpg --image gemini --lip elevenlabs
 """
 from __future__ import annotations
 
@@ -103,6 +106,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="http://127.0.0.1:8010")
     ap.add_argument("--song", choices=list(SONGS), default="lipsync_test")
+    ap.add_argument("--mix", help="bài thật: tệp bản phối (thay cho --song)")
+    ap.add_argument("--lrc", help="bài thật: lời .lrc/.txt (chỉ để hiển thị, mốc câu bám giọng thật)")
+    ap.add_argument("--stem", help="bài thật: stem giọng ca sĩ (tùy chọn, chỉ dùng khi khớp bản phối)")
+    ap.add_argument("--title", default="Bài thử", help="bài thật: tên bài")
+    ap.add_argument("--singer-photos", nargs="+", help="ảnh thật của ca sĩ (thay cho ảnh tạo bằng AI cục bộ)")
+    ap.add_argument("--budget-usd", type=float, help="ngân sách tiền API của dự án (cần tài khoản quản trị); vượt thì app từ chối")
+    ap.add_argument("--budget-flow", type=float, help="ngân sách credit Flow của dự án")
     ap.add_argument("--script", default="template")
     ap.add_argument("--image", default="local_sd")
     ap.add_argument("--lip", default="lipsync_test", help="dịch vụ hát nhép cho cảnh hát")
@@ -125,7 +135,14 @@ def main():
             api("POST", "/api/auth/setup", json={"username": a.user, "password": pw, "display_name": "Người dựng thí điểm"})
         else:
             api("POST", "/api/auth/login", json={"username": a.user, "password": pw})
-    song = SONGS[a.song]
+    if a.mix:  # bài thật của BOKIN: đường dẫn tuyệt đối
+        if not a.lrc:
+            ap.error("--mix cần kèm --lrc")
+        song = {"mix": str(Path(a.mix).resolve()), "lrc": str(Path(a.lrc).resolve()),
+                "stem": str(Path(a.stem).resolve()) if a.stem else None, "title": a.title}
+        a.song = Path(a.mix).stem
+    else:
+        song = SONGS[a.song]
     out = Path(a.out or ROOT / "docs" / "nghiem_thu" / f"thi_diem_hat_nhep_{a.song}.json")
     REPORT.update(song=a.song, providers={"script": a.script, "image": a.image, "lip": a.lip, "broll": a.broll})
     T = time.time()
@@ -138,6 +155,10 @@ def main():
         "region": "Nam Bộ (miền Tây)", "era": "Hiện đại (2020s)", "visual_style": "Điện ảnh chân thực, màu phim ấm"}})
     pid = st["project"]["id"]
     REPORT["project_id"] = pid
+    if a.budget_usd is not None or a.budget_flow is not None:
+        bud = {k: v for k, v in (("budget", a.budget_usd), ("budget_flow_credits", a.budget_flow)) if v is not None}
+        api("PATCH", f"/api/projects/{pid}", json={"settings": bud})
+        REPORT["ngan_sach"] = bud
     with open(S / song["mix"], "rb") as f:
         st = api("POST", f"/api/projects/{pid}/audio", files={"file": (Path(song["mix"]).name, f, "audio/mpeg")})
     api("PUT", f"/api/projects/{pid}/lyrics", json={"raw": (S / song["lrc"]).read_text(encoding="utf-8")})
@@ -168,9 +189,12 @@ def main():
     t = time.time()
     tmp = ROOT / "data" / "pilot_tmp"
     tmp.mkdir(parents=True, exist_ok=True)
-    for i, prompt in enumerate(SINGER_PROMPTS):
+    photos = [Path(x).resolve() for x in (a.singer_photos or [])]
+    for i, prompt in enumerate(photos or SINGER_PROMPTS):
         p = tmp / f"ca_si_{i}.png"
-        if a.image == "local_sd":
+        if photos:
+            p = photos[i]
+        elif a.image == "local_sd":
             r = httpx.post(a.ref_server + "/generate", json={"prompt": prompt, "negative_prompt": "text, watermark, two people, closed mouth",
                                                             "seed": 31 + i, "width": 512, "height": 640, "steps": 8}, timeout=1200)
             r.raise_for_status()
@@ -179,11 +203,12 @@ def main():
             from PIL import Image
             Image.new("RGB", (512, 640), (190, 150, 130)).save(p)
         with open(p, "rb") as f:
-            api("POST", f"/api/projects/{pid}/refs", files={"file": (p.name, f, "image/png")},
+            mime = "image/jpeg" if p.suffix.lower() in (".jpg", ".jpeg") else "image/png"
+            api("POST", f"/api/projects/{pid}/refs", files={"file": (p.name, f, mime)},
                 data={"entity_type": "character", "entity_key": "ca_si", "label": "Ca sĩ chính" if i == 0 else "Ca sĩ — góc nghiêng"})
     st = api("POST", f"/api/projects/{pid}/singer", json={"name": "Ca sĩ chính", "locked": True})
     singer_refs = {r["id"] for r in st["refs"] if r["entity_key"] == "ca_si"}
-    step("Ảnh ca sĩ + khóa ca sĩ cấp dự án", t, so_anh=len(SINGER_PROMPTS), khoa=st["project"]["settings"]["singer"]["locked"])
+    step("Ảnh ca sĩ + khóa ca sĩ cấp dự án", t, so_anh=len(photos or SINGER_PROMPTS), anh_that=bool(photos), khoa=st["project"]["settings"]["singer"]["locked"])
 
     # 3) chia cảnh theo câu hát + nhạc dạo; phương án cảnh
     t = time.time()

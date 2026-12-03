@@ -610,6 +610,30 @@ khóa ở chế độ riêng tư.
   về. Máy GPU không cần thấy thư mục dữ liệu. **SQLite luôn nằm trên đĩa cục bộ của máy chủ** — không đặt `data/` trên ổ
   mạng và không chạy worker ở máy khác trỏ vào cùng tệp CSDL.
 
+### 10.3 Chạy thí điểm hát nhép (đoạn 20–30 s trước, rồi trọn bài)
+
+`tools/pilot_singer.py` đi đúng luồng của người dựng qua API của app đang chạy (nhập bản thu → kiểm tra stem → phân tích
+giọng → khóa ca sĩ → chia cảnh → ảnh → nháp → hát nhép cảnh hát + chuyển động cảnh dạo → phân tích từng câu → MP4 1080p24
++ bộ Premiere → lệch đầu/giữa/cuối → ffprobe) rồi ghi báo cáo `docs/nghiem_thu/thi_diem_hat_nhep_<bài>.json`.
+
+```bash
+export BOKIN_PILOT_PASSWORD=...      # mật khẩu tài khoản người dựng, chỉ đọc từ biến môi trường
+export NGAN_SACH_USD=...             # số USD BOKIN duyệt cho đoạn thử (tài khoản quản trị mới đặt được)
+# 1) đoạn 20–30 s cắt từ bản thu thật (có câu nhanh, chữ ngân, khoảng nghỉ), hát nhép AI thật
+backend/.venv/bin/python tools/pilot_singer.py --base http://127.0.0.1:8000 --user ten_dang_nhap \
+    --mix doan_30s.wav --lrc doan_30s.lrc --stem giong_30s.wav --title "Tên bài (đoạn thử)" \
+    --singer-photos ca_si_1.jpg ca_si_2.jpg --image gemini --lip elevenlabs \
+    --budget-usd "$NGAN_SACH_USD"     # --lip comfyui nếu dùng máy GPU
+# 2) đạt thì chạy trọn bài, cùng dịch vụ / model đã ghim
+```
+
+- Dịch vụ trả phí chỉ chạy khi có khóa trong biến môi trường; đặt **ngân sách dự án** (tiền API và credit Flow riêng,
+  bước 7) trước khi chạy — yêu cầu vượt ngân sách bị từ chối. Báo cáo ghi số lượt, số giây và chi phí ước tính.
+- `--lip lipsync_test` là **khẩu hình kiểm tra đồng bộ, không phải AI**: chỉ để thử chuỗi thời gian khi chưa có dịch vụ
+  hát nhép. Chỉ dùng được khi quản trị bật `[lipsync] test_provider = true`; không bật trên máy sản xuất.
+- Thời gian người dựng trong báo cáo tính từ nhật ký thao tác; khi chạy bằng công cụ này đó là thời gian máy chạy, không
+  phải thời gian người.
+
 ## 11. Xử lý sự cố
 
 | Hiện tượng | Nguyên nhân | Cách xử lý |
