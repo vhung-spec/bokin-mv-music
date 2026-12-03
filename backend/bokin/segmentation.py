@@ -111,11 +111,17 @@ def suggest_boundaries(duration: float, lines: list[dict], analysis: dict | None
         cuts.append((points[i], points[j]))
         j, k = i, k - 1
     cuts.reverse()
+    return label_segments([{"start": round(s, 3), "end": round(e, 3)} for s, e in cuts], timed)
 
+
+def label_segments(segs: list[dict], lines: list[dict]) -> list[dict]:
+    """Đặt nhãn đoạn (Intro / tên đoạn của câu bắt đầu trong cảnh / Nhạc dạo / Outro) và câu hát cho từng cảnh.
+    Gọi lại sau khi dời điểm cắt (vd. vào khoảng nghỉ của giọng) để nhãn khớp với câu thật sự nằm trong cảnh."""
+    timed = sorted([l for l in lines if l.get("start") is not None], key=lambda l: l["start"])
     first_line = timed[0]["start"] if timed else None
     last_line_end = (timed[-1].get("end") or timed[-1]["start"] + 2) if timed else None
-    out = []
-    for s, e in cuts:
+    for sg in segs:
+        s, e = sg["start"], sg["end"]
         inside = [l for l in timed if l["start"] < e - 0.05 and (l.get("end") or l["start"] + 2) > s + 0.05]
         starting = [l for l in timed if s - 0.05 <= l["start"] < e - 0.05]
         if starting:
@@ -124,12 +130,15 @@ def suggest_boundaries(duration: float, lines: list[dict], analysis: dict | None
             label = "Intro"
         elif last_line_end is not None and s >= last_line_end - 0.3:
             label = "Outro"
+        elif inside:  # cảnh nằm giữa một câu đang hát (câu bắt đầu ở cảnh trước)
+            label = inside[0].get("section") or "Lời hát"
         elif timed:
             label = "Nhạc dạo"
         else:
             label = "Đoạn nhạc"
-        out.append({"start": round(s, 3), "end": round(e, 3), "label": label, "line_ids": [l["id"] for l in inside]})
-    return out
+        sg["label"] = label
+        sg["line_ids"] = [l["id"] for l in inside]
+    return segs
 
 
 def retime_existing(n_scenes: int, duration: float, lines: list[dict], analysis: dict | None) -> list[dict]:

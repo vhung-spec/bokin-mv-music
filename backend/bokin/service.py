@@ -399,6 +399,7 @@ def segment_song(pid: str, count: int | None = None, replace: bool = True) -> li
             hi = segs[i + 1]["end"] - 0.5
             t = _voice_safe_cut(segs[i]["end"], regions, beats, lo, hi)
             segs[i]["end"] = segs[i + 1]["start"] = round(t, 3)
+        segmentation.label_segments(segs, lines)  # nhãn đoạn theo câu thật sự nằm trong cảnh sau khi dời
     with D().transaction():
         if replace:
             D().conn.execute("UPDATE scenes SET deleted=1, updated_at=? WHERE project_id=? AND deleted=0", (now(), pid))

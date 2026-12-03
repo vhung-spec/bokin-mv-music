@@ -1,0 +1,1214 @@
+{
+ "steps": [
+  {
+   "buoc": "Tạo dự án (mặc định 'Một ca sĩ hát nhép') + nhập bản thu + lời",
+   "giay": 1.2,
+   "duration": 145.4
+  },
+  {
+   "buoc": "Kiểm tra stem giọng khớp bản phối",
+   "giay": 1.2,
+   "ok": true,
+   "lech_ms": 0.0,
+   "chenh_do_dai": 0.0,
+   "tuong_quan": 0.978
+  },
+  {
+   "buoc": "Phân tích giọng thật + mốc câu bám giọng",
+   "giay": 0.6,
+   "nguon": "stem",
+   "tin_cay": "cao",
+   "het_dao_dau": 11.995,
+   "chu_ngan": 1,
+   "khoang_nghi": 15,
+   "cau_vao_cham": [
+    "Thư nhà mẹ viết đôi dòng con đ"
+   ]
+  },
+  {
+   "buoc": "Ảnh ca sĩ + khóa ca sĩ cấp dự án",
+   "giay": 107.2,
+   "so_anh": 2,
+   "khoa": true
+  },
+  {
+   "buoc": "Chia cảnh theo câu hát + nhạc dạo",
+   "giay": 0.1,
+   "so_canh": 22,
+   "tach_o_diem_nghi": [
+    [
+     "05",
+     true
+    ],
+    [
+     "14",
+     true
+    ],
+    [
+     "18",
+     true
+    ]
+   ],
+   "canh": [
+    [
+     "01",
+     0.0,
+     11.981,
+     "dao"
+    ],
+    [
+     "02",
+     11.981,
+     18.739,
+     "hat"
+    ],
+    [
+     "03",
+     18.739,
+     25.496,
+     "hat"
+    ],
+    [
+     "04",
+     25.496,
+     32.996,
+     "hat"
+    ],
+    [
+     "05",
+     32.996,
+     39.984,
+     "hat"
+    ],
+    [
+     "06",
+     39.984,
+     41.239,
+     "dao"
+    ],
+    [
+     "07",
+     41.239,
+     47.996,
+     "hat"
+    ],
+    [
+     "08",
+     47.996,
+     55.496,
+     "hat"
+    ],
+    [
+     "09",
+     55.496,
+     62.229,
+     "hat"
+    ],
+    [
+     "10",
+     62.229,
+     68.986,
+     "hat"
+    ],
+    [
+     "11",
+     68.986,
+     82.477,
+     "dao"
+    ],
+    [
+     "12",
+     82.477,
+     89.234,
+     "hat"
+    ],
+    [
+     "13",
+     89.234,
+     92.996,
+     "hat"
+    ],
+    [
+     "14",
+     92.996,
+     99.73,
+     "hat"
+    ],
+    [
+     "15",
+     99.73,
+     107.325,
+     "hat"
+    ],
+    [
+     "16",
+     107.325,
+     108.739,
+     "dao"
+    ],
+    [
+     "17",
+     108.739,
+     115.496,
+     "hat"
+    ],
+    [
+     "18",
+     115.496,
+     122.23,
+     "hat"
+    ],
+    [
+     "19",
+     122.23,
+     129.73,
+     "hat"
+    ],
+    [
+     "20",
+     129.73,
+     132.555,
+     "hat"
+    ],
+    [
+     "21",
+     132.555,
+     138.739,
+     "hat"
+    ],
+    [
+     "22",
+     138.739,
+     145.4,
+     "dao"
+    ]
+   ]
+  },
+  {
+   "buoc": "Phương án cảnh (cảnh hát: thấy rõ miệng ca sĩ)",
+   "giay": 2.3,
+   "canh_hat_co_yeu_cau_thay_mieng": 17,
+   "canh_hat": 17
+  },
+  {
+   "buoc": "Tạo + duyệt ảnh mọi cảnh",
+   "giay": 805.1,
+   "so_anh": 22,
+   "loi": 0,
+   "co_anh_ca_si": 22
+  },
+  {
+   "buoc": "Xuất nháp ảnh tĩnh (rà toàn bài)",
+   "giay": 24.2,
+   "file": "projects/pj_edd1499934/exports/me-oi-con-ve-roi-thi-diem-hat-nhep_nhap_20261203-044821.mp4"
+  },
+  {
+   "buoc": "Hát nhép cảnh hát + chuyển động cảnh dạo",
+   "giay": 74.7,
+   "canh_hat": 17,
+   "canh_dao": 5,
+   "loi": 0,
+   "uoc_tinh": 0.0,
+   "ban_ghi_luot": [
+    [
+     "02",
+     {
+      "tool": "lipsync_test",
+      "audio": {
+       "source": "vocal",
+       "start": 11.981,
+       "end": 18.739,
+       "file": "projects/pj_edd1499934/cache/audio_slices/vocal_9527e338ff_11.981_18.739.wav"
+      },
+      "frames": {
+       "start": 288,
+       "end": 450,
+       "fps": 24
+      }
+     }
+    ],
+    [
+     "03",
+     {
+      "tool": "lipsync_test",
+      "audio": {
+       "source": "vocal",
+       "start": 18.739,
+       "end": 25.496,
+       "file": "projects/pj_edd1499934/cache/audio_slices/vocal_9527e338ff_18.739_25.496.wav"
+      },
+      "frames": {
+       "start": 450,
+       "end": 612,
+       "fps": 24
+      }
+     }
+    ],
+    [
+     "04",
+     {
+      "tool": "lipsync_test",
+      "audio": {
+       "source": "vocal",
+       "start": 25.496,
+       "end": 32.996,
+       "file": "projects/pj_edd1499934/cache/audio_slices/vocal_9527e338ff_25.496_32.996.wav"
+      },
+      "frames": {
+       "start": 612,
+       "end": 792,
+       "fps": 24
+      }
+     }
+    ]
+   ]
+  },
+  {
+   "buoc": "Phân tích khẩu hình từng câu (tự động — gợi ý)",
+   "giay": 8.3,
+   "dat": 17,
+   "tong": 17,
+   "da_dich_khung": 0
+  },
+  {
+   "buoc": "Xuất MV 1080p24",
+   "giay": 58.3,
+   "file": "projects/pj_edd1499934/exports/me-oi-con-ve-roi-thi-diem-hat-nhep_mv_20261203-045008.mp4",
+   "dat": true,
+   "timing": {
+    "segments": 22,
+    "rendered": 22,
+    "reused": 0,
+    "seconds_segments": 51.24,
+    "seconds_total": 57.53
+   }
+  },
+  {
+   "buoc": "Xuất bộ dựng Premiere",
+   "giay": 4.1,
+   "file": "projects/pj_edd1499934/exports/me-oi-con-ve-roi-thi-diem-hat-nhep_premiere_20261203-045106.zip"
+  },
+  {
+   "buoc": "Lệch đầu/giữa/cuối trên bản xuất",
+   "giay": 14.1,
+   "ok": true,
+   "chenh_khung": 0,
+   "dong": [
+    [
+     "dau",
+     11.981,
+     0,
+     0.899
+    ],
+    [
+     "giua",
+     82.477,
+     0,
+     0.991
+    ],
+    [
+     "cuoi",
+     132.555,
+     0,
+     0.748
+    ]
+   ]
+  }
+ ],
+ "started": "2026-12-03 04:33:03",
+ "song": "bolero_tron",
+ "providers": {
+  "script": "template",
+  "image": "local_sd",
+  "lip": "lipsync_test",
+  "broll": "local_motion"
+ },
+ "project_id": "pj_edd1499934",
+ "audio_duration": 145.4,
+ "vocal_check": {
+  "mix_duration": 145.4,
+  "stem_duration": 145.4,
+  "duration_diff": 0.0,
+  "offset_ms": 0.0,
+  "correlation": 0.978,
+  "ok": true,
+  "message": "Giọng tách khớp bản phối: lệch +0 ms (dưới nửa khung hình 21 ms), chênh thời lượng +0.00 s, tương quan 0.98.",
+  "checked_at": "2026-12-03T04:33:05.876+00:00"
+ },
+ "voice": {
+  "source": "stem",
+  "confidence": "cao",
+  "intro_end": 11.995,
+  "outro_start": 138.4,
+  "sustains": [
+   {
+    "start": 135.395,
+    "end": 138.4
+   }
+  ],
+  "pauses": [
+   {
+    "start": 18.14,
+    "end": 19.025
+   },
+   {
+    "start": 25.17,
+    "end": 26.055
+   },
+   {
+    "start": 32.2,
+    "end": 33.085
+   },
+   {
+    "start": 39.23,
+    "end": 41.615
+   },
+   {
+    "start": 47.76,
+    "end": 48.645
+   },
+   {
+    "start": 54.79,
+    "end": 55.675
+   },
+   {
+    "start": 61.82,
+    "end": 62.705
+   },
+   {
+    "start": 68.85,
+    "end": 82.835
+   },
+   {
+    "start": 88.98,
+    "end": 89.865
+   },
+   {
+    "start": 92.35,
+    "end": 93.235
+   },
+   {
+    "start": 99.38,
+    "end": 100.265
+   },
+   {
+    "start": 106.41,
+    "end": 108.795
+   },
+   {
+    "start": 114.94,
+    "end": 115.825
+   },
+   {
+    "start": 121.97,
+    "end": 122.855
+   },
+   {
+    "start": 129.0,
+    "end": 129.885
+   }
+  ],
+  "fast": [
+   {
+    "start": 89.865,
+    "end": 92.265,
+    "rate": 6.67
+   }
+  ]
+ },
+ "tach_diem_nghi": [
+  [
+   "05",
+   true
+  ],
+  [
+   "14",
+   true
+  ],
+  [
+   "18",
+   true
+  ]
+ ],
+ "lipsync_takes": [
+  [
+   "02",
+   {
+    "take": 1,
+    "tool": "lipsync_test",
+    "tool_label": "Khẩu hình kiểm tra đồng bộ (KHÔNG phải AI — chỉ để thử mốc thời gian)",
+    "model": "khau-hinh-kiem-tra",
+    "base": {
+     "kind": "image",
+     "id": "im_8e60dc9dbc",
+     "image_version": 1
+    },
+    "audio": {
+     "source": "vocal",
+     "start": 11.981,
+     "end": 18.739,
+     "file": "projects/pj_edd1499934/cache/audio_slices/vocal_9527e338ff_11.981_18.739.wav"
+    },
+    "frames": {
+     "start": 288,
+     "end": 450,
+     "fps": 24
+    }
+   }
+  ],
+  [
+   "03",
+   {
+    "take": 1,
+    "tool": "lipsync_test",
+    "tool_label": "Khẩu hình kiểm tra đồng bộ (KHÔNG phải AI — chỉ để thử mốc thời gian)",
+    "model": "khau-hinh-kiem-tra",
+    "base": {
+     "kind": "image",
+     "id": "im_016a37acc9",
+     "image_version": 1
+    },
+    "audio": {
+     "source": "vocal",
+     "start": 18.739,
+     "end": 25.496,
+     "file": "projects/pj_edd1499934/cache/audio_slices/vocal_9527e338ff_18.739_25.496.wav"
+    },
+    "frames": {
+     "start": 450,
+     "end": 612,
+     "fps": 24
+    }
+   }
+  ],
+  [
+   "04",
+   {
+    "take": 1,
+    "tool": "lipsync_test",
+    "tool_label": "Khẩu hình kiểm tra đồng bộ (KHÔNG phải AI — chỉ để thử mốc thời gian)",
+    "model": "khau-hinh-kiem-tra",
+    "base": {
+     "kind": "image",
+     "id": "im_bbc1a86cac",
+     "image_version": 1
+    },
+    "audio": {
+     "source": "vocal",
+     "start": 25.496,
+     "end": 32.996,
+     "file": "projects/pj_edd1499934/cache/audio_slices/vocal_9527e338ff_25.496_32.996.wav"
+    },
+    "frames": {
+     "start": 612,
+     "end": 792,
+     "fps": 24
+    }
+   }
+  ],
+  [
+   "05",
+   {
+    "take": 1,
+    "tool": "lipsync_test",
+    "tool_label": "Khẩu hình kiểm tra đồng bộ (KHÔNG phải AI — chỉ để thử mốc thời gian)",
+    "model": "khau-hinh-kiem-tra",
+    "base": {
+     "kind": "image",
+     "id": "im_61ce3a1231",
+     "image_version": 1
+    },
+    "audio": {
+     "source": "vocal",
+     "start": 32.996,
+     "end": 39.984,
+     "file": "projects/pj_edd1499934/cache/audio_slices/vocal_9527e338ff_32.996_39.984.wav"
+    },
+    "frames": {
+     "start": 792,
+     "end": 960,
+     "fps": 24
+    }
+   }
+  ],
+  [
+   "07",
+   {
+    "take": 1,
+    "tool": "lipsync_test",
+    "tool_label": "Khẩu hình kiểm tra đồng bộ (KHÔNG phải AI — chỉ để thử mốc thời gian)",
+    "model": "khau-hinh-kiem-tra",
+    "base": {
+     "kind": "image",
+     "id": "im_257f07dc37",
+     "image_version": 1
+    },
+    "audio": {
+     "source": "vocal",
+     "start": 41.239,
+     "end": 47.996,
+     "file": "projects/pj_edd1499934/cache/audio_slices/vocal_9527e338ff_41.239_47.996.wav"
+    },
+    "frames": {
+     "start": 990,
+     "end": 1152,
+     "fps": 24
+    }
+   }
+  ],
+  [
+   "08",
+   {
+    "take": 1,
+    "tool": "lipsync_test",
+    "tool_label": "Khẩu hình kiểm tra đồng bộ (KHÔNG phải AI — chỉ để thử mốc thời gian)",
+    "model": "khau-hinh-kiem-tra",
+    "base": {
+     "kind": "image",
+     "id": "im_e8439a33bd",
+     "image_version": 1
+    },
+    "audio": {
+     "source": "vocal",
+     "start": 47.996,
+     "end": 55.496,
+     "file": "projects/pj_edd1499934/cache/audio_slices/vocal_9527e338ff_47.996_55.496.wav"
+    },
+    "frames": {
+     "start": 1152,
+     "end": 1332,
+     "fps": 24
+    }
+   }
+  ],
+  [
+   "09",
+   {
+    "take": 1,
+    "tool": "lipsync_test",
+    "tool_label": "Khẩu hình kiểm tra đồng bộ (KHÔNG phải AI — chỉ để thử mốc thời gian)",
+    "model": "khau-hinh-kiem-tra",
+    "base": {
+     "kind": "image",
+     "id": "im_b130dba05a",
+     "image_version": 1
+    },
+    "audio": {
+     "source": "vocal",
+     "start": 55.496,
+     "end": 62.229,
+     "file": "projects/pj_edd1499934/cache/audio_slices/vocal_9527e338ff_55.496_62.229.wav"
+    },
+    "frames": {
+     "start": 1332,
+     "end": 1493,
+     "fps": 24
+    }
+   }
+  ],
+  [
+   "10",
+   {
+    "take": 1,
+    "tool": "lipsync_test",
+    "tool_label": "Khẩu hình kiểm tra đồng bộ (KHÔNG phải AI — chỉ để thử mốc thời gian)",
+    "model": "khau-hinh-kiem-tra",
+    "base": {
+     "kind": "image",
+     "id": "im_7372c90c0a",
+     "image_version": 1
+    },
+    "audio": {
+     "source": "vocal",
+     "start": 62.229,
+     "end": 68.986,
+     "file": "projects/pj_edd1499934/cache/audio_slices/vocal_9527e338ff_62.229_68.986.wav"
+    },
+    "frames": {
+     "start": 1493,
+     "end": 1656,
+     "fps": 24
+    }
+   }
+  ],
+  [
+   "12",
+   {
+    "take": 1,
+    "tool": "lipsync_test",
+    "tool_label": "Khẩu hình kiểm tra đồng bộ (KHÔNG phải AI — chỉ để thử mốc thời gian)",
+    "model": "khau-hinh-kiem-tra",
+    "base": {
+     "kind": "image",
+     "id": "im_a19252f89c",
+     "image_version": 1
+    },
+    "audio": {
+     "source": "vocal",
+     "start": 82.477,
+     "end": 89.234,
+     "file": "projects/pj_edd1499934/cache/audio_slices/vocal_9527e338ff_82.477_89.234.wav"
+    },
+    "frames": {
+     "start": 1979,
+     "end": 2142,
+     "fps": 24
+    }
+   }
+  ],
+  [
+   "13",
+   {
+    "take": 1,
+    "tool": "lipsync_test",
+    "tool_label": "Khẩu hình kiểm tra đồng bộ (KHÔNG phải AI — chỉ để thử mốc thời gian)",
+    "model": "khau-hinh-kiem-tra",
+    "base": {
+     "kind": "image",
+     "id": "im_1438512b7e",
+     "image_version": 1
+    },
+    "audio": {
+     "source": "vocal",
+     "start": 89.234,
+     "end": 92.996,
+     "file": "projects/pj_edd1499934/cache/audio_slices/vocal_9527e338ff_89.234_92.996.wav"
+    },
+    "frames": {
+     "start": 2142,
+     "end": 2232,
+     "fps": 24
+    }
+   }
+  ],
+  [
+   "14",
+   {
+    "take": 1,
+    "tool": "lipsync_test",
+    "tool_label": "Khẩu hình kiểm tra đồng bộ (KHÔNG phải AI — chỉ để thử mốc thời gian)",
+    "model": "khau-hinh-kiem-tra",
+    "base": {
+     "kind": "image",
+     "id": "im_b6e7122f12",
+     "image_version": 1
+    },
+    "audio": {
+     "source": "vocal",
+     "start": 92.996,
+     "end": 99.73,
+     "file": "projects/pj_edd1499934/cache/audio_slices/vocal_9527e338ff_92.996_99.730.wav"
+    },
+    "frames": {
+     "start": 2232,
+     "end": 2394,
+     "fps": 24
+    }
+   }
+  ],
+  [
+   "15",
+   {
+    "take": 1,
+    "tool": "lipsync_test",
+    "tool_label": "Khẩu hình kiểm tra đồng bộ (KHÔNG phải AI — chỉ để thử mốc thời gian)",
+    "model": "khau-hinh-kiem-tra",
+    "base": {
+     "kind": "image",
+     "id": "im_30864f3d77",
+     "image_version": 1
+    },
+    "audio": {
+     "source": "vocal",
+     "start": 99.73,
+     "end": 107.325,
+     "file": "projects/pj_edd1499934/cache/audio_slices/vocal_9527e338ff_99.730_107.325.wav"
+    },
+    "frames": {
+     "start": 2394,
+     "end": 2576,
+     "fps": 24
+    }
+   }
+  ],
+  [
+   "17",
+   {
+    "take": 1,
+    "tool": "lipsync_test",
+    "tool_label": "Khẩu hình kiểm tra đồng bộ (KHÔNG phải AI — chỉ để thử mốc thời gian)",
+    "model": "khau-hinh-kiem-tra",
+    "base": {
+     "kind": "image",
+     "id": "im_5bfd1f3730",
+     "image_version": 1
+    },
+    "audio": {
+     "source": "vocal",
+     "start": 108.739,
+     "end": 115.496,
+     "file": "projects/pj_edd1499934/cache/audio_slices/vocal_9527e338ff_108.739_115.496.wav"
+    },
+    "frames": {
+     "start": 2610,
+     "end": 2772,
+     "fps": 24
+    }
+   }
+  ],
+  [
+   "18",
+   {
+    "take": 1,
+    "tool": "lipsync_test",
+    "tool_label": "Khẩu hình kiểm tra đồng bộ (KHÔNG phải AI — chỉ để thử mốc thời gian)",
+    "model": "khau-hinh-kiem-tra",
+    "base": {
+     "kind": "image",
+     "id": "im_0e03552584",
+     "image_version": 1
+    },
+    "audio": {
+     "source": "vocal",
+     "start": 115.496,
+     "end": 122.23,
+     "file": "projects/pj_edd1499934/cache/audio_slices/vocal_9527e338ff_115.496_122.230.wav"
+    },
+    "frames": {
+     "start": 2772,
+     "end": 2934,
+     "fps": 24
+    }
+   }
+  ],
+  [
+   "19",
+   {
+    "take": 1,
+    "tool": "lipsync_test",
+    "tool_label": "Khẩu hình kiểm tra đồng bộ (KHÔNG phải AI — chỉ để thử mốc thời gian)",
+    "model": "khau-hinh-kiem-tra",
+    "base": {
+     "kind": "image",
+     "id": "im_44990677f8",
+     "image_version": 1
+    },
+    "audio": {
+     "source": "vocal",
+     "start": 122.23,
+     "end": 129.73,
+     "file": "projects/pj_edd1499934/cache/audio_slices/vocal_9527e338ff_122.230_129.730.wav"
+    },
+    "frames": {
+     "start": 2934,
+     "end": 3114,
+     "fps": 24
+    }
+   }
+  ],
+  [
+   "20",
+   {
+    "take": 1,
+    "tool": "lipsync_test",
+    "tool_label": "Khẩu hình kiểm tra đồng bộ (KHÔNG phải AI — chỉ để thử mốc thời gian)",
+    "model": "khau-hinh-kiem-tra",
+    "base": {
+     "kind": "image",
+     "id": "im_6a2114c484",
+     "image_version": 1
+    },
+    "audio": {
+     "source": "vocal",
+     "start": 129.73,
+     "end": 132.555,
+     "file": "projects/pj_edd1499934/cache/audio_slices/vocal_9527e338ff_129.730_132.555.wav"
+    },
+    "frames": {
+     "start": 3114,
+     "end": 3181,
+     "fps": 24
+    }
+   }
+  ],
+  [
+   "21",
+   {
+    "take": 1,
+    "tool": "lipsync_test",
+    "tool_label": "Khẩu hình kiểm tra đồng bộ (KHÔNG phải AI — chỉ để thử mốc thời gian)",
+    "model": "khau-hinh-kiem-tra",
+    "base": {
+     "kind": "image",
+     "id": "im_6e5f9f992d",
+     "image_version": 1
+    },
+    "audio": {
+     "source": "vocal",
+     "start": 132.555,
+     "end": 138.739,
+     "file": "projects/pj_edd1499934/cache/audio_slices/vocal_9527e338ff_132.555_138.739.wav"
+    },
+    "frames": {
+     "start": 3181,
+     "end": 3330,
+     "fps": 24
+    }
+   }
+  ]
+ ],
+ "per_line": [
+  {
+   "canh": "02",
+   "tu": 11.981,
+   "den": 18.739,
+   "loi": "Quê nghèo khói bếp chiều buông mẹ ngồi vá áo đợi con đi về",
+   "verdict": "ok",
+   "lag_frames": 0,
+   "corr": 0.982,
+   "dich_khung": 0
+  },
+  {
+   "canh": "03",
+   "tu": 18.739,
+   "den": 25.496,
+   "loi": "Hàng cau trước ngõ nghiêng nghiêng bao mùa lúa chín mẹ thêm ",
+   "verdict": "ok",
+   "lag_frames": 0,
+   "corr": 0.991,
+   "dich_khung": 0
+  },
+  {
+   "canh": "04",
+   "tu": 25.496,
+   "den": 32.996,
+   "loi": "Con đi xa xứ đã lâu phố đông đèn sáng mà sao lạnh lòng",
+   "verdict": "ok",
+   "lag_frames": 0,
+   "corr": 0.989,
+   "dich_khung": 0
+  },
+  {
+   "canh": "05",
+   "tu": 32.996,
+   "den": 39.984,
+   "loi": "Đêm đêm nghe tiếng ru buồn ầu ơ câu hát mẹ ru thuở nào",
+   "verdict": "ok",
+   "lag_frames": 0,
+   "corr": 0.988,
+   "dich_khung": 0
+  },
+  {
+   "canh": "07",
+   "tu": 41.239,
+   "den": 47.996,
+   "loi": "Mẹ ơi con nhớ quê nhà nhớ con sông nhỏ nhớ hàng tre xanh",
+   "verdict": "ok",
+   "lag_frames": 0,
+   "corr": 0.988,
+   "dich_khung": 0
+  },
+  {
+   "canh": "08",
+   "tu": 47.996,
+   "den": 55.496,
+   "loi": "Nhớ mâm cơm mẹ chờ con chén canh rau đắng nồi cơm khói chiều",
+   "verdict": "ok",
+   "lag_frames": 0,
+   "corr": 0.992,
+   "dich_khung": 0
+  },
+  {
+   "canh": "09",
+   "tu": 55.496,
+   "den": 62.229,
+   "loi": "Bao năm lưu lạc phương xa giấc mơ con vẫn thấy nhà mình thôi",
+   "verdict": "ok",
+   "lag_frames": 0,
+   "corr": 0.991,
+   "dich_khung": 0
+  },
+  {
+   "canh": "10",
+   "tu": 62.229,
+   "den": 68.986,
+   "loi": "Mai này con sẽ trở về bên hiên mẹ đợi con về mẹ ơi",
+   "verdict": "ok",
+   "lag_frames": 0,
+   "corr": 0.982,
+   "dich_khung": 0
+  },
+  {
+   "canh": "12",
+   "tu": 82.477,
+   "den": 89.234,
+   "loi": "Sân đình trăng sáng năm xưa bạn bè con trẻ giờ đi khắp nơi",
+   "verdict": "ok",
+   "lag_frames": 0,
+   "corr": 0.989,
+   "dich_khung": 0
+  },
+  {
+   "canh": "13",
+   "tu": 89.234,
+   "den": 92.996,
+   "loi": "Xe qua phố thị ngược xuôi con mang câu hát quê mình đi khắp ",
+   "verdict": "ok",
+   "lag_frames": 0,
+   "corr": 0.978,
+   "dich_khung": 0
+  },
+  {
+   "canh": "14",
+   "tu": 92.996,
+   "den": 99.73,
+   "loi": "Thư nhà mẹ viết đôi dòng con đọc mà thấy mắt mình rưng rưng",
+   "verdict": "ok",
+   "lag_frames": 0,
+   "corr": 0.977,
+   "dich_khung": 0
+  },
+  {
+   "canh": "15",
+   "tu": 99.73,
+   "den": 107.325,
+   "loi": "Tết này con hứa với lòng mua vé về sớm thăm vườn mẹ xưa",
+   "verdict": "ok",
+   "lag_frames": 0,
+   "corr": 0.998,
+   "dich_khung": 0
+  },
+  {
+   "canh": "17",
+   "tu": 108.739,
+   "den": 115.496,
+   "loi": "Mẹ ơi con nhớ quê nhà nhớ con sông nhỏ nhớ hàng tre xanh",
+   "verdict": "ok",
+   "lag_frames": 0,
+   "corr": 0.987,
+   "dich_khung": 0
+  },
+  {
+   "canh": "18",
+   "tu": 115.496,
+   "den": 122.23,
+   "loi": "Nhớ mâm cơm mẹ chờ con chén canh rau đắng nồi cơm khói chiều",
+   "verdict": "ok",
+   "lag_frames": 0,
+   "corr": 0.991,
+   "dich_khung": 0
+  },
+  {
+   "canh": "19",
+   "tu": 122.23,
+   "den": 129.73,
+   "loi": "Bao năm lưu lạc phương xa giấc mơ con vẫn thấy nhà mình thôi",
+   "verdict": "ok",
+   "lag_frames": 0,
+   "corr": 0.991,
+   "dich_khung": 0
+  },
+  {
+   "canh": "20",
+   "tu": 129.73,
+   "den": 132.555,
+   "loi": "Mẹ ơi con đã về rồi bên mâm cơm nhỏ mẹ ơi con về",
+   "verdict": "ok",
+   "lag_frames": 0,
+   "corr": 0.983,
+   "dich_khung": 0
+  },
+  {
+   "canh": "21",
+   "tu": 132.555,
+   "den": 138.739,
+   "loi": "Mẹ ơi con đã về rồi bên mâm cơm nhỏ mẹ ơi con về",
+   "verdict": "ok",
+   "lag_frames": 0,
+   "corr": 0.749,
+   "dich_khung": 0
+  }
+ ],
+ "export": {
+  "id": "ex_51b8e48077",
+  "path": "projects/pj_edd1499934/exports/me-oi-con-ve-roi-thi-diem-hat-nhep_mv_20261203-045008.mp4",
+  "report": {
+   "ok": true,
+   "checks": [
+    {
+     "name": "Kích thước",
+     "ok": true,
+     "detail": "1920×1080"
+    },
+    {
+     "name": "Tốc độ khung hình",
+     "ok": true,
+     "detail": "24.0 fps"
+    },
+    {
+     "name": "Codec hình",
+     "ok": true,
+     "detail": "h264 High yuv420p"
+    },
+    {
+     "name": "Codec tiếng",
+     "ok": true,
+     "detail": "aac 48000 Hz"
+    },
+    {
+     "name": "Lệch hình/nhạc ≤ 1 khung",
+     "ok": true,
+     "detail": "hình 145.4167s, nhạc gốc 145.4000s, lệch 16.7 ms (0.40 khung)"
+    },
+    {
+     "name": "Tiếng trong MP4 đủ dài",
+     "ok": true,
+     "detail": "luồng tiếng 145.4000s"
+    }
+   ],
+   "probe": {
+    "duration": 145.416667,
+    "has_video": true,
+    "has_audio": true,
+    "width": 1920,
+    "height": 1080,
+    "fps": 24.0,
+    "avg_fps": 24.0,
+    "video_codec": "h264",
+    "pix_fmt": "yuv420p",
+    "profile": "High",
+    "nb_frames": 3490,
+    "video_duration": 145.416667,
+    "audio_codec": "aac",
+    "audio_duration": 145.4,
+    "sample_rate": 48000,
+    "channels": 2
+   },
+   "video_duration": 145.4167,
+   "timing": {
+    "segments": 22,
+    "rendered": 22,
+    "reused": 0,
+    "seconds_segments": 51.24,
+    "seconds_total": 57.53
+   },
+   "warnings": [
+    "Cảnh 10: clip hát nhép ngắn hơn cảnh 0.04s — tạo lại hoặc tách cảnh ở điểm nghỉ (nút 'Tách ở điểm nghỉ')",
+    "Cảnh 12: clip hát nhép ngắn hơn cảnh 0.04s — tạo lại hoặc tách cảnh ở điểm nghỉ (nút 'Tách ở điểm nghỉ')",
+    "Cảnh 21: clip hát nhép ngắn hơn cảnh 0.04s — tạo lại hoặc tách cảnh ở điểm nghỉ (nút 'Tách ở điểm nghỉ')"
+   ],
+   "size_mb": 33.75,
+   "aspect": "16:9",
+   "karaoke": false,
+   "srt": "projects/pj_edd1499934/exports/me-oi-con-ve-roi-thi-diem-hat-nhep_mv_20261203-045008.srt"
+  }
+ },
+ "drift": {
+  "checked_at": "2026-12-03T04:51:23.659+00:00",
+  "export_id": "ex_51b8e48077",
+  "rows": [
+   {
+    "position": "dau",
+    "scene_id": "sc_afb31729db",
+    "start": 11.981,
+    "source": "ban_xuat",
+    "lag_frames": 0,
+    "corr": 0.899,
+    "verdict": "ok",
+    "message": "Khớp môi tốt (tương quan 0.90, lệch +1 ms ≈ 0 khung) — không cần dịch clip."
+   },
+   {
+    "position": "giua",
+    "scene_id": "sc_b00534e3a8",
+    "start": 82.477,
+    "source": "ban_xuat",
+    "lag_frames": 0,
+    "corr": 0.991,
+    "verdict": "ok",
+    "message": "Khớp môi tốt (tương quan 0.99, lệch -1 ms ≈ 0 khung) — không cần dịch clip."
+   },
+   {
+    "position": "cuoi",
+    "scene_id": "sc_18e00e7ace",
+    "start": 132.555,
+    "source": "ban_xuat",
+    "lag_frames": 0,
+    "corr": 0.748,
+    "verdict": "ok",
+    "message": "Khớp môi tốt (tương quan 0.75, lệch +3 ms ≈ 0 khung) — không cần dịch clip."
+   }
+  ],
+  "drift_frames": 0,
+  "ok": true
+ },
+ "ky_thuat": {
+  "file": "/home/user/bokin-mv-music/data/pilot/projects/pj_edd1499934/exports/me-oi-con-ve-roi-thi-diem-hat-nhep_mv_20261203-045008.mp4",
+  "kich_thuoc_MB": 33.8,
+  "video": "h264 1920x1080 24fps",
+  "audio": "aac 48000Hz 2ch",
+  "so_khung": 3490,
+  "do_dai_video": 145.417,
+  "do_dai_ban_thu": 145.4,
+  "chenh_do_dai_giay": 0.017,
+  "chenh_do_dai_khung": 0.4,
+  "am_thanh_so_voi_ban_thu": {
+   "lech_ms": 0.0,
+   "tuong_quan": 1.0,
+   "chenh_do_dai": 0.008
+  },
+  "dat": true
+ },
+ "premiere": {
+  "file": "/home/user/bokin-mv-music/data/pilot/projects/pj_edd1499934/exports/me-oi-con-ve-roi-thi-diem-hat-nhep_premiere_20261203-045106.zip",
+  "so_file": 30,
+  "xml": "me-oi-con-ve-roi-thi-diem-hat-nhep_premiere_20261203-045106/timeline_premiere.xml",
+  "clip_trong_xml": 22,
+  "dong_csv": 22,
+  "media_thieu": [],
+  "nhac_goc": true,
+  "duong_dan_mau": [
+   "file:///home/user/bokin-mv-music/data/pilot/projects/pj_edd1499934/exports/me-oi-con-ve-roi-thi-diem-hat-nhep_premiere_20261203-045106/01_sc_5a789794e3.mp4",
+   "file:///home/user/bokin-mv-music/data/pilot/projects/pj_edd1499934/exports/me-oi-con-ve-roi-thi-diem-hat-nhep_premiere_20261203-045106/02_sc_afb31729db.mp4"
+  ],
+  "noi_lai_media": {
+   "co_script": true,
+   "so_duong_dan": 23,
+   "thieu_sau_khi_noi": []
+  },
+  "dat": true
+ },
+ "pilot": {
+  "project_id": "pj_edd1499934",
+  "ten": "Mẹ Ơi Con Về Rồi — thí điểm hát nhép",
+  "luot_tao": {
+   "anh": 22,
+   "video": 5,
+   "hat_nhep": 17,
+   "loi": 0
+  },
+  "giay_video_tra_phi": 0,
+  "giay_ai_trong_ban_cuoi": 0.0,
+  "giay_hat_nhep_trong_ban_cuoi": 110.62,
+  "giay_hat_nhep_ai_trong_ban_cuoi": 0.0,
+  "giay_ban_cuoi": 145.42,
+  "ban_cuoi": "ex_51b8e48077",
+  "ty_le_ai_dung_tren_tra_phi": null,
+  "tien_api": {
+   "uoc_tinh": 0.0,
+   "da_xac_minh": 0.0,
+   "don_vi": "USD"
+  },
+  "credit_flow": {
+   "uoc_tinh": 0.0,
+   "luot_video": 0,
+   "luot_anh": 0
+  },
+  "thoi_gian_nguoi_dung_phut": 18.1,
+  "so_phien_thao_tac": 1,
+  "theo_nguoi": {
+   "thi_diem": 18.1
+  },
+  "ghi_chu": "Tiền API là ƯỚC TÍNH theo đơn giá cấu hình (gồm lượt lỗi), chưa đối chiếu hóa đơn; credit Flow ước tính theo [pricing.flow_credits]. Thời gian người dựng chỉ tính khoảng giữa các thao tác ghi nhật ký (nghỉ > 15 phút là phiên mới), không tính thời gian chỉ xem/nghe."
+ },
+ "tong_giay": 1113.4
+}

@@ -97,6 +97,8 @@ def test_voice_sections_snap_and_split(client):
         owner = next(s for s in sc if s["start"] <= mid < s["end"])
         assert owner["data"]["section"] == "hat", (r, owner["start"], owner["end"])
 
+    # nhãn đoạn đặt lại sau khi dời điểm cắt: cảnh đang hát không bao giờ mang nhãn "Nhạc dạo"
+    assert not [s["label"] for s in sung if s["label"] in ("Nhạc dạo", "Intro", "Outro")], [s["label"] for s in sc]
     # không điểm cắt nào rơi giữa một chữ đang hát (dời khỏi phách nếu phách rơi vào chữ)
     syl_all = [(x["onset"], x["offset"]) for line in t["lines"] for x in line["syllables"]]
     for x in sc[:-1]:
@@ -115,3 +117,32 @@ def test_voice_sections_snap_and_split(client):
     syl = [(x["onset"], x["offset"]) for line in t["lines"] for x in line["syllables"]]
     for c in cuts:
         assert not any(a + 0.02 < c < b - 0.02 for a, b in syl), f"cắt giữa chữ ở {c}"
+
+
+def test_full_song_labels_and_cuts(client):
+    """Bài Bolero trọn bài (samples/bolero_tron): dạo 12 s, gian tấu 14 s, câu nhanh, chữ ngân cuối.
+    Sau khi dời điểm cắt vào khoảng nghỉ: nhãn đoạn khớp câu thật sự trong cảnh, không cắt giữa chữ."""
+    bt = ROOT / "samples" / "bolero_tron"
+    t = json.loads((bt / "truth.json").read_text())
+    pid = client.post("/api/projects", json={"name": "Bolero trọn bài", "brief": {"idea": "mẹ chờ con"}}).json()["project"]["id"]
+    with open(bt / "mix.mp3", "rb") as f:
+        client.post(f"/api/projects/{pid}/audio", files={"file": ("mix.mp3", f, "audio/mpeg")})
+    client.put(f"/api/projects/{pid}/lyrics", json={"raw": (bt / "lyrics.lrc").read_text()})
+    with open(bt / "vocal.wav", "rb") as f:
+        client.post(f"/api/projects/{pid}/audio/vocal", files={"file": ("vocal.wav", f, "audio/wav")})
+    assert client.post(f"/api/projects/{pid}/audio/vocal/check").json()["project"]["audio"]["vocal_check"]["ok"]
+    client.post(f"/api/projects/{pid}/audio/voice")
+    lines = client.post(f"/api/projects/{pid}/lyrics/snap-voice").json()["project"]["lyrics"]["lines"]
+    late = next(x for x in lines if abs(x["start"] - t["late_line"]["voice_start"]) < 0.05)
+    assert late["late"]
+    sc = client.post(f"/api/projects/{pid}/scenes/segment", json={}).json()["scenes"]
+    syl = [(x["onset"], x["offset"]) for line in t["lines"] for x in line["syllables"]]
+    for x in sc[:-1]:
+        assert not any(a + 0.02 < x["end"] < b - 0.02 for a, b in syl), f"điểm cắt {x['end']} rơi giữa chữ"
+    for x in sc:
+        if x["data"]["section"] == "hat":
+            assert x["label"] not in ("Nhạc dạo", "Intro", "Outro"), (x["start"], x["end"], x["label"])
+    # gian tấu giữa bài (68,8–82,8 s) là cảnh dạo, không hát nhép
+    mid = next(x for x in sc if x["start"] <= 75 < x["end"])
+    assert mid["data"]["section"] == "dao" and mid["label"] == "Nhạc dạo" and not mid["data"].get("lipsync")
+    assert sc[0]["label"] == "Intro" and sc[-1]["label"] == "Outro"
