@@ -124,15 +124,18 @@ def pilot_report(pid: str, idle_minutes: float = 15.0) -> dict:
     paid_sec = sum(float((j.get("request") or {}).get("duration") or 0) for j in sent if j["kind"] == "video" and j["paid"])
     final = db.one("exports", "project_id=? AND kind='final' ORDER BY created_at DESC", (pid,))
     fps = int((p.get("settings") or {}).get("fps") or 24)
-    ai_frames, lip_frames, total_frames = 0, 0, 0
+    ai_frames, lip_frames, lip_ai_frames, total_frames = 0, 0, 0, 0
     for e in (final.get("snapshot") or []) if final else []:
         total_frames += int(e.get("frames") or 0)
         if e.get("kind") == "clip" and e.get("clip_id"):
             c = db.get("clips", e["clip_id"])
-            if c and c.get("source") == "ai":
-                ai_frames += int(e["frames"])
-                if (c.get("params") or {}).get("lipsync"):
-                    lip_frames += int(e["frames"])
+            if not c:
+                continue
+            is_ai = c.get("source") == "ai"
+            is_lip = bool((c.get("params") or {}).get("lipsync"))
+            ai_frames += int(e["frames"]) if is_ai else 0
+            lip_frames += int(e["frames"]) if is_lip else 0
+            lip_ai_frames += int(e["frames"]) if is_ai and is_lip else 0
     flow_clips = [c for c in db.all("clips", "project_id=?", (pid,)) if c.get("provider") in S.FLOW_PROVIDERS]
     b = S.budget_status(pid)
     rows = db.all("audit", "project_id=?", (pid,), order="at") if _has_table("audit") else []
@@ -154,6 +157,7 @@ def pilot_report(pid: str, idle_minutes: float = 15.0) -> dict:
     return {"project_id": pid, "ten": p["name"], "luot_tao": gen,
             "giay_video_tra_phi": round(paid_sec, 1),
             "giay_ai_trong_ban_cuoi": round(ai_frames / fps, 2), "giay_hat_nhep_trong_ban_cuoi": round(lip_frames / fps, 2),
+            "giay_hat_nhep_ai_trong_ban_cuoi": round(lip_ai_frames / fps, 2),
             "giay_ban_cuoi": round(total_frames / fps, 2), "ban_cuoi": final["id"] if final else None,
             "ty_le_ai_dung_tren_tra_phi": round((ai_frames / fps) / paid_sec, 3) if paid_sec else None,
             "tien_api": {"uoc_tinh": b["spent"], "da_xac_minh": b["spent_verified"], "don_vi": b["currency"]},

@@ -97,6 +97,13 @@ def test_voice_sections_snap_and_split(client):
         owner = next(s for s in sc if s["start"] <= mid < s["end"])
         assert owner["data"]["section"] == "hat", (r, owner["start"], owner["end"])
 
+    # không điểm cắt nào rơi giữa một chữ đang hát (dời khỏi phách nếu phách rơi vào chữ)
+    syl_all = [(x["onset"], x["offset"]) for line in t["lines"] for x in line["syllables"]]
+    for x in sc[:-1]:
+        c = x["end"]
+        assert not any(a + 0.02 < c < b - 0.02 for a, b in syl_all), f"điểm cắt {c} rơi giữa chữ"
+        assert not any(r["start"] + 0.02 < c < r["end"] - 0.02 for r in v["regions"]), f"điểm cắt {c} giữa vùng hát"
+
     # tách cảnh hát dài ở khoảng nghỉ (không cắt giữa chữ)
     longest = max(sung, key=lambda s: s["end"] - s["start"])
     max_len = max(2.5, (longest["end"] - longest["start"]) / 2 + 0.2)

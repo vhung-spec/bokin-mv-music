@@ -35,6 +35,8 @@ C: httpx.Client | None = None
 SONGS = {
     "lipsync_test": {"mix": "lipsync_test/mix.mp3", "lrc": "lipsync_test/lyrics.lrc", "stem": "lipsync_test/vocal.wav",
                      "title": "Bên Hiên Mẹ Chờ (bài thử hát nhép)"},
+    "bolero_tron": {"mix": "bolero_tron/mix.mp3", "lrc": "bolero_tron/lyrics.lrc", "stem": "bolero_tron/vocal.wav",
+                    "title": "Mẹ Ơi Con Về Rồi"},
     "que_nha_4phut": {"mix": "que_nha_4phut.mp3", "lrc": "que_nha_4phut.lrc", "stem": None, "title": "Quê Nhà"},
     "me_oi_con_ve_57s": {"mix": "me_oi_con_ve_57s.mp3", "lrc": "me_oi_con_ve_57s.lrc", "stem": None, "title": "Mẹ Ơi Con Về"},
 }
@@ -107,6 +109,7 @@ def main():
     ap.add_argument("--broll", default="local_motion", help="dịch vụ chuyển động cho cảnh nhạc dạo")
     ap.add_argument("--ref-server", default="http://127.0.0.1:8082")
     ap.add_argument("--scenes", type=int, default=0, help="số cảnh (0 = tự gợi ý)")
+    ap.add_argument("--max-lip", type=float, default=8.0, help="cảnh hát dài hơn -> tách ở điểm nghỉ (giới hạn model hát nhép)")
     ap.add_argument("--out", default=None)
     ap.add_argument("--user", default="thi_diem")
     ap.add_argument("--password-env", default="BOKIN_PILOT_PASSWORD", help="mật khẩu đọc từ biến môi trường")
@@ -179,13 +182,20 @@ def main():
             api("POST", f"/api/projects/{pid}/refs", files={"file": (p.name, f, "image/png")},
                 data={"entity_type": "character", "entity_key": "ca_si", "label": "Ca sĩ chính" if i == 0 else "Ca sĩ — góc nghiêng"})
     st = api("POST", f"/api/projects/{pid}/singer", json={"name": "Ca sĩ chính", "locked": True})
+    singer_refs = {r["id"] for r in st["refs"] if r["entity_key"] == "ca_si"}
     step("Ảnh ca sĩ + khóa ca sĩ cấp dự án", t, so_anh=len(SINGER_PROMPTS), khoa=st["project"]["settings"]["singer"]["locked"])
 
     # 3) chia cảnh theo câu hát + nhạc dạo; phương án cảnh
     t = time.time()
     st = api("POST", f"/api/projects/{pid}/scenes/segment", json={"count": a.scenes} if a.scenes else {})
+    split = []
+    for x in [x for x in st["scenes"] if x["data"]["section"] == "hat" and x["end"] - x["start"] > a.max_lip + 0.05]:
+        r = C.post(f"/api/projects/{pid}/scenes/{x['id']}/split-pause", json={"max_len": a.max_lip})  # type: ignore[union-attr]
+        split.append((x["number"], r.status_code == 200))
+    st = state(pid) if split else st
     sc = st["scenes"]
-    step("Chia cảnh theo câu hát + nhạc dạo", t, so_canh=len(sc),
+    REPORT["tach_diem_nghi"] = split
+    step("Chia cảnh theo câu hát + nhạc dạo", t, so_canh=len(sc), tach_o_diem_nghi=split,
          canh=[(s["number"], s["start"], s["end"], s["data"]["section"]) for s in sc])
     t = time.time()
     j = api("POST", f"/api/projects/{pid}/script/scenes", json={"provider": a.script, "idempotency_key": key(), "n": 2})
@@ -212,8 +222,7 @@ def main():
             api("POST", f"/api/projects/{pid}/scenes/{s['id']}/images/{s['images'][0]['id']}/approve", params={"expected": ""})
     st = state(pid)
     step("Tạo + duyệt ảnh mọi cảnh", t, so_anh=len(jobs), loi=sum(1 for r in res if r["status"] != "succeeded"),
-         co_anh_ca_si=sum(1 for s in st["scenes"] if any((r or {}).get("entity_key") == "ca_si" for r in (s["images"][0].get("refs") or [])
-                                                          if isinstance(r, dict))) if st["scenes"] and st["scenes"][0]["images"] else None)
+         co_anh_ca_si=sum(1 for s in st["scenes"] if s["images"] and set(s["images"][0].get("refs") or []) & singer_refs))
     t = time.time()
     j = api("POST", f"/api/projects/{pid}/export", json={"kind": "draft", "idempotency_key": key()})
     wait([j["id"]])

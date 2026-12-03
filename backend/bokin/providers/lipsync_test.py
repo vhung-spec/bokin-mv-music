@@ -25,8 +25,9 @@ def _envelope(audio: Path, frames: int, sr: int = 16000) -> np.ndarray:
                          capture_output=True, check=True).stdout
     x = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
     hop = sr / FPS
-    env = np.array([np.sqrt(np.mean(x[int(i * hop):int((i + 1) * hop)] ** 2)) if int(i * hop) < len(x) else 0.0
-                    for i in range(frames)])
+    # cửa sổ 1 khung CĂN GIỮA thời điểm khung hình (miệng ở khung i = tiếng tại i/FPS), không lệch nửa khung
+    env = np.array([np.sqrt(np.mean(x[max(0, int((i - 0.5) * hop)):int((i + 0.5) * hop)] ** 2))
+                    if int(i * hop) < len(x) else 0.0 for i in range(frames)])
     if env.max() > 0:
         floor = np.percentile(env, 20)
         env = np.clip((env - floor) / (np.percentile(env, 97) - floor + 1e-9), 0, 1)

@@ -605,8 +605,10 @@ khóa ở chế độ riêng tư.
   - chưa gửi → đưa lại hàng đợi.
 - Dừng worker: `Ctrl+C` / `SIGTERM` → dừng nhận việc, trả việc đang chạy theo quy tắc trên trong 20 s.
 - Nâng cấp: **tắt hết web + worker bản cũ trước** rồi mới chạy bản mới (bản cũ không dùng thẻ thuê).
-- Máy GPU (ComfyUI) ở nơi khác: worker gọi máy GPU qua HTTP (`[image.comfyui] url`, `[video.comfyui] url`); có thể chạy
-  thêm worker ngay trên máy GPU nếu nó thấy được thư mục dữ liệu chung (ổ mạng) — `python -m bokin.worker --worker-id gpu-1`.
+- Máy GPU (ComfyUI) ở nơi khác **nhận việc qua API**: worker trên máy chủ gửi yêu cầu tới API của máy GPU
+  (`[image.comfyui] url`, `[video.comfyui] url`), lưu mã yêu cầu (`prompt_id`) ngay khi gửi, rồi theo dõi và tải kết quả
+  về. Máy GPU không cần thấy thư mục dữ liệu. **SQLite luôn nằm trên đĩa cục bộ của máy chủ** — không đặt `data/` trên ổ
+  mạng và không chạy worker ở máy khác trỏ vào cùng tệp CSDL.
 
 ## 11. Xử lý sự cố
 

@@ -135,11 +135,14 @@ def consonant_of(syl: str) -> str | None:
     return None
 
 
-def timeline() -> list[dict]:
+def timeline(lines: list[dict] | None = None, intro_end: float = INTRO_END,
+             gaps: list[float] | None = None) -> list[dict]:
     """Tính mốc thật của từng âm tiết."""
+    lines = LINES if lines is None else lines
+    gaps = GAPS_AFTER if gaps is None else gaps
     out = []
-    t = INTRO_END
-    for i, spec in enumerate(LINES):
+    t = intro_end
+    for i, spec in enumerate(lines):
         words = spec["text"].split()
         assert len(words) == len(spec["durs"]) == len(spec["notes"]), spec["text"]
         syl = []
@@ -148,9 +151,9 @@ def timeline() -> list[dict]:
             t += d + spec["gap"] + spec["breath"].get(k, 0.0)
         end = syl[-1]["offset"]
         out.append({"id": i + 1, "text": spec["text"], "kind": spec["kind"], "syllables": syl,
-                    "voice_start": syl[0]["onset"], "voice_end": end})
-        if i < len(GAPS_AFTER):
-            t = end + GAPS_AFTER[i]
+                    "voice_start": syl[0]["onset"], "voice_end": end, "section": spec.get("section")})
+        if i < len(gaps):
+            t = end + gaps[i]
     return out
 
 
@@ -282,7 +285,8 @@ CHORDS = {
 PROGRESSION = ["Am", "E7", "Am", "F", "C", "G", "Am", "Dm", "E7", "Am", "Am"]
 
 
-def synth_music(n: int, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
+def synth_music(n: int, rng: np.random.Generator,
+                vocal_spans: list[tuple[float, float]] | None = None) -> tuple[np.ndarray, np.ndarray]:
     total = n / SR
     pad_l, pad_r = np.zeros(n), np.zeros(n)
     bass, perc, gtr = np.zeros(n), np.zeros(n), np.zeros(n)
@@ -304,7 +308,10 @@ def synth_music(n: int, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarra
         for e in (1, 3):
             _add(perc, _hit(0.08, rng, 0.02), t0 + e * BEAT, 0.07)
         # rải hợp âm (đàn gảy) — rõ hơn ở nhạc dạo/kết, nhỏ khi có giọng
-        in_song = INTRO_END - 0.5 < t0 < total - OUTRO_LEN - 1.0
+        if vocal_spans is None:
+            in_song = INTRO_END - 0.5 < t0 < total - OUTRO_LEN - 1.0
+        else:  # bài trọn: đàn gảy rõ ở mọi ô nhịp không có giọng (dạo đầu, gian tấu, kết)
+            in_song = any(a - 0.5 < t0 + BAR and t0 < b for a, b in vocal_spans)
         g = 0.05 if in_song else 0.12
         for beat, ni in [(0.0, 1), (1.0, 2), (1.5, 3), (2.5, 2), (3.0, 1), (3.5, 3)]:
             _add(gtr, _pluck(hz(notes[ni]), 1.0, rng), t0 + beat * BEAT, g)
@@ -332,22 +339,75 @@ def _write_wav(path: Path, pcm: np.ndarray, sr: int) -> None:
         w.writeframes(pcm.astype("<i2").tobytes())
 
 
+# ---------------------------------------------------------------- bài trọn (~2,5 phút) cho nghiệm thu MV
+# Lời tự viết (thể lục bát 6 + 8 tiếng mỗi câu), giai điệu ngũ cung La thứ. Có nhạc dạo dài, gian tấu, câu nhanh,
+# câu vào trễ, điệp khúc lặp lại và chữ ngân cuối bài.
+FULL_INTRO = 12.0
+FULL_OUTRO = 7.0
+FULL_TEXT = [
+    ("Phiên khúc 1", "Quê nghèo khói bếp chiều buông mẹ ngồi vá áo đợi con đi về", "thường"),
+    ("Phiên khúc 1", "Hàng cau trước ngõ nghiêng nghiêng bao mùa lúa chín mẹ thêm bạc đầu", "thường"),
+    ("Phiên khúc 1", "Con đi xa xứ đã lâu phố đông đèn sáng mà sao lạnh lòng", "thường"),
+    ("Phiên khúc 1", "Đêm đêm nghe tiếng ru buồn ầu ơ câu hát mẹ ru thuở nào", "thường"),
+    ("Điệp khúc", "Mẹ ơi con nhớ quê nhà nhớ con sông nhỏ nhớ hàng tre xanh", "thường"),
+    ("Điệp khúc", "Nhớ mâm cơm mẹ chờ con chén canh rau đắng nồi cơm khói chiều", "thường"),
+    ("Điệp khúc", "Bao năm lưu lạc phương xa giấc mơ con vẫn thấy nhà mình thôi", "thường"),
+    ("Điệp khúc", "Mai này con sẽ trở về bên hiên mẹ đợi con về mẹ ơi", "thường"),
+    ("Phiên khúc 2", "Sân đình trăng sáng năm xưa bạn bè con trẻ giờ đi khắp nơi", "thường"),
+    ("Phiên khúc 2", "Xe qua phố thị ngược xuôi con mang câu hát quê mình đi khắp nơi xa", "nhanh"),
+    ("Phiên khúc 2", "Thư nhà mẹ viết đôi dòng con đọc mà thấy mắt mình rưng rưng", "vào trễ"),
+    ("Phiên khúc 2", "Tết này con hứa với lòng mua vé về sớm thăm vườn mẹ xưa", "thường"),
+    ("Điệp khúc cuối", "Mẹ ơi con nhớ quê nhà nhớ con sông nhỏ nhớ hàng tre xanh", "thường"),
+    ("Điệp khúc cuối", "Nhớ mâm cơm mẹ chờ con chén canh rau đắng nồi cơm khói chiều", "thường"),
+    ("Điệp khúc cuối", "Bao năm lưu lạc phương xa giấc mơ con vẫn thấy nhà mình thôi", "thường"),
+    ("Điệp khúc cuối", "Mẹ ơi con đã về rồi bên mâm cơm nhỏ mẹ ơi con về", "ngân cuối"),
+]
+FULL_POOL = ["A4", "C5", "D5", "E5", "G5", "E5", "D5", "C5", "A4", "C5", "D5", "E5", "D5", "C5", "B4", "A4"]
+
+
+def full_lines() -> tuple[list[dict], list[float]]:
+    lines, gaps = [], []
+    for i, (sec, text, kind) in enumerate(FULL_TEXT):
+        w = text.split()
+        n = len(w)
+        if kind == "nhanh":
+            durs, gap, breath = [0.11] * (n - 1) + [0.22], 0.04, {}
+        else:
+            durs = [0.34] * n
+            durs[5] = 0.50
+            durs[-1] = 3.0 if kind == "ngân cuối" else 0.62
+            gap, breath = 0.06, {5: 0.15}
+        notes = [FULL_POOL[(3 * i + k) % len(FULL_POOL)] for k in range(n)]
+        notes[-1] = "A4" if i % 2 else "E5"
+        lines.append({"text": text, "durs": durs, "gap": gap, "breath": breath, "notes": notes, "kind": kind,
+                      "section": sec})
+        if i + 1 < len(FULL_TEXT):
+            nxt = FULL_TEXT[i + 1][0]
+            gaps.append(14.0 if (sec, nxt) == ("Điệp khúc", "Phiên khúc 2") else 2.4 if nxt != sec else 0.9)
+    return lines, gaps
+
+
 def fmt_lrc(t: float) -> str:
     m = int(t // 60)
     return f"[{m:02d}:{t - 60 * m:05.2f}]"
 
 
-def generate(out: Path) -> dict:
-    """Tạo toàn bộ thư mục mẫu, trả về nội dung truth.json."""
+def generate(out: Path, variant: str = "short") -> dict:
+    """Tạo toàn bộ thư mục mẫu, trả về nội dung truth.json. variant="full": bài trọn ~2,5 phút (nghiệm thu MV)."""
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    rng = np.random.default_rng(SEED)
-    lines = timeline()
+    full = variant == "full"
+    rng = np.random.default_rng(SEED + (1 if full else 0))
+    if full:
+        spec, gaps = full_lines()
+        lines = timeline(spec, FULL_INTRO, gaps)
+    else:
+        lines = timeline()
     voice_end = lines[-1]["voice_end"]
-    total = round(voice_end + OUTRO_LEN, 1)
+    total = round(voice_end + (FULL_OUTRO if full else OUTRO_LEN), 1)
     n = int(round(total * SR))
     vocal = synth_vocal(lines, n, rng)
-    left, right = synth_music(n, rng)
+    left, right = synth_music(n, rng, [(ln["voice_start"], ln["voice_end"]) for ln in lines] if full else None)
     vocal *= 0.55 / (np.max(np.abs(vocal)) + 1e-9)
     mix_l, mix_r = left + vocal, right + vocal
     scale = 0.89 / max(np.max(np.abs(mix_l)), np.max(np.abs(mix_r)))
@@ -355,7 +415,8 @@ def generate(out: Path) -> dict:
 
     stereo = np.stack([mix_l, mix_r], axis=1).astype("<f4")
     _ffmpeg(["-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-", "-c:a", "libmp3lame", "-b:a", "128k",
-             "-metadata", "title=Bài thử hát nhép (tổng hợp)", "-metadata", "artist=BOKIN MV Studio",
+             "-metadata", f"title={'Mẹ Ơi Con Về Rồi (bài thử trọn, tổng hợp)' if full else 'Bài thử hát nhép (tổng hợp)'}",
+             "-metadata", "artist=BOKIN MV Studio",
              str(out / "mix.mp3")], stereo.tobytes())
     # giọng tách: hạ tần số về 22,05 kHz bằng FFmpeg rồi ghi WAV 16-bit
     pcm = np.frombuffer(_ffmpeg(["-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-", "-ar", str(STEM_SR),
@@ -363,14 +424,19 @@ def generate(out: Path) -> dict:
     n_stem = int(round(total * STEM_SR))
     pcm = np.concatenate([pcm, np.zeros(max(0, n_stem - len(pcm)), dtype="<i2")])[:n_stem]
     _write_wav(out / "vocal.wav", pcm, STEM_SR)
-    d = int(round(STEM_DELAY_MS / 1000 * STEM_SR))
-    _write_wav(out / "vocal_late120.wav", np.concatenate([np.zeros(d, dtype="<i2"), pcm[:-d]]), STEM_SR)
-    _write_wav(out / "vocal_short.wav", pcm[: n_stem - int(round(STEM_SHORT_S * STEM_SR))], STEM_SR)
+    if not full:
+        d = int(round(STEM_DELAY_MS / 1000 * STEM_SR))
+        _write_wav(out / "vocal_late120.wav", np.concatenate([np.zeros(d, dtype="<i2"), pcm[:-d]]), STEM_SR)
+        _write_wav(out / "vocal_short.wav", pcm[: n_stem - int(round(STEM_SHORT_S * STEM_SR))], STEM_SR)
 
     # lyrics.lrc: mốc = thời điểm dự định; câu 3 ghi SỚM 0,6 s so với giọng thật
     lrc_times = []
-    lrc = ["[ti:Bài thử hát nhép]", "[ar:BOKIN MV Studio (tổng hợp)]"]
+    lrc = [f"[ti:{'Mẹ Ơi Con Về Rồi' if full else 'Bài thử hát nhép'}]", "[ar:BOKIN MV Studio (tổng hợp)]"]
+    prev_sec = None
     for ln in lines:
+        if ln.get("section") and ln["section"] != prev_sec:
+            lrc.append(f"[{ln['section']}]")
+            prev_sec = ln["section"]
         t = ln["voice_start"] - (LATE_SHIFT if ln["kind"] == "vào trễ" else 0.0)
         t = round(t, 2)
         lrc_times.append(t)
@@ -391,6 +457,7 @@ def generate(out: Path) -> dict:
         "outro_start": lines[-1]["voice_end"],
         "lines": [{
             "id": ln["id"], "text": ln["text"], "kind": ln["kind"], "lrc_start": lrc_times[i],
+            **({"section": ln["section"]} if ln.get("section") else {}),
             "voice_start": ln["voice_start"], "voice_end": ln["voice_end"],
             "rate": round((len(ln["syllables"]) - 1) / (ln["syllables"][-1]["onset"] - ln["syllables"][0]["onset"]), 2),
             "syllables": ln["syllables"],
@@ -403,7 +470,7 @@ def generate(out: Path) -> dict:
         "sustain": {"start": last["onset"], "end": last["offset"], "text": last["text"]},
         "late_line": {"id": late_line["id"], "lrc_start": lrc_times[late_line["id"] - 1],
                       "voice_start": late_line["voice_start"], "delta": LATE_SHIFT},
-        "files": {
+        "files": {"mix": "mix.mp3", "vocal": "vocal.wav", "lrc": "lyrics.lrc"} if full else {
             "mix": "mix.mp3", "vocal": "vocal.wav",
             "vocal_late": {"file": "vocal_late120.wav", "offset_ms": STEM_DELAY_MS},
             "vocal_short": {"file": "vocal_short.wav", "duration_diff": -STEM_SHORT_S},
@@ -416,9 +483,12 @@ def generate(out: Path) -> dict:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Tạo bài hát thử cho chế độ hát nhép theo bản thu gốc.")
-    ap.add_argument("--out", default=str(ROOT / "samples" / "lipsync_test"))
+    ap.add_argument("--out", default=None)
+    ap.add_argument("--variant", choices=["short", "full"], default="short",
+                    help="short: bài thử 31 s (samples/lipsync_test); full: bài trọn ~2,5 phút (samples/bolero_tron)")
     args = ap.parse_args()
-    truth = generate(Path(args.out))
+    args.out = args.out or str(ROOT / "samples" / ("bolero_tron" if args.variant == "full" else "lipsync_test"))
+    truth = generate(Path(args.out), args.variant)
     size = sum(p.stat().st_size for p in Path(args.out).iterdir() if p.is_file())
     print(f"Xong: {args.out} ({truth['duration']:.1f}s, {len(truth['lines'])} câu, {size / 1e6:.2f} MB)")
     return 0

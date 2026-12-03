@@ -389,6 +389,16 @@ def segment_song(pid: str, count: int | None = None, replace: bool = True) -> li
         for sg in part:
             segs.append({**sg, "start": round(sg["start"] + a, 3), "end": round(sg["end"] + a, 3),
                          "locked_end": abs(sg["end"] + a - b) < 1e-3 and b in locked})
+    regions = ((p.get("audio") or {}).get("voice") or {}).get("regions")
+    if regions:  # không cắt giữa lúc đang hát: dời điểm cắt vào khoảng nghỉ của giọng thật
+        beats = (analysis or {}).get("beats") or []
+        for i in range(len(segs) - 1):
+            if segs[i].get("locked_end"):
+                continue
+            lo = segs[i]["start"] + 0.5
+            hi = segs[i + 1]["end"] - 0.5
+            t = _voice_safe_cut(segs[i]["end"], regions, beats, lo, hi)
+            segs[i]["end"] = segs[i + 1]["start"] = round(t, 3)
     with D().transaction():
         if replace:
             D().conn.execute("UPDATE scenes SET deleted=1, updated_at=? WHERE project_id=? AND deleted=0", (now(), pid))
@@ -399,6 +409,28 @@ def segment_song(pid: str, count: int | None = None, replace: bool = True) -> li
     apply_sections(pid)
     touch(pid)
     return alive_scenes(pid)
+
+
+def _voice_safe_cut(t: float, regions: list[dict], beats: list[float], lo: float, hi: float) -> float:
+    """Điểm cắt rơi vào giữa vùng đang hát -> dời vào khoảng nghỉ gần nhất (trước hoặc sau vùng đó).
+    Trong khoảng nghỉ: ưu tiên phách gần điểm cắt cũ nhất, không có phách thì ngay trước chữ đầu câu kế (−40 ms)."""
+    idx = next((k for k, r in enumerate(regions) if r["start"] + 0.02 < t < r["end"] - 0.02), None)
+    if idx is None:
+        return t
+    r = regions[idx]
+    prev_end = regions[idx - 1]["end"] if idx > 0 else 0.0
+    next_start = regions[idx + 1]["start"] if idx + 1 < len(regions) else float("inf")
+    options = []
+    for pa, pb in ((prev_end, r["start"]), (r["end"], next_start)):
+        pa2, pb2 = max(pa, lo), min(pb, hi)
+        if pb2 - pa2 < 0.02:
+            continue
+        bs = [x for x in beats if pa2 <= x <= pb2 - 0.02]
+        if bs:
+            options.append(min(bs, key=lambda x: abs(x - t)))
+        else:
+            options.append(max(pa2, pb2 - 0.04) if pb2 == pb else (pa2 + pb2) / 2)
+    return min(options, key=lambda c: abs(c - t)) if options else t
 
 
 def _shift_analysis(an: dict, a: float, b: float) -> dict:
