@@ -60,14 +60,17 @@ export default function Player({ preferClips }: { preferClips: boolean }) {
   useEffect(() => {
     const v = video.current
     if (!v || !clip || !cur) return
-    const srcIn = cur.data.fit?.source_in ?? 0
+    // hát nhép: clip bắt đầu đúng đầu cảnh, phát 1x, dịch theo số khung người dựng chọn; đồng bộ chặt hơn (≈1 khung)
+    const lip = !!clip.params?.lipsync
+    const srcIn = lip ? 0 : cur.data.fit?.source_in ?? 0
+    const off = lip ? (cur.data.lipsync_offset_frames ?? 0) / 24 : 0
     const sceneDur = cur.end - cur.start
     const avail = Math.max(0.04, clip.duration - srcIn)
-    const slow = cur.data.fit?.mode === 'slow' && avail < sceneDur
+    const slow = !lip && cur.data.fit?.mode === 'slow' && avail < sceneDur
     const rate = slow ? avail / sceneDur : 1
-    let expected = srcIn + (pb.time - cur.start) * rate
+    let expected = srcIn + (pb.time - cur.start) * rate - off
     if (expected > clip.duration - 0.04) expected = clip.duration - 0.04
-    if (Math.abs(v.currentTime - expected) > 0.12) v.currentTime = Math.max(0, expected)
+    if (Math.abs(v.currentTime - expected) > (lip ? 0.05 : 0.12)) v.currentTime = Math.max(0, expected)
     v.playbackRate = rate
     const atEnd = expected >= clip.duration - 0.05
     if (pb.playing && !atEnd && v.paused) v.play().catch(() => {})

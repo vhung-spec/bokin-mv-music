@@ -109,6 +109,7 @@ class SegmentSpec:
     pieces: list[Path] | None = None   # chain: clip gốc + các clip nối tiếp (từ khung cuối)
     fade_in: int = 0          # số khung mờ từ đen ở đầu cảnh
     fade_out: int = 0         # số khung mờ về đen ở cuối cảnh
+    pre_pad: int = 0          # hát nhép: giữ khung đầu N khung trước khi clip chạy (dịch hình chậm lại so với tiếng)
 
     def key(self, cfg: dict) -> str:
         def stat(p: Path):
@@ -116,8 +117,11 @@ class SegmentSpec:
             return [str(p), s.st_size, int(s.st_mtime)]
         st = stat(self.path) if self.path else None
         ps = [stat(p) for p in self.pieces] if self.pieces else None
-        payload = json.dumps([RENDER_VERSION, self.kind, self.frames, st, ps, self.crop, round(self.source_in, 3), self.fit,
-                              self.still_motion, self.fade_in, self.fade_out, cfg], sort_keys=True)
+        parts = [RENDER_VERSION, self.kind, self.frames, st, ps, self.crop, round(self.source_in, 3), self.fit,
+                 self.still_motion, self.fade_in, self.fade_out, cfg]
+        if self.pre_pad:
+            parts.append({"pre_pad": self.pre_pad})
+        payload = json.dumps(parts, sort_keys=True)
         return hashlib.sha1(payload.encode()).hexdigest()[:20]
 
 
@@ -186,6 +190,9 @@ def render_segment(spec: SegmentSpec, out: Path, cfg: dict) -> None:
         if spec.fit == "slow" and avail < need - 1e-3:
             chain.append(f"setpts=PTS*{need / avail:.6f}")
         chain.append(f"fps={fps}")
+        if spec.pre_pad:
+            chain.append(f"tpad=start_mode=clone:start_duration={spec.pre_pad / fps:.4f}")
+            avail += spec.pre_pad / fps
         chain.append(crop_scale_filter(sw, sh, W, H, spec.crop))
         pad = max(0.0, need - avail) + 2.0 / fps
         chain.append(f"tpad=stop_mode=clone:stop_duration={pad:.4f}{fades}")
@@ -320,9 +327,15 @@ def premiere_package(rows: list[dict], audio_path: Path | None, out_dir: Path, f
     for r in rows:
         if r["kind"] == "clip":
             name = f"{r['index']:02d}_{r['scene_id']}.mp4"
-            # bỏ tiếng do model tự sinh, không nén lại hình
-            run(["ffmpeg", "-y", "-v", "error", "-i", str(r["path"]), "-map", "0:v:0", "-c", "copy", "-an",
-                 str(out_dir / name)])
+            info = probe_media(Path(r["path"]))
+            if abs(float(info.get("fps") or fps) - fps) < 0.01:
+                # bỏ tiếng do model tự sinh, không nén lại hình
+                run(["ffmpeg", "-y", "-v", "error", "-i", str(r["path"]), "-map", "0:v:0", "-c", "copy", "-an",
+                     str(out_dir / name)])
+            else:
+                # clip khác fps timeline (vd hát nhép 16 fps): đổi về đúng fps để điểm vào/ra trong XML khớp từng khung
+                run(["ffmpeg", "-y", "-v", "error", "-i", str(r["path"]), "-map", "0:v:0", "-an", "-vf", f"fps={fps}",
+                     "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p", str(out_dir / name)])
         elif r["kind"] == "image":
             name = f"{r['index']:02d}_{r['scene_id']}{Path(r['path']).suffix.lower()}"
             shutil.copy2(r["path"], out_dir / name)
@@ -333,12 +346,13 @@ def premiere_package(rows: list[dict], audio_path: Path | None, out_dir: Path, f
         w = csv.writer(f)
         w.writerow(["thu_tu", "canh_id", "nhan", "ten_file", "loai", "nguon_vao_s", "nguon_ra_s", "nguon_vao_tc",
                     "nguon_ra_tc", "timeline_vao_s", "timeline_ra_s", "timeline_vao_tc", "timeline_ra_tc",
-                    "thoi_luong_s", "xu_ly_do_dai", "loi_hat"])
+                    "thoi_luong_s", "xu_ly_do_dai", "loi_hat", "hat_nhep_dich_khung"])
         for r in rows:
             w.writerow([r["index"], r["scene_id"], r["label"], r["file"], r["kind"], f"{r['source_in']:.3f}",
                         f"{r['source_out']:.3f}", _tc(r["source_in"], fps), _tc(r["source_out"], fps),
                         f"{r['tl_in']:.3f}", f"{r['tl_out']:.3f}", _tc(r["tl_in"], fps), _tc(r["tl_out"], fps),
-                        f"{r['tl_out'] - r['tl_in']:.3f}", r.get("fit", ""), r.get("lyrics", "")])
+                        f"{r['tl_out'] - r['tl_in']:.3f}", r.get("fit", ""), r.get("lyrics", ""),
+                        r.get("lipsync_offset", "")])
     (out_dir / "timeline_premiere.xml").write_text(_xmeml(rows, audio_path, out_dir, fps, title), encoding="utf-8")
     (out_dir / "HUONG_DAN.txt").write_text(
         "BỘ DỰNG TIẾP TRONG PREMIERE PRO\n"
@@ -349,13 +363,52 @@ def premiere_package(rows: list[dict], audio_path: Path | None, out_dir: Path, f
         "   Hoặc import toàn bộ file media và đặt theo cột timeline_vao_tc/timeline_ra_tc trong timeline.csv.\n"
         f"3. Thông số: {fps} fps, 1920x1080. Nhạc gốc là 00_nhac_goc.* đặt tại 00:00:00:00.\n"
         "4. Clip đã bỏ tiếng do model tự sinh. Cột nguon_vao/nguon_ra là đoạn trích trong clip gốc;\n"
-        "   cột xu_ly_do_dai cho biết cảnh dùng 'giữ khung cuối' hay 'làm chậm' khi clip ngắn hơn cảnh.\n",
+        "   cột xu_ly_do_dai cho biết cảnh dùng 'giữ khung cuối' hay 'làm chậm' khi clip ngắn hơn cảnh.\n"
+        "5. Cảnh hát nhép: clip bắt đầu đúng mốc đầu cảnh, tốc độ 100%. Cột hat_nhep_dich_khung = số khung đã dịch\n"
+        "   (+ hình vào muộn, - bỏ khung đầu). Không đổi tốc độ clip hát nhép khi chỉnh trong Premiere.\n"
+        "6. Mở ở máy Windows khác: bấm đúp NOI_LAI_MEDIA.bat (trong thư mục đã giải nén) -> tạo\n"
+        "   timeline_premiere_may_nay.xml trỏ tới media ngay trong thư mục này; import tệp đó thay cho timeline_premiere.xml.\n"
+        "   Vẫn báo thiếu media: chọn Locate/Link Media, trỏ tới một tệp trong thư mục này, Premiere tự nối các tệp còn lại.\n",
         encoding="utf-8")
+    (out_dir / "noi_lai_media_windows.ps1").write_text(RELINK_PS1, encoding="ascii", newline="\r\n")
+    (out_dir / "NOI_LAI_MEDIA.bat").write_text(RELINK_BAT, encoding="ascii", newline="\r\n")
     zpath = out_dir.with_suffix(".zip")
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_STORED) as z:
         for p in sorted(out_dir.iterdir()):
             z.write(p, f"{out_dir.name}/{p.name}")
     return zpath
+
+
+# Nối lại media trên máy Windows khác: viết lại mọi <pathurl> về thư mục chứa script (bộ dựng để phẳng, mọi media
+# nằm cùng thư mục). Chỉ ký tự ASCII để Windows PowerShell 5.1 đọc đúng.
+RELINK_PS1 = r"""# BOKIN MV Studio - noi lai media cho Premiere tren may nay
+$ErrorActionPreference = 'Stop'
+$dir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$src = Join-Path $dir 'timeline_premiere.xml'
+$dst = Join-Path $dir 'timeline_premiere_may_nay.xml'
+$parts = ($dir -replace '\\', '/').Split('/') | ForEach-Object { [Uri]::EscapeDataString($_) }
+$base = 'file://localhost/' + ($parts -join '/')
+$text = [IO.File]::ReadAllText($src, [Text.Encoding]::UTF8)
+$n = 0
+$text = [regex]::Replace($text, '<pathurl>[^<]*/([^/<]+)</pathurl>', {
+    param($m)
+    $script:n++
+    '<pathurl>' + $base + '/' + $m.Groups[1].Value + '</pathurl>'
+})
+[IO.File]::WriteAllText($dst, $text, (New-Object Text.UTF8Encoding $false))
+$missing = @()
+foreach ($m in [regex]::Matches($text, '<pathurl>[^<]*/([^/<]+)</pathurl>')) {
+    $f = Join-Path $dir ([Uri]::UnescapeDataString($m.Groups[1].Value))
+    if (-not (Test-Path -LiteralPath $f)) { $missing += $f }
+}
+Write-Host "Da tao: $dst ($n duong dan media)"
+if ($missing.Count -gt 0) { Write-Host "THIEU TEP:"; $missing | ForEach-Object { Write-Host "  $_" } }
+else { Write-Host 'Du media. Premiere: File > Import > timeline_premiere_may_nay.xml' }
+"""
+RELINK_BAT = r"""@echo off
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0noi_lai_media_windows.ps1"
+pause
+"""
 
 
 def _xmeml(rows: list[dict], audio_path: Path | None, out_dir: Path, fps: int, title: str) -> str:
@@ -374,12 +427,14 @@ def _xmeml(rows: list[dict], audio_path: Path | None, out_dir: Path, fps: int, t
         p = (out_dir / r["file"]).resolve().as_uri()
         is_img = r["kind"] == "image"
         src_len = fr(r["source_out"]) if not is_img else fr(r["tl_out"] - r["tl_in"])
+        pre = max(0, int(r.get("pre_pad") or 0))  # hát nhép dịch hình chậm lại N khung: clip vào muộn N khung
+        start, end = fr(r["tl_in"]) + pre, fr(r["tl_out"])
         vitems.append(f"""
         <clipitem id="clip-{i}">
           <name>{escape(r['file'])}</name>
           <duration>{max(src_len, fr(r['source_out']))}</duration>{rate}
-          <start>{fr(r['tl_in'])}</start><end>{fr(r['tl_out'])}</end>
-          <in>{0 if is_img else fr(r['source_in'])}</in><out>{fr(r['tl_out'] - r['tl_in']) if is_img else fr(r['source_in']) + fr(r['tl_out']) - fr(r['tl_in'])}</out>
+          <start>{start}</start><end>{end}</end>
+          <in>{0 if is_img else fr(r['source_in'])}</in><out>{end - start if is_img else fr(r['source_in']) + end - start}</out>
           <file id="file-{i}"><name>{escape(r['file'])}</name><pathurl>{escape(p)}</pathurl>{rate}
             <media><video><samplecharacteristics><width>1920</width><height>1080</height></samplecharacteristics></video></media>
           </file>

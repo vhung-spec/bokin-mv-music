@@ -359,3 +359,34 @@ progress { width: 120px; height: 6px; accent-color: var(--accent); }
 .flow-actions { width: 170px; }
 .flow-actions button { display: block; margin-bottom: 4px; width: 100%; }
 .drop-hint { text-align: center; color: var(--muted); font-size: 12px; border: 1px dashed var(--line); border-radius: 6px; padding: 10px; margin-top: 8px; }
+
+/* ---------------- chế độ một ca sĩ hát nhép */
+.singer-refs { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0; }
+.singer-ref { width: 130px; border: 1px solid var(--line); border-radius: 6px; padding: 4px; background: var(--panel2); }
+.singer-ref.master { border-color: var(--accent); }
+.singer-ref img { width: 100%; height: 150px; object-fit: cover; border-radius: 4px; }
+.singer-add { width: 130px; height: 180px; border-style: dashed; }
+.voice-summary { background: var(--panel2); border-radius: 6px; padding: 6px 10px; margin-top: 6px; }
+.tag.ok { background: rgba(63, 191, 127, 0.2); color: var(--green); }
+.tl-voice { position: absolute; bottom: 0; height: 5px; background: rgba(245, 158, 91, 0.75); border-radius: 2px; pointer-events: none; }
+.tl-sustain { position: absolute; bottom: 6px; height: 4px; background: rgba(120, 200, 255, 0.85); border-radius: 2px; pointer-events: none; }
+.tl-wave { position: relative; }
+.tl-handle.locked { background: var(--amber); cursor: not-allowed; }
+.tl-lock { position: absolute; top: -16px; left: -3px; font-size: 11px; }
+.cut-row { align-items: center; flex-wrap: wrap; }
+button.on { border-color: var(--accent); color: var(--accent2); }
+.upd-badge { position: absolute; left: 4px; bottom: 4px; background: rgba(231, 179, 65, 0.9); color: #1b1300; font-size: 10px; padding: 1px 5px; border-radius: 8px; }
+.lip-badge { position: absolute; right: 4px; bottom: 4px; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 10px; padding: 1px 5px; border-radius: 8px; }
+.lip-badge.ok { background: rgba(63, 191, 127, 0.9); }
+.lip-badge.warn { background: rgba(217, 83, 79, 0.9); }
+.lip-box { border: 1px solid var(--line); border-left: 3px solid var(--accent2); border-radius: 6px; padding: 8px 10px; margin: 10px 0; background: var(--panel2); }
+.lip-box h4 { margin: 0 0 4px; }
+.take-info { background: #0f1116; border-radius: 4px; padding: 4px 6px; margin: 4px 0; }
+.lip-checks { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0; align-items: center; }
+.lip-checks input[type=text], .lip-checks input:not([type]) { min-width: 220px; }
+.neighbors { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: 8px; margin: 10px 0; }
+.neighbors .nb { border: 1px solid var(--line); border-radius: 6px; padding: 4px; cursor: pointer; background: var(--panel2); }
+.neighbors .nb.cur { border-color: var(--accent); cursor: default; }
+.neighbors img { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 4px; }
+.cast-picker { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: 6px 0; }
+.pinned select { max-width: 220px; }

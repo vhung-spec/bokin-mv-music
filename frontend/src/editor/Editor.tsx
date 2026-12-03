@@ -5,6 +5,7 @@ import SceneStrip from '../components/SceneStrip'
 import Timeline from '../components/Timeline'
 import MotionDialog from '../components/MotionDialog'
 import FlowBoard from '../components/FlowBoard'
+import LipsyncReview from '../components/LipsyncReview'
 import { useProject } from '../project'
 import { ProviderSelect, usePlayback } from '../util'
 import Inspector from './Inspector'
@@ -178,6 +179,8 @@ function MotionToolbar({ checked, setChecked, onGenerate }: { checked: string[];
   const ready = ctx.state.scenes.filter((s) => s.approved_image_id && !s.data.hold_still)
   const noClip = ready.filter((s) => !s.approved_clip_id)
   const [flowOpen, setFlowOpen] = useState(false)
+  const [review, setReview] = useState(false)
+  const sung = ctx.state.scenes.filter((s) => s.data.section === 'hat')
   return (
     <>
       <button onClick={() => setChecked(ready.map((s) => s.id))}>Chọn mọi cảnh đã duyệt ảnh ({ready.length})</button>
@@ -191,7 +194,9 @@ function MotionToolbar({ checked, setChecked, onGenerate }: { checked: string[];
         Google Flow{checked.length ? ` (${checked.length} cảnh)` : ''}…
       </button>
       <span className="muted small">Clip luôn được tạo từ đúng tệp ảnh đã duyệt. Cảnh "giữ ảnh tĩnh" sẽ bỏ qua.</span>
+      {sung.length > 0 && <button onClick={() => setReview(true)}>Duyệt hát nhép ({sung.filter((s) => (s.data.lipsync_review as any)?.approved).length}/{sung.length})</button>}
       {flowOpen && <FlowBoard mode="video" sceneIds={checked.length ? checked : undefined} onClose={() => setFlowOpen(false)} />}
+      {review && <LipsyncReview onClose={() => setReview(false)} />}
     </>
   )
 }

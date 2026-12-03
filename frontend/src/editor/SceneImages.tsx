@@ -66,6 +66,9 @@ export default function SceneImages({ scene }: { scene: Scene }) {
         </div>
       </div>
 
+      <Neighbors scene={scene} />
+      <CastPicker scene={scene} />
+
       <h4>Prompt ảnh (mô tả một khung hình)</h4>
       {d.prompt_stale && (
         <div className="notice">
@@ -112,7 +115,8 @@ export default function SceneImages({ scene }: { scene: Scene }) {
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && ctx.run(api.uploadImage(ctx.pid, scene.id, e.target.files[0]), 'Đã tải ảnh lên')} />
       </div>
       {board && <FlowBoard mode="image" sceneIds={[scene.id]} onClose={() => setBoard(false)} />}
-      {pinfo && <div className="small muted">{pinfo.description} {pinfo.price ? `Đơn giá ước tính ${money(pinfo.price)}/ảnh.` : ''}</div>}
+      {pinfo && <div className="small muted">{pinfo.description} {pinfo.price ? `Đơn giá ước tính ${money(pinfo.price)}/ảnh.` : ''}
+        {pinfo.paid && <PinnedModel service="image" provider={pinfo.name} />}</div>}
       {jobs.map((j) => (
         <div key={j.id} className="job-inline">
           <span className="spinner" /> {j.message} <progress value={j.progress} max={1} />
@@ -127,7 +131,7 @@ export default function SceneImages({ scene }: { scene: Scene }) {
         {scene.images.map((im) => (
           <Version key={im.id} im={im} locked={scene.image_locked} checked={cmp.includes(im.id)}
             onCheck={(v) => setCmp(v ? [...cmp, im.id] : cmp.filter((x) => x !== im.id))}
-            onApprove={() => ctx.run(api.approveImage(ctx.pid, scene.id, im.id), `Đã duyệt và khóa ảnh v${im.version}`)} />
+            onApprove={() => ctx.run(api.approveImage(ctx.pid, scene.id, im.id, scene.approved_image_id), `Đã duyệt và khóa ảnh v${im.version}`)} />
         ))}
       </div>
       {showCmp && (
@@ -137,7 +141,7 @@ export default function SceneImages({ scene }: { scene: Scene }) {
               <div key={im.id}>
                 <img src={im.url} alt="" />
                 <div className="small"><b>v{im.version}</b> · {im.provider} · seed {im.seed ?? '—'} {im.approved && <span className="ok">✓ đang duyệt</span>}</div>
-                {!im.approved && <button disabled={scene.image_locked} title={scene.image_locked ? 'Mở khóa trước khi đổi ảnh' : ''} onClick={() => { ctx.run(api.approveImage(ctx.pid, scene.id, im.id)); setShowCmp(false) }}>Duyệt ảnh này</button>}
+                {!im.approved && <button disabled={scene.image_locked} title={scene.image_locked ? 'Mở khóa trước khi đổi ảnh' : ''} onClick={() => { ctx.run(api.approveImage(ctx.pid, scene.id, im.id, scene.approved_image_id)); setShowCmp(false) }}>Duyệt ảnh này</button>}
               </div>
             ))}
           </div>
@@ -158,5 +162,103 @@ function Version({ im, locked, checked, onCheck, onApprove }: { im: ImageVersion
         {im.approved ? <span className="ok small">✓ Đã duyệt</span> : <button className="small" onClick={onApprove} disabled={locked} title={locked ? 'Ảnh duyệt đang khóa — bấm Mở khóa trước' : ''}>Duyệt ảnh</button>}
       </div>
     </div>
+  )
+}
+
+/** Cảnh trước / hiện tại / sau cạnh nhau: phát hiện đổi mặt, đổi áo, sai hướng nhìn. Điểm giống chỉ là gợi ý. */
+function Neighbors({ scene }: { scene: Scene }) {
+  const ctx = useProject()
+  const sc = ctx.state.scenes
+  const i = sc.findIndex((x) => x.id === scene.id)
+  const trio = [sc[i - 1], sc[i], sc[i + 1]]
+  return (
+    <div className="neighbors">
+      {trio.map((x, k) => (
+        <div key={k} className={`nb ${k === 1 ? 'cur' : ''}`} onClick={() => x && k !== 1 && ctx.select(x.id, false)}>
+          {x?.current_image ? <img src={x.current_image.thumb} alt="" /> : <div className="placeholder small">{x ? 'chưa có ảnh' : '—'}</div>}
+          <div className="small">{x ? `${k === 0 ? 'Trước' : k === 1 ? 'Cảnh này' : 'Sau'} · ${x.number}${x.data.section === 'hat' ? ' ♪' : ''}` : ''}</div>
+          {x?.data.qa?.similarity?.some((v) => v != null) && (
+            <div className="small muted">giống tham chiếu: {x.data.qa.similarity.filter((v) => v != null).map((v) => (v as number).toFixed(2)).join(', ')} (gợi ý)</div>
+          )}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** Mỗi cảnh: nhân vật, bộ trang phục theo phân đoạn, ảnh chủ bối cảnh -> tự gửi kèm khi tạo ảnh mới. */
+function CastPicker({ scene }: { scene: Scene }) {
+  const ctx = useProject()
+  const cast = scene.data.cast || {}
+  const chars = (ctx.state.project.bible?.characters ?? []) as { key: string; name: string }[]
+  const costumes = ctx.state.refs.filter((r) => r.entity_type === 'costume')
+  const locs = ctx.state.refs.filter((r) => r.entity_type === 'location')
+  const set = (patch: object) => ctx.run(api.patchScene(ctx.pid, scene.id, { data: { cast: patch } }))
+  const sameSection = ctx.state.scenes.filter((x) => x.label === scene.label && x.id !== scene.id)
+  const upRef = useRef<HTMLInputElement>(null)
+  const kind = useRef<'costume' | 'location'>('costume')
+  const addRef = (k: 'costume' | 'location') => { kind.current = k; upRef.current?.click() }
+  return (
+    <div className="cast-picker small">
+      <b>Phân vai cảnh:</b>
+      <input ref={upRef} type="file" accept="image/*" hidden onChange={async (e) => {
+        const f = e.target.files?.[0]
+        e.target.value = ''
+        if (!f) return
+        const name = prompt(kind.current === 'costume' ? 'Tên bộ trang phục (vd: Áo dài trắng — điệp khúc)' : 'Tên bối cảnh (vd: Hiên nhà gỗ)')
+        if (!name) return
+        const key = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 30)
+        const st = await ctx.run(api.addRef(ctx.pid, f, kind.current, key, name))
+        const ref = st?.refs?.find((r: any) => r.entity_key === key && r.entity_type === kind.current)
+        if (ref) set(kind.current === 'costume' ? { costume_ref_id: ref.id } : { location_ref_id: ref.id })
+      }} />
+      {chars.map((c) => (
+        <label key={c.key} className="inline">
+          <input type="checkbox" checked={(cast.characters ?? []).includes(c.key)}
+            onChange={(e) => set({ characters: e.target.checked ? [...(cast.characters ?? []), c.key] : (cast.characters ?? []).filter((k) => k !== c.key) })} />
+          {c.name || c.key}
+        </label>
+      ))}
+      {costumes.length > 0 && (
+        <label className="inline">Trang phục
+          <select value={cast.costume_ref_id ?? ''} onChange={(e) => set({ costume_ref_id: e.target.value || null })}>
+            <option value="">—</option>{costumes.map((r) => <option key={r.id} value={r.id}>{r.label || r.entity_key}</option>)}
+          </select>
+        </label>
+      )}
+      {locs.length > 0 && (
+        <label className="inline">Ảnh chủ bối cảnh
+          <select value={cast.location_ref_id ?? ''} onChange={(e) => set({ location_ref_id: e.target.value || null })}>
+            <option value="">—</option>{locs.map((r) => <option key={r.id} value={r.id}>{r.label || r.entity_key}</option>)}
+          </select>
+        </label>
+      )}
+      <button className="ghost small" onClick={() => addRef('costume')}>+ Ảnh trang phục</button>
+      <button className="ghost small" onClick={() => addRef('location')}>+ Ảnh chủ bối cảnh</button>
+      {cast.costume_ref_id && sameSection.length > 0 && (
+        <button className="ghost small" onClick={async () => {
+          for (const x of sameSection) await ctx.run(api.patchScene(ctx.pid, x.id, { data: { cast: { costume_ref_id: cast.costume_ref_id } } }))
+        }}>Áp trang phục cho mọi cảnh "{scene.label}" ({sameSection.length})</button>
+      )}
+    </div>
+  )
+}
+
+/** Model đã ghim cho dự án (ghim trước lần tạo có phí đầu tiên); đổi khi model ngừng hoặc muốn thử model khác. */
+export function PinnedModel({ service, provider }: { service: string; provider: string }) {
+  const ctx = useProject()
+  const pins = ((ctx.state.project.settings as any)?.pinned_models ?? {}) as Record<string, string>
+  const key = `${service}:${provider}`
+  const [list, setList] = useState<string[] | null>(null)
+  return (
+    <span className="pinned">
+      {' '}Model: {pins[key] ? <b>{pins[key]} (đã ghim)</b> : <i>sẽ ghim ở lần tạo đầu</i>}
+      {list === null
+        ? <button className="ghost small" onClick={() => api.providerModels(service, provider).then((r) => setList(r.models)).catch(() => setList([]))}>Đổi model…</button>
+        : <select value={pins[key] ?? ''} onChange={(e) => e.target.value && confirm(`Ghim ${e.target.value} cho dự án? Các lượt tạo sau sẽ dùng model này.`) &&
+            ctx.run(api.patchProject(ctx.pid, { settings: { pinned_models: { ...pins, [key]: e.target.value } } }), 'Đã đổi model ghim')}>
+            <option value="">— chọn —</option>{list.map((m) => <option key={m}>{m}</option>)}
+          </select>}
+    </span>
   )
 }

@@ -56,7 +56,16 @@ def _token() -> str:
     return os.environ.get(cfg()["token_env"], "")
 
 
+def enabled() -> bool:
+    """Trình chạy nền nằm NGOÀI luồng sản xuất mặc định: chỉ nhận việc khi quản trị bật [flow_agent] enabled
+    (hoặc đã chọn flow_auto làm dịch vụ mặc định cho ảnh/video)."""
+    s = get_settings()
+    return bool(cfg().get("enabled")) or "flow_auto" in (s.get("image", "provider"), s.get("video", "provider"))
+
+
 def _check(request: Request) -> None:
+    if not enabled():
+        raise HTTPException(403, "Trình chạy Google Flow nền đang tắt ([flow_agent] enabled = false)")
     tok = _token()
     if not tok:
         raise HTTPException(403, f"Máy chủ chưa đặt {cfg()['token_env']} — chưa bật trình chạy Google Flow")

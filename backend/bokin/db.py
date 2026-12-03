@@ -123,7 +123,12 @@ CREATE TABLE IF NOT EXISTS jobs (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   submitted_at TEXT,
-  finished_at TEXT
+  finished_at TEXT,
+  lease_token TEXT,
+  lease_until REAL,
+  worker_id TEXT,
+  claimed_at TEXT,
+  cancel_requested INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS ix_jobs_project ON jobs(project_id, status);
 CREATE TABLE IF NOT EXISTS exports (
@@ -137,6 +142,23 @@ CREATE TABLE IF NOT EXISTS exports (
   job_id TEXT,
   created_at TEXT NOT NULL
 );
+"""
+
+# Cột thêm sau (CSDL cũ được nâng cấp lúc khởi động bằng ALTER TABLE ... ADD COLUMN).
+# Hàng đợi nhiều tiến trình: worker nhận job bằng "thẻ thuê" (lease_token) có hạn (lease_until, giây epoch),
+# worker_id = máy-pid của worker đang giữ, claimed_at = lúc nhận; cancel_requested = người dùng bấm hủy
+# (đọc được từ mọi tiến trình, không chỉ tiến trình web).
+MIGRATIONS: dict[str, dict[str, str]] = {
+    "jobs": {
+        "lease_token": "TEXT",
+        "lease_until": "REAL",
+        "worker_id": "TEXT",
+        "claimed_at": "TEXT",
+        "cancel_requested": "INTEGER NOT NULL DEFAULT 0",
+    },
+}
+POST_MIGRATION_SQL = """
+CREATE INDEX IF NOT EXISTS ix_jobs_status_lease ON jobs(status, lease_until);
 """
 
 
@@ -178,6 +200,21 @@ class Database:
             self.conn.execute("PRAGMA synchronous=NORMAL")
             self.conn.execute("PRAGMA foreign_keys=OFF")
             self.conn.executescript(SCHEMA)
+            self._migrate()
+
+    def _migrate(self) -> None:
+        """Thêm cột còn thiếu vào CSDL cũ. Nhiều tiến trình cùng khởi động: bỏ qua lỗi "duplicate column"."""
+        for table, cols in MIGRATIONS.items():
+            have = {r[1] for r in self.conn.execute(f"PRAGMA table_info({table})").fetchall()}
+            for name, decl in cols.items():
+                if name in have:
+                    continue
+                try:
+                    self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
+                except sqlite3.OperationalError as e:
+                    if "duplicate column" not in str(e).lower():
+                        raise
+        self.conn.executescript(POST_MIGRATION_SQL)
 
     # ------------------------------------------------------------ helpers
     @staticmethod

@@ -17,7 +17,7 @@ from . import service as S
 from . import storage
 from .config import REPO_ROOT, get_settings
 from .db import get_db
-from .jobs import get_manager
+from .jobs import JobStateError, get_manager, status_label
 from .providers import ProviderError, get_provider, list_providers
 
 log = logging.getLogger("bokin")
@@ -37,6 +37,8 @@ def _register_handlers() -> None:
         r = qa.check_project(ctx.job["project_id"], lambda p, m: ctx.progress(p, m))
         return {**r, "message": f"Đã kiểm tra {r['scenes']} cảnh, {r['warnings']} cảnh báo"}
     m.register("qa", qa_job)
+    m.register("lipsync_check", S.handle_lipsync_check)
+    m.register("lipsync_drift", S.handle_lipsync_drift)
     from . import youtube
     m.register("youtube", youtube.handle_job)
 
@@ -77,6 +79,10 @@ from . import flow_agent_api as _flow_agent_api  # noqa: E402
 
 app.include_router(_flow_agent_api.router)
 
+from . import flow_routes as _flow_routes  # noqa: E402
+
+app.include_router(_flow_routes.router)  # mã lượt Flow, khớp tệp nhập, xếp hạng theo hình
+
 
 @app.get("/api/flow-agent-status")
 def flow_agent_status():
@@ -101,6 +107,11 @@ async def _nf(_: Request, e: S.NotFound):
 @app.exception_handler(S.BadRequest)
 async def _br(_: Request, e: S.BadRequest):
     return JSONResponse({"detail": str(e)}, status_code=400)
+
+
+@app.exception_handler(S.Conflict)
+async def _cf(_: Request, e: S.Conflict):
+    return JSONResponse({"detail": str(e), "code": "conflict"}, status_code=409)
 
 
 @app.exception_handler(ProviderError)
@@ -446,11 +457,12 @@ class ProjectPatch(BaseModel):
 @app.patch("/api/projects/{pid}")
 def patch_project(pid: str, body: ProjectPatch, request: Request):
     from . import auth
-    if body.settings and "budget" in body.settings and auth.enabled():
-        u = auth.current_user(request)
-        old = (S.get_project(pid).get("settings") or {}).get("budget")
-        if (not u or u["role"] != "admin") and body.settings["budget"] != old:
-            raise HTTPException(403, "Chỉ quản trị mới được đặt/sửa ngân sách dự án")
+    for k in ("budget", "budget_flow_credits"):
+        if body.settings and k in body.settings and auth.enabled():
+            u = auth.current_user(request)
+            old = (S.get_project(pid).get("settings") or {}).get(k)
+            if (not u or u["role"] != "admin") and body.settings[k] != old:
+                raise HTTPException(403, "Chỉ quản trị mới được đặt/sửa ngân sách dự án")
     S.update_project(pid, body.model_dump(exclude_none=True))
     return S.project_state(pid)
 
@@ -735,8 +747,9 @@ def upload_image(pid: str, sid: str, file: UploadFile = File(...), origin: str |
 
 
 @app.post("/api/projects/{pid}/scenes/{sid}/images/{iid}/approve")
-def approve_image(pid: str, sid: str, iid: str):
-    S.approve_image(pid, sid, iid)
+def approve_image(pid: str, sid: str, iid: str, expected: str | None = None):
+    """expected: ảnh duyệt mà người dùng đang thấy ('' = chưa có) — khác hiện tại thì báo 409."""
+    S.approve_image(pid, sid, iid, expected)
     return S.project_state(pid)
 
 
@@ -778,11 +791,90 @@ def upload_clip(pid: str, sid: str, file: UploadFile = File(...), image_id: str 
 
 class ApproveClipIn(BaseModel):
     clip_id: str | None = None
+    expected: str | None = None   # clip đang được chọn mà người dùng thấy ('' = chưa có)
 
 
 @app.post("/api/projects/{pid}/scenes/{sid}/clips/approve")
 def approve_clip(pid: str, sid: str, body: ApproveClipIn):
-    S.approve_clip(pid, sid, body.clip_id)
+    S.approve_clip(pid, sid, body.clip_id, body.expected)
+    return S.project_state(pid)
+
+
+# ------------------------------------------------------------------ chế độ một ca sĩ hát nhép
+
+class SingerIn(BaseModel):
+    name: str | None = None
+    locked: bool | None = None
+    master_ref_id: str | None = None
+
+
+@app.post("/api/projects/{pid}/singer")
+def singer(pid: str, body: SingerIn):
+    S.set_singer(pid, body.model_dump(exclude_unset=True))
+    return S.project_state(pid)
+
+
+@app.post("/api/projects/{pid}/audio/vocal/check")
+def vocal_check(pid: str):
+    S.vocal_check(pid)
+    return S.project_state(pid)
+
+
+@app.post("/api/projects/{pid}/audio/vocal/fix")
+def vocal_fix(pid: str):
+    S.vocal_fix(pid)
+    return S.project_state(pid)
+
+
+@app.post("/api/projects/{pid}/audio/voice")
+def voice_analysis(pid: str):
+    S.analyze_voice(pid)
+    return S.project_state(pid)
+
+
+@app.post("/api/projects/{pid}/lyrics/snap-voice")
+def snap_voice(pid: str):
+    S.snap_lyrics_to_voice(pid)
+    return S.project_state(pid)
+
+
+@app.post("/api/projects/{pid}/sections")
+def sections(pid: str):
+    S.apply_sections(pid)
+    return S.project_state(pid)
+
+
+class SplitPauseIn(BaseModel):
+    max_len: float | None = None
+
+
+class ClipLipsyncIn(BaseModel):
+    provider: str | None = None
+    idempotency_key: str
+
+
+@app.post("/api/projects/{pid}/scenes/{sid}/clips/{cid}/lipsync")
+def clip_lipsync(pid: str, sid: str, cid: str, body: ClipLipsyncIn):
+    return S.request_lipsync_on_clip(pid, sid, cid, body.provider, body.idempotency_key)
+
+
+class KeyIn(BaseModel):
+    idempotency_key: str
+
+
+@app.post("/api/projects/{pid}/scenes/{sid}/lipsync/check")
+def lipsync_check_scene(pid: str, sid: str, body: KeyIn):
+    return S.request_lipsync_check(pid, sid, body.idempotency_key)
+
+
+@app.post("/api/projects/{pid}/lipsync/drift")
+def lipsync_drift(pid: str, body: KeyIn):
+    return S.request_lipsync_drift(pid, body.idempotency_key)
+
+
+@app.post("/api/projects/{pid}/scenes/{sid}/split-pause")
+def split_pause(pid: str, sid: str, body: SplitPauseIn):
+    S.split_at_pause(pid, sid, body.max_len)
     return S.project_state(pid)
 
 
@@ -860,7 +952,7 @@ def job(jid: str):
     j = get_db().get("jobs", jid)
     if not j:
         raise HTTPException(404, "Không tìm thấy tác vụ")
-    return j
+    return {**j, "label": status_label(j)}
 
 
 @app.post("/api/jobs/{jid}/cancel")
@@ -881,28 +973,68 @@ def check_job(jid: str):
     prov = get_provider(service, j["provider"])
     found = prov.find(j["id"], j)
     if found:
-        return {"job": m.requeue_for_tracking(jid, found), "found": True,
+        return {"job": _attach(m, jid, found), "found": True,
                 "message": f"Dịch vụ đã nhận yêu cầu (mã {found}). Đang theo dõi tiếp, không gửi lại."}
-    j = get_db().update("jobs", jid, {"status": "failed", "message": "Dịch vụ không có yêu cầu này. Có thể gửi lại an toàn.",
-                                     "error": "not_found_at_provider"})
-    return {"job": j, "found": False, "message": "Dịch vụ không có yêu cầu này. Có thể gửi lại an toàn."}
+    msg = "Dịch vụ không có yêu cầu này. Có thể gửi lại an toàn."
+    return {"job": m.mark_unknown_resolved(jid, msg, error="not_found_at_provider"), "found": False, "message": msg}
+
+
+def _attach(m, jid: str, pj: str) -> dict:
+    try:
+        return m.attach_provider_job(jid, pj)
+    except KeyError:
+        raise HTTPException(404, "Không tìm thấy tác vụ")
+    except JobStateError as e:
+        raise HTTPException(409, str(e))
+
+
+class AttachIn(BaseModel):
+    provider_job_id: str
+
+
+@app.post("/api/jobs/{jid}/attach")
+def attach_job(jid: str, body: AttachIn):
+    """Việc 'Chờ đối soát': người dựng tìm thấy kết quả ở dịch vụ -> gắn mã đó, app theo dõi/tải về, KHÔNG tạo thêm."""
+    j = get_db().get("jobs", jid)
+    if not j:
+        raise HTTPException(404, "Không tìm thấy tác vụ")
+    if j["status"] not in ("unknown", "failed"):
+        raise HTTPException(400, "Chỉ gắn kết quả cho việc đang chờ đối soát hoặc đã lỗi.")
+    pj = body.provider_job_id.strip()
+    if not pj:
+        raise HTTPException(400, "Thiếu mã yêu cầu ở dịch vụ")
+    return _attach(get_manager(), jid, pj)
+
+
+class ResolveIn(BaseModel):
+    note: str = ""
+
+
+@app.post("/api/jobs/{jid}/resolve")
+def resolve_job(jid: str, body: ResolveIn):
+    """Việc 'Chờ đối soát': người dựng xác nhận dịch vụ KHÔNG có kết quả -> đóng việc (không tạo lượt mới)."""
+    j = get_db().get("jobs", jid)
+    if not j:
+        raise HTTPException(404, "Không tìm thấy tác vụ")
+    if j["status"] != "unknown":
+        raise HTTPException(409, "Tác vụ không ở trạng thái chờ đối soát.")
+    return get_manager().mark_unknown_resolved(jid, body.note or "Người dựng đã đối soát: dịch vụ không có kết quả")
 
 
 class RetryIn(BaseModel):
     idempotency_key: str
+    confirm: bool = False   # bắt buộc với việc 'Chờ đối soát': người dựng chấp nhận có thể trả phí hai lần
 
 
 @app.post("/api/jobs/{jid}/retry")
 def retry_job(jid: str, body: RetryIn):
-    """Gửi lại một tác vụ lỗi/hủy dưới dạng tác vụ MỚI (người dùng chủ động bấm)."""
-    j = get_db().get("jobs", jid)
-    if not j:
+    """Gửi lại một tác vụ lỗi/hủy dưới dạng tác vụ MỚI (người dùng chủ động bấm). Việc 'Chờ đối soát' cần confirm."""
+    try:
+        new, _ = get_manager().retry_as_new(jid, body.idempotency_key, confirm_new_generation=body.confirm)
+    except KeyError:
         raise HTTPException(404, "Không tìm thấy tác vụ")
-    if j["status"] not in ("failed", "cancelled"):
-        raise HTTPException(400, "Chỉ gửi lại tác vụ đã lỗi hoặc đã hủy.")
-    new, _ = get_manager().create(kind=j["kind"], idempotency_key=body.idempotency_key, project_id=j["project_id"],
-                                  scene_id=j["scene_id"], provider=j["provider"], paid=bool(j["paid"]),
-                                  request=j["request"], cost_estimate=j.get("cost_estimate"))
+    except JobStateError as e:
+        raise HTTPException(409, str(e))
     return new
 
 
@@ -979,6 +1111,19 @@ def project_metrics(pid: str):
 def all_metrics():
     from . import metrics
     return metrics.all_metrics()
+
+
+@app.get("/api/projects/{pid}/pilot")
+def pilot(pid: str):
+    from . import metrics
+    S.get_project(pid)
+    return metrics.pilot_report(pid)
+
+
+@app.get("/api/budget/monthly")
+def monthly_budget():
+    from . import metrics
+    return metrics.monthly_plan()
 
 
 @app.get("/api/metrics.csv")

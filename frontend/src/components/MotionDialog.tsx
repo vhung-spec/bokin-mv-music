@@ -4,6 +4,7 @@ import { ACTIVE, useProject } from '../project'
 import type { MotionPlan } from '../types'
 import { Modal, ProviderSelect, money } from '../util'
 import FlowBoard from './FlowBoard'
+import { PinnedModel } from '../editor/SceneImages'
 
 /** Xác nhận trước khi gửi: số cảnh, số giây cần tạo, chi phí ước tính. Chỉ gửi khi bấm "Tạo". */
 export default function MotionDialog({ sceneIds, onClose }: { sceneIds: string[]; onClose: () => void }) {
@@ -59,6 +60,7 @@ export default function MotionDialog({ sceneIds, onClose }: { sceneIds: string[]
               {plan.cost_total > (plan.budget.remaining ?? 0) ? ' — yêu cầu này VƯỢT ngân sách, máy chủ sẽ từ chối. Nhờ quản trị nâng ngân sách ở bước 7.' : ''}
             </p>
           )}
+          {plan.paid && <p className="small">Số lượt: <b>{plan.clips}</b> · thời lượng yêu cầu <b>{plan.seconds_total.toFixed(1)}s</b> · chi phí dự kiến <b>{money(plan.cost_total, plan.currency)}</b> (ước tính theo đơn giá)<PinnedModel service="video" provider={plan.provider} /></p>}
           {!plan.is_ai && <p className="notice small">Dịch vụ này là chuyển động máy quay mô phỏng, KHÔNG phải AI: nhân vật không cử động.</p>}
           {!plan.available && <p className="error small">Dịch vụ chưa sẵn sàng: {plan.status}</p>}
           {plan.missing_image.length > 0 && <p className="warn small">{plan.missing_image.length} cảnh chưa duyệt ảnh sẽ không được gửi.</p>}

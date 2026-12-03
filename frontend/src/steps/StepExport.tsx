@@ -116,15 +116,24 @@ function BudgetCard() {
     <section className="card">
       <h3>Ngân sách dự án</h3>
       <p className="small">
-        Đã dùng (ước tính, gồm cả lượt lỗi): <b>{money(b.spent, b.currency)}</b>
+        Tiền API đã dùng (ước tính theo đơn giá, gồm cả lượt lỗi{b.spent_verified ? `; đã xác minh ${money(b.spent_verified, b.currency)}` : ''}): <b>{money(b.spent, b.currency)}</b>
         {b.budget != null ? <> / {money(b.budget, b.currency)} · còn <b className={b.remaining! < 0 ? 'warn' : 'ok'}>{money(b.remaining, b.currency)}</b></> : ' · chưa đặt ngân sách (không giới hạn)'}
       </p>
       {b.budget != null && <div className={`budget-bar ${b.spent > b.budget ? 'over' : ''}`}><div style={{ width: `${pct}%` }} /></div>}
+      {b.flow && (
+        <p className="small">
+          Credit Flow (gói Google AI, tính riêng): ~<b>{b.flow.credits_used}</b> credit cho {b.flow.takes_video} video + {b.flow.takes_image} ảnh
+          {b.flow.credits_budget != null ? <> / {b.flow.credits_budget} · còn <b className={(b.flow.credits_remaining ?? 0) < 0 ? 'warn' : 'ok'}>{b.flow.credits_remaining}</b></> : ' · chưa đặt ngân sách credit'}
+          {' '}<span className="muted">(ước tính theo [pricing.flow_credits])</span>
+        </p>
+      )}
       <p className="muted small">Khi đặt ngân sách, yêu cầu tạo ảnh/chuyển động tính phí vượt phần còn lại sẽ bị chặn trước khi gửi đi.</p>
       {auth.isAdmin ? (
         <div className="gen-row">
           <label className="inline">Ngân sách ({b.currency}) <input type="number" min={0} step="0.5" value={val} placeholder="không giới hạn" style={{ width: 120 }} onChange={(e) => setVal(e.target.value)} /></label>
           <button onClick={save}>Lưu ngân sách</button>
+          <label className="inline">Credit Flow <input type="number" min={0} step="10" defaultValue={b.flow?.credits_budget ?? ''} placeholder="không giới hạn" style={{ width: 110 }}
+            onBlur={(e) => ctx.run(api.patchProject(ctx.pid, { settings: { budget_flow_credits: e.target.value.trim() === '' ? null : Number(e.target.value) } }), 'Đã lưu ngân sách credit')} /></label>
         </div>
       ) : <p className="muted small">Chỉ quản trị đặt/sửa ngân sách.</p>}
     </section>
@@ -217,7 +226,7 @@ function ExportCard({ e }: { e: ExportItem }) {
       </div>
       {ytJobs.map((j) => (
         <div key={j.id} className="small">
-          YouTube: <span className={`status s-${j.status}`}>{statusText(j.status)}</span>{' '}
+          YouTube: <span className={`status s-${j.status}`}>{statusText(j.status, j)}</span>{' '}
           {j.result?.url ? <a href={j.result.url} target="_blank" rel="noreferrer">{j.result.url}</a> : j.message}{' '}
           {j.result?.privacy && <span className="tag">{j.result.privacy}</span>} {j.error && <span className="error">{j.error}</span>}
           {(j.result?.notes || []).map((n: string) => <span key={n} className="muted"> · {n}</span>)}

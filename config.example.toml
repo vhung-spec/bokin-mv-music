@@ -62,7 +62,7 @@ max_tokens = 16000
 #    comfyui    : ComfyUI trên GPU riêng (Qwen-Image)  ·  local_sd: AI chạy CPU  ·  sketch: phác thảo, không AI
 # ---------------------------------------------------------------------
 [image]
-provider = "flow_auto"
+provider = "gemini"       # ảnh có ảnh tham chiếu ca sĩ, chạy tự động; dùng "flow" khi muốn làm bằng credit gói
 
 [image.gemini]
 model = "auto"          # "auto" = ưu tiên gemini-3-pro-image (Nano Banana Pro); hoặc ghi cụ thể
@@ -110,7 +110,7 @@ max_refs = 6
 #    comfyui      : Wan2.2 trên GPU riêng  ·  local_motion: máy quay mô phỏng, KHÔNG phải AI
 # ---------------------------------------------------------------------
 [video]
-provider = "flow_auto"
+provider = "google"       # clip nền Veo cho cảnh đã duyệt; cảnh có lời cần thêm bước hát nhép (ElevenLabs / ComfyUI)
 
 [video.google]
 model = "auto"          # "auto" = ưu tiên veo-3.1-fast (rẻ, nhanh); bản chất lượng cao: ghi "veo-3.1-generate-preview"
@@ -162,6 +162,10 @@ local_motion = 0
 comfyui = 0
 elevenlabs = 0
 google = 0.12           # Veo 3.1 Fast 1080p; Veo 3.1 chất lượng cao ≈ 0.40/giây
+[pricing.flow_credits]
+# credit Flow ƯỚC TÍNH cho mỗi lượt tạo trong Google Flow (sửa theo model Flow đang dùng: Veo Fast/Quality...)
+image = 0
+video = 20
 [pricing.script_per_call]
 template = 0
 openai_compat = 0
@@ -171,13 +175,27 @@ openai = 0.05
 [workers]
 local = 1     # số tác vụ chạy cùng lúc trên CPU máy chủ
 remote = 4    # số yêu cầu đồng thời tới dịch vụ ngoài
-embedded = true   # false: chạy hàng đợi ở tiến trình riêng bằng "python -m bokin.worker" (docs/VAN_HANH.md 10.2)
+embedded = false  # false (khuyên dùng): worker là tiến trình riêng — scripts/start.sh|bat tự chạy cả web + worker;
+                  # khởi động lại web không làm gián đoạn tác vụ đang tạo. true: chạy chung trong tiến trình web.
 
 [flow_agent]
-# Trình chạy Google Flow nền (tools/flow_agent/README.md). Đặt biến môi trường này ở MÁY CHỦ và ở máy chạy trình chạy
-# với cùng một chuỗi bí mật; chưa đặt thì dịch vụ "flow_auto" tắt.
+# Trình chạy Google Flow nền (Playwright, tools/flow_agent/README.md) — NẰM NGOÀI luồng sản xuất mặc định.
+# Chỉ bật khi đã chấp nhận rủi ro tự động hóa trang Flow; khi tắt, dịch vụ "flow_auto" không hiện trong app.
+enabled = false
 token_env = "BOKIN_FLOW_AGENT_TOKEN"
 stale_seconds = 240   # trình chạy im lặng quá lâu giữa chừng -> báo lỗi "có thể đã trừ credit", không tự tạo lại
+
+[lipsync]
+# Hát nhép: độ dài tối đa một lượt (giây) để gợi ý tách cảnh ở điểm nghỉ; ComfyUI S2V ~4,8 s, Creatify dài hơn.
+max_seconds = 8.0
+
+[budget]
+# Dự toán THÁNG — chưa chốt thì để 0. Tiền API và credit Flow tính RIÊNG.
+monthly_usd = 0
+monthly_flow_credits = 0
+planned_mv_per_month = 0
+# Cloud developer credits: chỉ tính vào ngân sách sau khi đã kiểm tra trên tài khoản billing
+cloud_credits_verified = false
 
 [auth]
 # Đăng nhập + phân quyền (Quản trị / Người dựng / Người duyệt). Lần đầu mở app sẽ tạo tài khoản quản trị.
@@ -194,6 +212,9 @@ category_id = "10"            # 10 = Âm nhạc
 
 [jobs]
 poll_seconds = 3
+# mỗi worker giữ việc bằng thẻ thuê có hạn, tự gia hạn khi đang chạy; worker chết thì sau thời hạn này
+# worker khác nhận lại (đã có mã dịch vụ -> theo dõi tiếp; chưa rõ đã gửi chưa -> 'Chờ đối soát', KHÔNG tự tạo lượt mới)
+lease_seconds = 60
 
 [qa]
 # ngưỡng độ giống gương mặt (CLIP) dưới mức này thì cảnh báo "có thể đổi mặt";

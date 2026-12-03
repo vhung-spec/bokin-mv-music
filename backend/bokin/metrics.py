@@ -102,6 +102,88 @@ def project_metrics(pid: str) -> dict:
     }
 
 
+def pilot_report(pid: str, idle_minutes: float = 15.0) -> dict:
+    """Số liệu bài thí điểm để quyết định model và tỷ lệ cảnh giao cho API / Flow / GPU nội bộ.
+
+    - lượt tạo (ảnh, video, hát nhép) gồm cả lượt lỗi;
+    - giây video ĐÃ TRẢ PHÍ (tác vụ trả phí đã gửi đi) và giây AI THỰC DÙNG trong bản MV cuối;
+    - tiền API (ước tính theo đơn giá) tách khỏi credit Flow (ước tính theo [pricing.flow_credits]);
+    - thời gian người dựng: cộng các phiên thao tác trong nhật ký (nghỉ quá idle_minutes thì tính phiên mới).
+    """
+    from . import service as S
+    db = get_db()
+    p = db.get("projects", pid)
+    if not p:
+        raise KeyError(pid)
+    jobs = db.all("jobs", "project_id=?", (pid,))
+    sent = [j for j in jobs if not (j["status"] == "cancelled" and not j.get("provider_job_id"))]
+    gen = {"anh": sum(1 for j in sent if j["kind"] == "image"),
+           "video": sum(1 for j in sent if j["kind"] == "video" and not (j.get("request") or {}).get("lipsync")),
+           "hat_nhep": sum(1 for j in sent if j["kind"] == "video" and (j.get("request") or {}).get("lipsync")),
+           "loi": sum(1 for j in sent if j["status"] in ("failed", "unknown"))}
+    paid_sec = sum(float((j.get("request") or {}).get("duration") or 0) for j in sent if j["kind"] == "video" and j["paid"])
+    final = db.one("exports", "project_id=? AND kind='final' ORDER BY created_at DESC", (pid,))
+    fps = int((p.get("settings") or {}).get("fps") or 24)
+    ai_frames, lip_frames, total_frames = 0, 0, 0
+    for e in (final.get("snapshot") or []) if final else []:
+        total_frames += int(e.get("frames") or 0)
+        if e.get("kind") == "clip" and e.get("clip_id"):
+            c = db.get("clips", e["clip_id"])
+            if c and c.get("source") == "ai":
+                ai_frames += int(e["frames"])
+                if (c.get("params") or {}).get("lipsync"):
+                    lip_frames += int(e["frames"])
+    flow_clips = [c for c in db.all("clips", "project_id=?", (pid,)) if c.get("provider") in S.FLOW_PROVIDERS]
+    b = S.budget_status(pid)
+    rows = db.all("audit", "project_id=?", (pid,), order="at") if _has_table("audit") else []
+    sessions, total, by_user = 0, 0.0, {}
+    last: dict[str, datetime] = {}
+    for r in rows:
+        t = _ts(r["at"])
+        u = r.get("username") or "?"
+        if not t:
+            continue
+        prev = last.get(u)
+        if prev and (t - prev).total_seconds() <= idle_minutes * 60:
+            gap = (t - prev).total_seconds()
+            total += gap
+            by_user[u] = by_user.get(u, 0.0) + gap
+        else:
+            sessions += 1
+        last[u] = t
+    return {"project_id": pid, "ten": p["name"], "luot_tao": gen,
+            "giay_video_tra_phi": round(paid_sec, 1),
+            "giay_ai_trong_ban_cuoi": round(ai_frames / fps, 2), "giay_hat_nhep_trong_ban_cuoi": round(lip_frames / fps, 2),
+            "giay_ban_cuoi": round(total_frames / fps, 2), "ban_cuoi": final["id"] if final else None,
+            "ty_le_ai_dung_tren_tra_phi": round((ai_frames / fps) / paid_sec, 3) if paid_sec else None,
+            "tien_api": {"uoc_tinh": b["spent"], "da_xac_minh": b["spent_verified"], "don_vi": b["currency"]},
+            "credit_flow": {"uoc_tinh": b["flow"]["credits_used"], "luot_video": len(flow_clips),
+                            "luot_anh": b["flow"]["takes_image"]},
+            "thoi_gian_nguoi_dung_phut": round(total / 60, 1), "so_phien_thao_tac": sessions,
+            "theo_nguoi": {u: round(v / 60, 1) for u, v in by_user.items()},
+            "ghi_chu": "Tiền API là ƯỚC TÍNH theo đơn giá cấu hình (gồm lượt lỗi), chưa đối chiếu hóa đơn; credit Flow ước tính "
+                       "theo [pricing.flow_credits]. Thời gian người dựng chỉ tính khoảng giữa các thao tác ghi nhật ký "
+                       f"(nghỉ > {idle_minutes:.0f} phút là phiên mới), không tính thời gian chỉ xem/nghe."}
+
+
+def _has_table(name: str) -> bool:
+    return bool(get_db().execute("SELECT name FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone())
+
+
+def monthly_plan() -> dict:
+    """Dự toán tháng (cấu hình [budget]; chưa chốt thì 0). Tiền API và credit Flow tách riêng."""
+    from .config import get_settings
+    cfg = get_settings().get("budget") or {}
+    month = datetime.now().strftime("%Y-%m")
+    rep = cost_report(month)
+    return {"thang": month, "tien_api_uoc_tinh": rep["tong"], "ngan_sach_usd": cfg.get("monthly_usd") or None,
+            "ngan_sach_credit_flow": cfg.get("monthly_flow_credits") or None,
+            "san_luong_mv_du_kien": cfg.get("planned_mv_per_month") or None,
+            "cloud_credits_da_xac_minh": bool(cfg.get("cloud_credits_verified")),
+            "ghi_chu": "Cloud developer credits chỉ tính vào ngân sách sau khi đã kiểm tra trên tài khoản billing "
+                       "(đặt [budget] cloud_credits_verified = true)."}
+
+
 def all_metrics() -> dict:
     db = get_db()
     rows = [project_metrics(p["id"]) for p in db.all("projects", "archived=0", order="created_at")]

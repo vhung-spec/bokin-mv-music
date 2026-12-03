@@ -4,6 +4,7 @@ import { ACTIVE, useProject } from '../project'
 import type { ClipVersion, Scene } from '../types'
 import { AutoField, fmt, timeAgo, usePlayback } from '../util'
 import FlowBoard from '../components/FlowBoard'
+import LipsyncBox from '../components/LipsyncBox'
 
 export default function SceneMotion({ scene, onMotion }: { scene: Scene; onMotion: (ids: string[]) => void }) {
   const ctx = useProject()
@@ -86,7 +87,9 @@ export default function SceneMotion({ scene, onMotion }: { scene: Scene; onMotio
         </div>
       ))}
 
-      {clip && !d.hold_still && (
+      {d.section === 'hat' && !d.hold_still && <LipsyncBox scene={scene} onMotion={onMotion} />}
+
+      {clip && !d.hold_still && !(clip.params as any)?.lipsync && (
         <div className="fit-box">
           <b>Khớp thời lượng:</b> {chainClips.length > 1 ? `chuỗi ${chainClips.map((c) => 'v' + c.version).join(' + ')} dài ${avail.toFixed(2)}s` : `clip v${clip.version} dài ${clip.duration.toFixed(2)}s`}, cảnh {scene.duration.toFixed(2)}s.
           {chainClips.length <= 1 && clip.duration > scene.duration + 0.05 && (
@@ -129,16 +132,16 @@ function ClipCard({ c, scene }: { c: ClipVersion; scene: Scene }) {
         <b>Clip v{c.version}</b>
         <span className={`small ${c.from_current_image ? 'ok' : 'warn'}`}>
           {c.params?.parent_clip_id ? `nối tiếp từ clip v${scene.clips.find((x) => x.id === c.params!.parent_clip_id)?.version ?? '?'} · ` : ''}
-          {c.params?.lipsync ? 'hát nhép · ' : ''}
+          {c.params?.lipsync ? `hát nhép #${(c.params as any).lipsync_take?.take ?? '?'} · ` : ''}
           {c.image_version ? (c.from_current_image ? `từ ảnh v${c.image_version} (ảnh hiện tại)` : `thuộc ảnh trước (v${c.image_version})`) : 'tải lên'}
         </span>
         <span className="small muted">{c.duration.toFixed(2)}s · {c.provider} · seed {c.seed ?? '—'} · {timeAgo(c.created_at)}</span>
         <span className="small" title={c.motion_prompt ?? ''}>{c.motion_prompt}</span>
         {c.has_audio && <span className="small muted">Có tiếng do model sinh — sẽ bị loại khi xuất</span>}
         {c.approved ? (
-          <span className="ok">✓ Đang dùng <button className="ghost small" onClick={() => ctx.run(api.approveClip(ctx.pid, scene.id, null))}>Bỏ chọn</button></span>
+          <span className="ok">✓ Đang dùng <button className="ghost small" onClick={() => ctx.run(api.approveClip(ctx.pid, scene.id, null, scene.approved_clip_id))}>Bỏ chọn</button></span>
         ) : (
-          <button onClick={() => ctx.run(api.approveClip(ctx.pid, scene.id, c.id), `Đã chọn clip v${c.version}`)}>Chọn bản này</button>
+          <button onClick={() => ctx.run(api.approveClip(ctx.pid, scene.id, c.id, scene.approved_clip_id), `Đã chọn clip v${c.version}`)}>Chọn bản này</button>
         )}
       </div>
     </div>

@@ -64,10 +64,15 @@ DEFAULTS: dict[str, Any] = {
         "image": {"sketch": 0.0, "local_sd": 0.0, "comfyui": 0.0, "elevenlabs": 0.0, "gemini": 0.134, "openai": 0.17},
         "video_per_second": {"local_motion": 0.0, "comfyui": 0.0, "elevenlabs": 0.0, "google": 0.12},
         "script_per_call": {"template": 0.0, "openai_compat": 0.0, "anthropic": 0.08, "openai": 0.05},
+        # credit Flow ước tính cho mỗi lượt tạo trong Flow (sửa theo model Flow đang dùng)
+        "flow_credits": {"image": 0, "video": 20},
     },
     "workers": {"local": 1, "remote": 4, "embedded": True},
     "auth": {"enabled": True},
-    "flow_agent": {"token_env": "BOKIN_FLOW_AGENT_TOKEN", "stale_seconds": 240},
+    "flow_agent": {"enabled": False, "token_env": "BOKIN_FLOW_AGENT_TOKEN", "stale_seconds": 240},
+    "lipsync": {"max_seconds": 8.0},
+    # Dự toán tháng (chưa chốt thì để 0): tiền API và credit Flow tính RIÊNG
+    "budget": {"monthly_usd": 0, "monthly_flow_credits": 0, "planned_mv_per_month": 0, "cloud_credits_verified": False},
     "qa": {"face_similarity_min": 0.7},
 }
 

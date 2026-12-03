@@ -64,6 +64,54 @@ export interface AudioInfo {
   tempo: number | null
   vocal_path?: string
   vocal_filename?: string
+  vocal_check?: VocalCheck | null
+  voice?: VoiceAnalysis | null
+}
+
+export interface VocalCheck {
+  mix_duration: number
+  stem_duration: number
+  duration_diff: number
+  offset_ms: number
+  correlation: number
+  ok: boolean
+  message: string
+  checked_at?: string
+}
+
+export interface Span { start: number; end: number }
+
+export interface VoiceAnalysis {
+  source: 'stem' | 'mix'
+  confidence: string
+  regions: Span[]
+  pauses: Span[]
+  sustains: Span[]
+  fast: (Span & { rate: number })[]
+  intro_end?: number | null
+  outro_start?: number | null
+  analyzed_at?: string
+}
+
+export interface SingerInfo { name: string; locked: boolean; master_ref_id: string | null }
+
+export interface LipsyncTake {
+  take: number
+  tool: string
+  tool_label?: string
+  model?: string
+  base: { kind: 'image' | 'clip'; id: string | null; image_version?: number | null }
+  audio: { source: 'vocal' | 'mix'; start: number; end: number; file?: string }
+  frames: { start: number; end: number; fps: number }
+}
+
+export interface LipsyncAuto {
+  checked_at?: string
+  clip_id?: string
+  lag_frames?: number
+  corr?: number
+  verdict?: string
+  message?: string
 }
 
 export interface Project {
@@ -126,6 +174,16 @@ export interface SceneData {
   transition_in?: 'cut' | 'fade'
   transition_out?: 'cut' | 'fade'
   lipsync?: boolean
+  lipsync_manual?: boolean
+  lipsync_offset_frames?: number
+  lipsync_review?: Record<string, boolean | string>
+  lipsync_auto?: LipsyncAuto
+  section?: 'hat' | 'dao'
+  section_manual?: boolean
+  cut_locked?: boolean
+  needs_update?: boolean
+  no_singer?: boolean
+  cast?: { characters?: string[]; costume_ref_id?: string | null; location_ref_id?: string | null }
   clip_chain?: string[]
   qa?: { checked_at: string; warnings: string[]; faces?: number; similarity?: (number | null)[]; image_id?: string; clip_id?: string }
 }
@@ -250,8 +308,11 @@ export interface ProjectState {
 export interface Budget {
   budget: number | null
   spent: number
+  spent_basis?: string
+  spent_verified?: number
   remaining: number | null
   currency: string
+  flow?: { takes_image: number; takes_video: number; credits_used: number; credits_budget: number | null; credits_remaining: number | null; basis: string }
 }
 
 export interface Comment {
@@ -307,6 +368,8 @@ export interface ProviderInfo {
   max_refs: number
   supports_lipsync?: boolean
   manual?: boolean
+  supports_video_lipsync?: boolean
+  lipsync_max_seconds?: number
   available: boolean
   status: string
   description: string

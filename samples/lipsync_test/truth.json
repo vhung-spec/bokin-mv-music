@@ -1,0 +1,425 @@
+{
+ "note": "Mốc giọng THẬT (giây). lrc_start là mốc ghi trong lyrics.lrc.",
+ "duration": 31.3,
+ "mix_sample_rate": 44100,
+ "stem_sample_rate": 22050,
+ "intro_end": 6.0,
+ "outro_start": 27.07,
+ "lines": [
+  {
+   "id": 1,
+   "text": "Chiều nay mẹ đứng bên hiên nhìn ra ngõ vắng mong tin con về",
+   "kind": "thường",
+   "lrc_start": 6.0,
+   "voice_start": 6.0,
+   "voice_end": 11.16,
+   "rate": 2.82,
+   "syllables": [
+    {
+     "text": "Chiều",
+     "onset": 6.0,
+     "offset": 6.26,
+     "note": "A4"
+    },
+    {
+     "text": "nay",
+     "onset": 6.32,
+     "offset": 6.58,
+     "note": "C5"
+    },
+    {
+     "text": "mẹ",
+     "onset": 6.64,
+     "offset": 6.96,
+     "note": "E5"
+    },
+    {
+     "text": "đứng",
+     "onset": 7.02,
+     "offset": 7.28,
+     "note": "D5"
+    },
+    {
+     "text": "bên",
+     "onset": 7.34,
+     "offset": 7.6,
+     "note": "C5"
+    },
+    {
+     "text": "hiên",
+     "onset": 7.66,
+     "offset": 8.08,
+     "note": "A4"
+    },
+    {
+     "text": "nhìn",
+     "onset": 8.29,
+     "offset": 8.55,
+     "note": "C5"
+    },
+    {
+     "text": "ra",
+     "onset": 8.61,
+     "offset": 8.87,
+     "note": "D5"
+    },
+    {
+     "text": "ngõ",
+     "onset": 8.93,
+     "offset": 9.23,
+     "note": "E5"
+    },
+    {
+     "text": "vắng",
+     "onset": 9.29,
+     "offset": 9.55,
+     "note": "G5"
+    },
+    {
+     "text": "mong",
+     "onset": 9.61,
+     "offset": 9.87,
+     "note": "E5"
+    },
+    {
+     "text": "tin",
+     "onset": 9.93,
+     "offset": 10.23,
+     "note": "D5"
+    },
+    {
+     "text": "con",
+     "onset": 10.29,
+     "offset": 10.55,
+     "note": "C5"
+    },
+    {
+     "text": "về",
+     "onset": 10.61,
+     "offset": 11.16,
+     "note": "D5"
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "text": "Phố đông xe chạy ngược xuôi con đi mãi chẳng kịp nhìn lại quê nhà mình",
+   "kind": "nhanh",
+   "lrc_start": 11.86,
+   "voice_start": 11.86,
+   "voice_end": 14.33,
+   "rate": 6.67,
+   "syllables": [
+    {
+     "text": "Phố",
+     "onset": 11.86,
+     "offset": 11.97,
+     "note": "E5"
+    },
+    {
+     "text": "đông",
+     "onset": 12.01,
+     "offset": 12.12,
+     "note": "E5"
+    },
+    {
+     "text": "xe",
+     "onset": 12.16,
+     "offset": 12.27,
+     "note": "D5"
+    },
+    {
+     "text": "chạy",
+     "onset": 12.31,
+     "offset": 12.42,
+     "note": "E5"
+    },
+    {
+     "text": "ngược",
+     "onset": 12.46,
+     "offset": 12.57,
+     "note": "G5"
+    },
+    {
+     "text": "xuôi",
+     "onset": 12.61,
+     "offset": 12.72,
+     "note": "E5"
+    },
+    {
+     "text": "con",
+     "onset": 12.76,
+     "offset": 12.87,
+     "note": "D5"
+    },
+    {
+     "text": "đi",
+     "onset": 12.91,
+     "offset": 13.02,
+     "note": "C5"
+    },
+    {
+     "text": "mãi",
+     "onset": 13.06,
+     "offset": 13.17,
+     "note": "D5"
+    },
+    {
+     "text": "chẳng",
+     "onset": 13.21,
+     "offset": 13.32,
+     "note": "E5"
+    },
+    {
+     "text": "kịp",
+     "onset": 13.36,
+     "offset": 13.47,
+     "note": "D5"
+    },
+    {
+     "text": "nhìn",
+     "onset": 13.51,
+     "offset": 13.62,
+     "note": "C5"
+    },
+    {
+     "text": "lại",
+     "onset": 13.66,
+     "offset": 13.77,
+     "note": "A4"
+    },
+    {
+     "text": "quê",
+     "onset": 13.81,
+     "offset": 13.92,
+     "note": "C5"
+    },
+    {
+     "text": "nhà",
+     "onset": 13.96,
+     "offset": 14.07,
+     "note": "D5"
+    },
+    {
+     "text": "mình",
+     "onset": 14.11,
+     "offset": 14.33,
+     "note": "E5"
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "text": "Gió đưa câu hát ầu ơ ru con giấc ngủ say mơ thuở nào",
+   "kind": "vào trễ",
+   "lrc_start": 14.78,
+   "voice_start": 15.38,
+   "voice_end": 20.55,
+   "rate": 2.78,
+   "syllables": [
+    {
+     "text": "Gió",
+     "onset": 15.38,
+     "offset": 15.66,
+     "note": "E5"
+    },
+    {
+     "text": "đưa",
+     "onset": 15.72,
+     "offset": 15.98,
+     "note": "D5"
+    },
+    {
+     "text": "câu",
+     "onset": 16.04,
+     "offset": 16.34,
+     "note": "C5"
+    },
+    {
+     "text": "hát",
+     "onset": 16.4,
+     "offset": 16.66,
+     "note": "D5"
+    },
+    {
+     "text": "ầu",
+     "onset": 16.72,
+     "offset": 17.02,
+     "note": "E5"
+    },
+    {
+     "text": "ơ",
+     "onset": 17.08,
+     "offset": 17.5,
+     "note": "A4"
+    },
+    {
+     "text": "ru",
+     "onset": 17.71,
+     "offset": 17.97,
+     "note": "C5"
+    },
+    {
+     "text": "con",
+     "onset": 18.03,
+     "offset": 18.29,
+     "note": "D5"
+    },
+    {
+     "text": "giấc",
+     "onset": 18.35,
+     "offset": 18.65,
+     "note": "E5"
+    },
+    {
+     "text": "ngủ",
+     "onset": 18.71,
+     "offset": 18.97,
+     "note": "D5"
+    },
+    {
+     "text": "say",
+     "onset": 19.03,
+     "offset": 19.31,
+     "note": "C5"
+    },
+    {
+     "text": "mơ",
+     "onset": 19.37,
+     "offset": 19.67,
+     "note": "B4"
+    },
+    {
+     "text": "thuở",
+     "onset": 19.73,
+     "offset": 19.99,
+     "note": "A4"
+    },
+    {
+     "text": "nào",
+     "onset": 20.05,
+     "offset": 20.55,
+     "note": "B4"
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "text": "Bên hiên mẹ vẫn đợi chờ mẹ ơi con về",
+   "kind": "ngân cuối",
+   "lrc_start": 21.25,
+   "voice_start": 21.25,
+   "voice_end": 27.07,
+   "rate": 2.71,
+   "syllables": [
+    {
+     "text": "Bên",
+     "onset": 21.25,
+     "offset": 21.53,
+     "note": "C5"
+    },
+    {
+     "text": "hiên",
+     "onset": 21.59,
+     "offset": 21.89,
+     "note": "D5"
+    },
+    {
+     "text": "mẹ",
+     "onset": 21.95,
+     "offset": 22.21,
+     "note": "E5"
+    },
+    {
+     "text": "vẫn",
+     "onset": 22.27,
+     "offset": 22.57,
+     "note": "D5"
+    },
+    {
+     "text": "đợi",
+     "onset": 22.63,
+     "offset": 22.91,
+     "note": "C5"
+    },
+    {
+     "text": "chờ",
+     "onset": 22.97,
+     "offset": 23.37,
+     "note": "B4"
+    },
+    {
+     "text": "mẹ",
+     "onset": 23.55,
+     "offset": 23.81,
+     "note": "C5"
+    },
+    {
+     "text": "ơi",
+     "onset": 23.87,
+     "offset": 24.17,
+     "note": "D5"
+    },
+    {
+     "text": "con",
+     "onset": 24.23,
+     "offset": 24.51,
+     "note": "B4"
+    },
+    {
+     "text": "về",
+     "onset": 24.57,
+     "offset": 27.07,
+     "note": "A4"
+    }
+   ]
+  }
+ ],
+ "fast": {
+  "start": 11.86,
+  "end": 14.33,
+  "rate": 6.67
+ },
+ "pause": {
+  "start": 14.33,
+  "end": 15.38
+ },
+ "pauses": [
+  {
+   "start": 11.16,
+   "end": 11.86
+  },
+  {
+   "start": 14.33,
+   "end": 15.38
+  },
+  {
+   "start": 20.55,
+   "end": 21.25
+  }
+ ],
+ "sustain": {
+  "start": 24.57,
+  "end": 27.07,
+  "text": "về"
+ },
+ "late_line": {
+  "id": 3,
+  "lrc_start": 14.78,
+  "voice_start": 15.38,
+  "delta": 0.6
+ },
+ "files": {
+  "mix": "mix.mp3",
+  "vocal": "vocal.wav",
+  "vocal_late": {
+   "file": "vocal_late120.wav",
+   "offset_ms": 120
+  },
+  "vocal_short": {
+   "file": "vocal_short.wav",
+   "duration_diff": -0.5
+  },
+  "lrc": "lyrics.lrc"
+ }
+}

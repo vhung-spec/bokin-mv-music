@@ -1,6 +1,7 @@
 # BOKIN MV Studio
 
-Ứng dụng nội bộ của BOKIN Media để sản xuất MV nhạc Việt (MV kể chuyện và MV phong cảnh, ngang 16:9 cho YouTube).
+Ứng dụng nội bộ của BOKIN Media để sản xuất MV nhạc Việt, ngang 16:9 cho YouTube. Mặc định là **MV một ca sĩ hát nhép**
+(ca sĩ chính hát đúng lời, đúng tốc độ bản thu gốc); vẫn chọn được MV kể chuyện / phong cảnh như trước.
 
 **Luồng chính:** Ý tưởng + bài hát → Chọn cách kể → Chọn cảnh → Tạo và duyệt ảnh → **Xem bản dựng bằng ảnh tĩnh trên nền
 nhạc** → Tạo chuyển động từ đúng ảnh đã duyệt → Chọn clip → Xuất MV (MP4 1920×1080, 24 fps, H.264/AAC) + bộ dựng Premiere.
@@ -90,7 +91,7 @@ Flow): tính phí theo ảnh/giây vào dự án Google Cloud, **không** trừ 
 - `model = "auto"` (dịch vụ API): app đọc danh mục model của tài khoản (miễn phí) và chọn model mới nhất phù hợp; trang
   **Cài đặt dịch vụ** → **Xem model khả dụng** cho biết đang dùng model nào.
 - Lỗi do tham số model không hỗ trợ (400, không tính phí) được tự bỏ rồi gửi lại; ảnh/video trả phí đang gửi mà app tắt
-  thì chuyển "Chưa rõ", **không tự gửi lại** (không trả tiền 2 lần).
+  thì chuyển "Chờ đối soát", **không tự gửi lại** (không trả tiền 2 lần).
 
 Ví dụ khởi động có khóa:
 ```bash
@@ -147,7 +148,38 @@ placeholder → trỏ `workflow = ...` tới file đó. App gửi `prompt_id` t�
 Bước 7 **Xuất MV 1080p** (chỉ dựng lại đoạn cảnh 05, các cảnh khác dùng lại).
 
 Tự động lưu mọi thay đổi. Hàng đợi tác vụ lưu trạng thái + mã phía dịch vụ: tải lại trang vẫn theo dõi tiếp; bấm hai lần không
-tạo hai lượt; tác vụ tính phí bị gián đoạn lúc gửi chuyển sang "Chưa rõ" và có nút **Kiểm tra trạng thái** trước khi gửi lại.
+tạo hai lượt; tác vụ tính phí bị gián đoạn lúc gửi chuyển sang **"Chờ đối soát"** (không tự tạo lượt mới): **Kiểm tra trạng thái**,
+**Gắn kết quả tìm được…** hoặc **Xác nhận tạo lượt mới**.
+
+### Chế độ "Một ca sĩ hát nhép" (mặc định từ bản 1.2)
+
+Luồng: nhập bản thu → (tùy chọn) stem giọng chính → khóa ảnh ca sĩ → đánh dấu câu hát / nhạc dạo → rà toàn bài bằng ảnh →
+tạo cảnh biểu diễn + hát nhép → nghe/xem/sửa từng câu ở 1× → xuất MP4 + bộ Premiere.
+
+- **Bản phối là đồng hồ chuẩn.** Stem giọng chỉ được dùng cho hát nhép khi **Kiểm tra stem** thấy khớp mốc đầu và độ dài
+  với bản phối (lệch ≤ ½ khung, chênh độ dài ≤ 0,1 s); lệch thì **Khớp lại stem** (dịch/cắt/đệm, giữ tệp gốc). Không có
+  stem hoặc chưa khớp → dùng bản phối, người dựng nghe và duyệt.
+- **TXT/LRC chỉ để hiển thị và gợi ý.** **Phân tích giọng thật** tìm vùng có giọng, khoảng nghỉ, chữ ngân, câu nhanh;
+  **Mốc câu theo giọng** dời câu theo giọng thật (ca sĩ vào chậm, hát khác lời vẫn đúng; mốc LRC gốc được giữ để xem lại).
+  Cảnh có giọng → *hát* (thấy rõ miệng ca sĩ, bật hát nhép); cảnh không giọng → *nhạc dạo* (biểu diễn không hát / minh họa).
+- **Ca sĩ khóa cấp dự án** (Bước 1 → *Ca sĩ chính*): ảnh tham chiếu `ca_si` luôn gửi kèm mọi cảnh; đổi góc máy, cỡ cảnh,
+  bối cảnh được, không đổi người. Bước 4: chọn nhân vật trong cảnh, **trang phục theo đoạn**, **ảnh gốc địa điểm**; xem cảnh
+  trước/đang chọn/sau cạnh nhau; điểm giống mặt chỉ là gợi ý.
+- **Dựng theo câu hát:** waveform + câu + điểm cắt trên một timeline; kéo điểm cắt, **lặp quanh điểm cắt**, **khóa điểm cắt**
+  (chia cảnh lại vẫn giữ mốc khóa); **Tách ở điểm nghỉ** khi cảnh dài hơn khả năng model hát nhép (không cắt giữa chữ).
+- **Hát nhép theo đúng đoạn audio của cảnh** (mốc tuyệt đối, 1×, không làm chậm): ảnh đã duyệt hoặc clip nền (Veo/Flow) +
+  đúng đoạn audio → clip hát nhép. Mỗi lượt ghi công cụ, model, ảnh/clip đầu vào, khung đầu/cuối, đoạn audio nguồn.
+  Bảng **Duyệt hát nhép**: lặp từng câu ở 1×, **dịch ±1 khung** khi lệch đều, **phân tích khẩu hình tự động** (gợi ý số khung),
+  checklist 4 tiêu chí, **tạo lại riêng câu đó**; **lệch đầu/giữa/cuối bài** đo trên bản xuất. Chỉ chuyển động đầu/máy quay = chưa đạt.
+- **Model ghim theo dự án:** chế độ `auto` hiện model sẽ dùng và lưu trước lượt tạo tính phí đầu tiên; model đó ngừng phục vụ
+  thì app dừng và hỏi người dựng (không tự đổi).
+- **Hai cách tạo video:** API (cảnh đã duyệt; hiện số lượt, giây yêu cầu, chi phí ước tính trước khi gửi; lưu giây/chi phí thực
+  tế, ghi rõ *xác minh* hay *ước tính*) và **Google Flow thủ công** với mã lượt `MV023_C014_imgV03_take02` (nhập về tự khớp; tên
+  đổi/mơ hồ → hiện ảnh so sánh để chọn). Ngân sách **tiền API** và **credit Flow** tách riêng; sản lượng/ngân sách tháng cấu hình
+  trong `[budget]`. Trình chạy Chrome nền (Playwright) **tắt mặc định**.
+- **Bản ghi và cập nhật:** clip luôn gắn đúng phiên bản ảnh đầu vào; ảnh mới được duyệt khi clip cũ đang tạo → clip về lịch sử
+  ảnh cũ, cảnh hiện **cần cập nhật**; xuất lại chỉ dựng đoạn bị ảnh hưởng. Hai người cùng duyệt một cảnh: người duyệt sau được
+  báo phiên bản đã đổi (409), không ghi đè.
 
 ### Tính năng bổ sung (giai đoạn 1–3)
 
@@ -193,4 +225,5 @@ samples/         nhạc mẫu (tổng hợp bằng code + lời tự viết), LR
 data/            (không commit) SQLite + media của các dự án
 ```
 
-Chưa làm (để sau khi có nhu cầu nhiều máy chủ): PostgreSQL thay SQLite, lưu media trên MinIO/S3, nhiều worker song song.
+Chưa làm (để sau khi có nhu cầu nhiều máy chủ): PostgreSQL thay SQLite, lưu media trên MinIO/S3. Nhiều worker trên cùng
+thư mục dữ liệu đã chạy được (nhận việc nguyên tử có thẻ thuê, xem `docs/VAN_HANH.md` mục 10.2).

@@ -10,6 +10,7 @@ Quy tắc quan trọng:
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import random
 import re
@@ -42,6 +43,29 @@ class BadRequest(Exception):
     pass
 
 
+class Conflict(Exception):
+    """Dữ liệu đã bị người khác đổi sau khi người dùng xem (kiểm tra phiên bản khi ghi)."""
+
+
+# =================================================================== chế độ dựng
+
+SINGER_TYPE = "Một ca sĩ hát nhép"
+SINGER_KEY = "ca_si"
+MODES = ("singer", "story")
+
+
+def project_mode(p: dict) -> str:
+    """Dự án cũ chưa có chế độ -> kể chuyện (giữ nguyên cách làm cũ)."""
+    m = (p.get("settings") or {}).get("mode")
+    if m in MODES:
+        return m
+    return "singer" if (p.get("brief") or {}).get("mv_type") == SINGER_TYPE else "story"
+
+
+def singer_info(p: dict) -> dict:
+    return {"name": "", "locked": False, "master_ref_id": None, **((p.get("settings") or {}).get("singer") or {})}
+
+
 def D():
     return get_db()
 
@@ -51,12 +75,13 @@ def D():
 def create_project(name: str, brief: dict | None = None) -> dict:
     pid = new_id("pj")
     storage.project_dir(pid)
-    b = {"title": name, "idea": "", "genre": "Bolero", "mv_type": "Kể chuyện", "setting": "", "region": "",
+    b = {"title": name, "idea": "", "genre": "Bolero", "mv_type": SINGER_TYPE, "setting": "", "region": "",
          "era": "", "visual_style": "Điện ảnh chân thực, màu phim ấm", "notes": ""}
     b.update({k: v for k, v in (brief or {}).items() if v is not None})
+    mode = "singer" if b.get("mv_type") == SINGER_TYPE else "story"
     D().insert("projects", {"id": pid, "name": name or b.get("title") or "MV mới", "brief": b, "audio": None,
                             "lyrics": {"lines": [], "format": None, "raw": ""}, "story": {"options": [], "chosen": None},
-                            "bible": {}, "settings": {"fps": 24}, "created_at": now(), "updated_at": now()})
+                            "bible": {}, "settings": {"fps": 24, "mode": mode}, "created_at": now(), "updated_at": now()})
     return get_project(pid)
 
 
@@ -104,11 +129,44 @@ def update_project(pid: str, patch: dict) -> dict:
         vals["bible"] = patch["bible"] or {}
     if "settings" in patch:
         vals["settings"] = {**p["settings"], **(patch["settings"] or {})}
+    if (patch.get("brief") or {}).get("mv_type") and not (patch.get("settings") or {}).get("mode"):
+        vals["settings"] = {**vals.get("settings", p["settings"]),
+                            "mode": "singer" if patch["brief"]["mv_type"] == SINGER_TYPE else "story"}
     if vals:
         vals["updated_at"] = now()
         D().update("projects", pid, vals)
         touch(pid)
     return get_project(pid)
+
+
+def set_singer(pid: str, patch: dict) -> dict:
+    """Danh tính ca sĩ chính (ảnh tham chiếu mã 'ca_si'). Khóa: mọi cảnh dùng đúng các ảnh này, không thêm/xóa."""
+    p = get_project(pid)
+    cur = singer_info(p)
+    refs = [r for r in D().all("refs", "project_id=?", (pid,), order="created_at") if r["entity_key"] == SINGER_KEY]
+    if "name" in patch:
+        cur["name"] = (patch.get("name") or "").strip()[:80]
+    if "master_ref_id" in patch:
+        if patch["master_ref_id"] and patch["master_ref_id"] not in [r["id"] for r in refs]:
+            raise BadRequest("Ảnh chủ phải là một ảnh tham chiếu của ca sĩ")
+        cur["master_ref_id"] = patch["master_ref_id"]
+    if "locked" in patch:
+        if patch["locked"] and not refs:
+            raise BadRequest("Cần ít nhất một ảnh ca sĩ trước khi khóa")
+        cur["locked"] = bool(patch["locked"])
+        if cur["locked"] and not cur.get("master_ref_id"):
+            cur["master_ref_id"] = refs[0]["id"]
+    bible = dict(p.get("bible") or {})
+    chars = [c for c in bible.get("characters", []) if c.get("key") != SINGER_KEY]
+    bible["characters"] = [{"key": SINGER_KEY, "name": cur["name"] or "Ca sĩ", "role": "ca sĩ chính",
+                            "notes": "Cùng một người ở mọi cảnh (theo ảnh tham chiếu đã khóa)"}] + chars
+    update_project(pid, {"settings": {"singer": cur}, "bible": bible})
+    return get_project(pid)
+
+
+def _singer_guard(pid: str, entity_key: str) -> None:
+    if entity_key == SINGER_KEY and singer_info(get_project(pid)).get("locked"):
+        raise BadRequest("Ảnh ca sĩ đang khóa ở cấp dự án. Mở khóa ca sĩ trước khi thêm/xóa ảnh.")
 
 
 def delete_project(pid: str) -> None:
@@ -273,20 +331,84 @@ def _relayout_no_audio(scenes: list[dict]) -> None:
         t += dur
 
 
+def sung_seconds(p: dict, start: float, end: float) -> float:
+    """Số giây có giọng hát trong [start, end]: theo phân tích giọng thật nếu có, nếu không theo mốc câu hát."""
+    voice = ((p.get("audio") or {}).get("voice") or {}).get("regions")
+    if voice:
+        spans = [(r["start"], r["end"]) for r in voice]
+    else:
+        spans = [(l["start"], l.get("end") or l["start"] + 2.0) for l in (p["lyrics"].get("lines") or [])
+                 if l.get("start") is not None]
+    return sum(max(0.0, min(end, b) - max(start, a)) for a, b in spans)
+
+
+def classify_section(p: dict, start: float, end: float) -> str:
+    """'hat' (có giọng hát — ưu tiên thấy rõ miệng ca sĩ) hoặc 'dao' (nhạc dạo / không lời)."""
+    sec = sung_seconds(p, start, end)
+    return "hat" if sec >= min(1.0, 0.3 * (end - start)) else "dao"
+
+
+def apply_sections(pid: str) -> list[dict]:
+    """Đánh dấu cảnh hát / nhạc dạo (giữ lựa chọn người dựng đã sửa tay)."""
+    p = get_project(pid)
+    singer = project_mode(p) == "singer"
+    for s in alive_scenes(pid):
+        d = dict(s["data"])
+        if d.get("section_manual"):
+            continue
+        sec = classify_section(p, s["start"], s["end"])
+        changed = d.get("section") != sec
+        d["section"] = sec
+        if singer and "lipsync_manual" not in d:
+            d["lipsync"] = sec == "hat"
+            changed = True
+        if changed:
+            D().update("scenes", s["id"], {"data": d, "updated_at": now()})
+    return alive_scenes(pid)
+
+
 def segment_song(pid: str, count: int | None = None, replace: bool = True) -> list[dict]:
-    """Gợi ý chia bài thành cảnh theo lời + nhịp. replace=True thay toàn bộ cảnh hiện có."""
+    """Gợi ý chia bài thành cảnh theo lời + nhịp. replace=True thay toàn bộ cảnh hiện có.
+    Điểm cắt người dựng đã KHÓA được giữ nguyên: chỉ gợi ý lại trong từng khoảng giữa các mốc khóa."""
     p = get_project(pid)
     dur = _duration(p)
     if not dur:
         raise BadRequest("Cần tải nhạc trước khi chia cảnh theo nhạc.")
-    segs = segmentation.suggest_boundaries(dur, p["lyrics"].get("lines") or [], audio_analysis(pid), count)
+    old_scenes = alive_scenes(pid)
+    locked = sorted({round(s["end"], 3) for s in old_scenes[:-1] if s["data"].get("cut_locked")}) if replace else []
+    lines = p["lyrics"].get("lines") or []
+    analysis = audio_analysis(pid)
+    total = count or segmentation.auto_scene_count(dur)
+    bounds = [0.0] + [t for t in locked if 0 < t < dur] + [round(dur, 3)]
+    segs: list[dict] = []
+    for a, b in zip(bounds, bounds[1:]):
+        k = max(1, round(total * (b - a) / dur))
+        part = segmentation.suggest_boundaries(b - a, [{**l, "start": l["start"] - a, "end": (l.get("end") - a) if l.get("end") is not None else None}
+                                                       for l in lines if l.get("start") is not None and a - 0.05 <= l["start"] < b],
+                                               _shift_analysis(analysis, a, b), k)
+        for sg in part:
+            segs.append({**sg, "start": round(sg["start"] + a, 3), "end": round(sg["end"] + a, 3),
+                         "locked_end": abs(sg["end"] + a - b) < 1e-3 and b in locked})
     with D().transaction():
         if replace:
             D().conn.execute("UPDATE scenes SET deleted=1, updated_at=? WHERE project_id=? AND deleted=0", (now(), pid))
     for i, sg in enumerate(segs):
-        _new_scene(pid, i, sg["start"], sg["end"], sg["label"])
+        sc = _new_scene(pid, i, sg["start"], sg["end"], sg["label"])
+        if sg.get("locked_end"):
+            update_scene(pid, sc["id"], {"data": {"cut_locked": True}})
+    apply_sections(pid)
     touch(pid)
     return alive_scenes(pid)
+
+
+def _shift_analysis(an: dict, a: float, b: float) -> dict:
+    an = an or {}
+    out = {}
+    for k in ("beats", "downbeats"):
+        out[k] = [t - a for t in an.get(k) or [] if a <= t < b]
+    out["novelty"] = [{**n, "t": n["t"] - a} for n in an.get("novelty") or [] if a <= n["t"] < b]
+    out["tempo"] = an.get("tempo")
+    return out
 
 
 def create_draft_scenes(pid: str, count: int, planned: float = DEFAULT_PLANNED) -> list[dict]:
@@ -371,9 +493,19 @@ def update_scene(pid: str, sid: str, patch: dict) -> dict:
         data["motion"] = {**(data.get("motion") or {}), **(dp["motion"] or {})}
         data["motion_auto"] = False
     for k in ("negative_prompt", "ref_ids", "hold_still", "still_motion", "crop", "notes", "planned_duration",
-              "transition_in", "transition_out", "lipsync"):
+              "transition_in", "transition_out", "lipsync", "cut_locked", "no_singer", "needs_update"):
         if k in dp:
             data[k] = dp[k]
+    if "lipsync" in dp:
+        data["lipsync_manual"] = True
+    if "section" in dp and dp["section"] in ("hat", "dao"):
+        data["section"], data["section_manual"] = dp["section"], True
+    if "lipsync_offset_frames" in dp:  # dịch riêng khẩu hình theo số khung (+ = hình chậm lại, - = hình sớm lên)
+        data["lipsync_offset_frames"] = max(-48, min(48, int(dp["lipsync_offset_frames"] or 0)))
+    if "cast" in dp:  # nhân vật, bộ trang phục theo phân đoạn, ảnh chủ bối cảnh
+        data["cast"] = {**(data.get("cast") or {}), **(dp["cast"] or {})}
+    if "lipsync_review" in dp:  # checklist nghiệm thu từng câu của người duyệt
+        data["lipsync_review"] = {**(data.get("lipsync_review") or {}), **(dp["lipsync_review"] or {})}
     if "fit" in dp:
         data["fit"] = {**(data.get("fit") or {}), **(dp["fit"] or {})}
     if "crops" in dp:  # vùng cắt theo tỷ lệ khung: {"9:16": {...}, "1:1": {...}}
@@ -438,6 +570,8 @@ def set_cut(pid: str, sid: str, new_end: float) -> list[dict]:
     i = next((k for k, s in enumerate(scenes) if s["id"] == sid), None)
     if i is None:
         raise NotFound("Không tìm thấy cảnh")
+    if scenes[i]["data"].get("cut_locked"):
+        raise BadRequest("Điểm cắt này đang khóa. Bấm biểu tượng khóa trên timeline để mở trước khi dời.")
     dur = _duration(p)
     if dur:
         if i == len(scenes) - 1:
@@ -475,6 +609,8 @@ def split_scene(pid: str, sid: str, t: float | None = None, copy_content: bool =
         sd["planned_duration"] = round(t - s["start"], 3)
         D().update("scenes", s["id"], {"data": sd})
     new = _new_scene(pid, i + 1, t, s["end"], s["label"], data)
+    if s["data"].get("cut_locked"):  # mốc khóa cũ giờ là điểm cuối của phần sau; điểm tách mới chưa khóa
+        D().update("scenes", s["id"], {"data": {**get_scene(pid, s["id"])["data"], "cut_locked": False}})
     if copy_content and s.get("approved_image_id"):
         im = D().get("images", s["approved_image_id"])
         if im:
@@ -551,17 +687,41 @@ def reorder_scenes(pid: str, order: list[str]) -> list[dict]:
 
 # =================================================================== ngân sách
 
+FLOW_PROVIDERS = ("google_flow", "flow_auto")
+
+
+def flow_credit_price(kind: str) -> float:
+    """Credit Flow ước tính cho MỘT lượt tạo (cấu hình [pricing.flow_credits]; phụ thuộc model Flow đang dùng)."""
+    return float((get_settings().get("pricing", "flow_credits") or {}).get(kind, 0) or 0)
+
+
 def budget_status(pid: str) -> dict:
+    """Hai ngân sách tách riêng: TIỀN API (ước tính theo đơn giá, gồm cả lượt lỗi) và CREDIT FLOW (gói Google AI)."""
     p = get_project(pid)
-    budget = (p.get("settings") or {}).get("budget")
+    st = p.get("settings") or {}
+    budget = st.get("budget")
     spent = 0.0
+    verified = 0.0
     for j in D().all("jobs", "project_id=?", (pid,)):
         if j["status"] == "cancelled" and not j.get("provider_job_id"):
             continue
+        if j.get("provider") in FLOW_PROVIDERS:
+            continue  # credit gói, không phải tiền API
         spent += float(j.get("cost_estimate") or 0)
+        if j.get("cost_actual") is not None:
+            verified += float(j["cost_actual"] or 0)
+    imgs = sum(1 for i in D().all("images", "project_id=?", (pid,)) if i.get("provider") in FLOW_PROVIDERS)
+    clips = sum(1 for c in D().all("clips", "project_id=?", (pid,)) if c.get("provider") in FLOW_PROVIDERS)
+    credits = imgs * flow_credit_price("image") + clips * flow_credit_price("video")
+    fb = st.get("budget_flow_credits")
     return {"budget": float(budget) if budget not in (None, "") else None, "spent": round(spent, 4),
+            "spent_basis": "uoc_tinh", "spent_verified": round(verified, 4),
             "currency": get_settings().get("pricing", "currency"),
-            "remaining": round(float(budget) - spent, 4) if budget not in (None, "") else None}
+            "remaining": round(float(budget) - spent, 4) if budget not in (None, "") else None,
+            "flow": {"takes_image": imgs, "takes_video": clips, "credits_used": round(credits, 1),
+                     "credits_budget": float(fb) if fb not in (None, "") else None,
+                     "credits_remaining": round(float(fb) - credits, 1) if fb not in (None, "") else None,
+                     "basis": "uoc_tinh"}}
 
 
 def check_budget(pid: str, extra: float) -> None:
@@ -571,6 +731,14 @@ def check_budget(pid: str, extra: float) -> None:
     if b["budget"] is not None and b["spent"] + extra > b["budget"] + 1e-9:
         raise BadRequest(f"Vượt ngân sách dự án: đã dùng {b['spent']:.2f} {b['currency']}, yêu cầu này ~{extra:.2f}, "
                          f"ngân sách {b['budget']:.2f}. Quản trị có thể nâng ngân sách ở bước 7.")
+
+
+def check_flow_credits(pid: str, takes: int, kind: str) -> None:
+    b = budget_status(pid)["flow"]
+    need = takes * flow_credit_price(kind)
+    if need and b["credits_budget"] is not None and b["credits_used"] + need > b["credits_budget"] + 1e-9:
+        raise BadRequest(f"Vượt ngân sách credit Flow của dự án: đã dùng ~{b['credits_used']:.0f}, lượt này ~{need:.0f}, "
+                         f"ngân sách {b['credits_budget']:.0f} credit.")
 
 
 # =================================================================== ảnh
@@ -633,8 +801,17 @@ def upload_image(pid: str, sid: str, src: Path, filename: str, origin: str | Non
     return rec
 
 
-def approve_image(pid: str, sid: str, iid: str) -> dict:
+def _check_seen(s: dict, field: str, expected: str | None) -> None:
+    """expected: giá trị người dùng đã thấy lúc bấm ('' = chưa có). Khác giá trị hiện tại -> người khác vừa đổi."""
+    if expected is None:
+        return
+    if (s.get(field) or "") != (expected or ""):
+        raise Conflict("Cảnh này vừa được người khác cập nhật. Đã tải lại — hãy xem lại trước khi duyệt.")
+
+
+def approve_image(pid: str, sid: str, iid: str, expected: str | None = None) -> dict:
     s = get_scene(pid, sid)
+    _check_seen(s, "approved_image_id", expected)
     im = D().get("images", iid)
     if not im or im["scene_id"] != sid:
         raise NotFound("Ảnh không thuộc cảnh này")
@@ -645,6 +822,7 @@ def approve_image(pid: str, sid: str, iid: str) -> dict:
         cl = D().get("clips", s["approved_clip_id"])
         if cl and cl.get("image_id") != iid:
             vals["approved_clip_id"] = None  # clip cũ thuộc ảnh trước -> không dùng tự động nữa
+            vals["data"] = {**s["data"], "needs_update": True}
     D().update("scenes", sid, vals)
     touch(pid)
     return get_scene(pid, sid)
@@ -658,6 +836,7 @@ def unlock_image(pid: str, sid: str) -> dict:
 
 def add_ref(pid: str, src: Path, filename: str, entity_type: str, entity_key: str, label: str = "") -> dict:
     get_project(pid)
+    _singer_guard(pid, entity_key)
     ext = storage.safe_ext(filename, {".png", ".jpg", ".jpeg", ".webp"}, ".png")
     rid = new_id("rf")
     dest = storage.project_dir(pid) / "refs" / f"{storage.slugify(entity_key)}_{rid}{ext}"
@@ -673,6 +852,7 @@ def add_ref(pid: str, src: Path, filename: str, entity_type: str, entity_key: st
 def delete_ref(pid: str, rid: str) -> None:
     r = D().get("refs", rid)
     if r and r["project_id"] == pid:
+        _singer_guard(pid, r["entity_key"])
         D().delete("refs", rid)
         touch(pid)
 
@@ -681,8 +861,18 @@ def _auto_refs(p: dict, scene: dict) -> list[dict]:
     """Chọn ảnh tham chiếu theo nhân vật / địa điểm có trong mô tả cảnh."""
     refs = D().all("refs", "project_id=?", (p["id"],), order="created_at")
     ids = scene["data"].get("ref_ids")
+    singer: list[dict] = []
+    if project_mode(p) == "singer" and not scene["data"].get("no_singer"):
+        master = singer_info(p).get("master_ref_id")
+        singer = sorted([r for r in refs if r["entity_key"] == SINGER_KEY], key=lambda r: r["id"] != master)
     if ids is not None:
-        return [r for r in refs if r["id"] in ids]
+        return singer + [r for r in refs if r["id"] in ids and r not in singer]
+    cast = scene["data"].get("cast") or {}
+    picked = [r for r in refs if r["id"] in (cast.get("costume_ref_id"), cast.get("location_ref_id"))]
+    picked += [r for r in refs if r["entity_key"] in (cast.get("characters") or []) and r not in picked]
+    if singer or picked:
+        rest = [r for r in refs if r["entity_type"] == "style"]
+        return singer + [r for r in picked if r not in singer] + [r for r in rest if r not in singer and r not in picked]
     desc = scene["data"].get("desc") or {}
     text = f"{desc.get('characters', '')} {desc.get('location', '')} {desc.get('action', '')}".lower()
     tokens = set(re.split(r"[\s,;/()]+", f"{desc.get('characters', '')} {desc.get('location', '')}".lower()))
@@ -709,6 +899,43 @@ def scene_refs(p: dict, s: dict, ref_ids: list[str] | None = None) -> list[dict]
     return _auto_refs(p, s)
 
 
+def model_preview(pid: str, service: str, prov) -> str | None:
+    """Model sẽ dùng: model đã ghim của dự án, nếu chưa ghim thì model cấu hình chọn (không ghi gì)."""
+    pin = ((get_project(pid).get("settings") or {}).get("pinned_models") or {}).get(f"{service}:{prov.name}")
+    if pin:
+        return pin
+    try:
+        return prov.model() if hasattr(prov, "model") else (prov.cfg.get("model") or None)
+    except ProviderError:
+        return None
+
+
+def pin_model(pid: str, service: str, prov) -> str | None:
+    """Ghim model cho dự án TRƯỚC lần tạo có phí đầu tiên ('auto' -> tên model cụ thể). Model đã ghim không còn
+    trong tài khoản -> dừng, để người dựng quyết định đổi (không tự chuyển sang model khác)."""
+    if not prov.paid or getattr(prov, "manual", False):
+        return None
+    p = get_project(pid)
+    pins = dict((p.get("settings") or {}).get("pinned_models") or {})
+    key = f"{service}:{prov.name}"
+    if pins.get(key):
+        model = pins[key]
+        if hasattr(prov, "available_models"):
+            try:
+                avail = prov.available_models()
+            except ProviderError:
+                avail = []
+            if avail and model not in avail:
+                raise BadRequest(f"Model đã ghim cho dự án ({model}) không còn khả dụng ở {prov.label}. "
+                                 "Chọn model khác trong hộp thoại (Đổi model) — app không tự đổi.")
+        return model
+    model = model_preview(pid, service, prov)
+    if model:
+        pins[key] = model
+        update_project(pid, {"settings": {"pinned_models": pins}})
+    return model
+
+
 MANUAL_MSG = "Dịch vụ Google Flow làm thủ công: mở Bảng Google Flow để tạo trong Flow rồi nhập kết quả về."
 
 
@@ -731,12 +958,15 @@ def request_images(pid: str, sid: str, provider: str | None, count: int, idem: s
         refs_used = refs[: prov.max_refs]
     jobs = []
     check_budget(pid, price("image", prov.name) * max(1, min(int(count), 8)))
+    if prov.name in FLOW_PROVIDERS:
+        check_flow_credits(pid, max(1, min(int(count), 8)), "image")
+    model = pin_model(pid, "image", prov)
     base_seed = seed if seed is not None else random.randint(1, 2**31 - 1)
     for k in range(max(1, min(int(count), 8))):
         req = {"scene_id": sid, "prompt": text, "negative_prompt": data.get("negative_prompt") or "",
                "seed": base_seed + k, "ref_ids": [r["id"] for r in refs_used],
                "ref_paths": [r["path"] for r in refs_used], "scene_text": data.get("desc") or {},
-               "provider_label": prov.label}
+               "provider_label": prov.label, **({"model": model} if model else {})}
         job, _ = get_manager().create(kind="image", idempotency_key=f"{idem}:{k}", project_id=pid, scene_id=sid,
                                       provider=prov.name, paid=prov.paid, request=req,
                                       cost_estimate=price("image", prov.name))
@@ -795,9 +1025,10 @@ def handle_image_job(ctx: JobContext) -> dict:
     def build(r):
         return ImageRequest(prompt=r["prompt"], negative_prompt=r.get("negative_prompt", ""), seed=r.get("seed"),
                             ref_paths=[storage.abs_path(x) for x in r.get("ref_paths") or []],
-                            scene_text=r.get("scene_text") or {})
+                            scene_text=r.get("scene_text") or {}, model=r.get("model"))
 
     prov, res = _media_job(ctx, "image", build, out, float(prov_timeout("image", job["provider"])))
+    ctx.ensure_owner()  # worker đã mất quyền giữ việc thì không lưu ảnh trùng
     rec = add_image_record(pid, r["scene_id"], res.path, "ai" if prov.is_ai else "sketch", provider=prov.name,
                            model=res.model, prompt=r["prompt"], negative_prompt=r.get("negative_prompt"),
                            seed=res.seed if res.seed is not None else r.get("seed"), refs=r.get("ref_ids") or [],
@@ -861,8 +1092,9 @@ def upload_clip(pid: str, sid: str, src: Path, filename: str, image_id: str | No
     return rec
 
 
-def approve_clip(pid: str, sid: str, cid: str | None) -> dict:
+def approve_clip(pid: str, sid: str, cid: str | None, expected: str | None = None) -> dict:
     s = get_scene(pid, sid)
+    _check_seen(s, "approved_clip_id", expected)
     if cid:
         cl = D().get("clips", cid)
         if not cl or cl["scene_id"] != sid:
@@ -880,6 +1112,10 @@ def approve_clip(pid: str, sid: str, cid: str | None) -> dict:
     data["clip_chain"] = chain
     if cid:
         data["hold_still"] = False
+        if cl.get("image_id") and cl["image_id"] == s.get("approved_image_id"):
+            data["needs_update"] = False
+        if (cl.get("params") or {}).get("lipsync"):
+            data["fit"] = {**(data.get("fit") or {}), "mode": "freeze"}  # hát nhép: luôn phát 1x, không làm chậm
     D().update("scenes", sid, {"approved_clip_id": cid, "data": data, "updated_at": now()})
     touch(pid)
     return get_scene(pid, sid)
@@ -905,17 +1141,27 @@ def chain_seconds(chain: list[str], source_in: float) -> float:
     return total
 
 
-def _audio_slice(pid: str, start: float, end: float) -> str | None:
-    """Cắt đúng đoạn nhạc của cảnh (ưu tiên giọng hát tách sẵn) để gửi cho model hát nhép."""
+def lipsync_audio_source(p: dict) -> str:
+    """'vocal' chỉ khi stem giọng chính đã được kiểm tra khớp mốc bắt đầu + độ dài với bản phối; ngược lại 'mix'."""
+    a = p.get("audio") or {}
+    return "vocal" if a.get("vocal_path") and (a.get("vocal_check") or {}).get("ok") else "mix"
+
+
+def _audio_slice(pid: str, start: float, end: float, source: str | None = None) -> str | None:
+    """Cắt ĐÚNG đoạn audio của cảnh theo mốc tuyệt đối trên bản phối (đồng hồ của cả bài) để gửi model hát nhép."""
     p = get_project(pid)
     a = p.get("audio") or {}
-    src = storage.abs_path(a.get("vocal_path") or a.get("path"))
+    source = source or lipsync_audio_source(p)
+    src = storage.abs_path(a.get("vocal_path") if source == "vocal" else a.get("path"))
     if not src:
         return None
-    out = storage.project_dir(pid) / "cache" / "audio_slices" / f"{'vocal' if a.get('vocal_path') else 'mix'}_{start:.3f}_{end:.3f}.wav"
+    st = Path(src).stat()  # khóa cache gồm cả tệp nguồn: thay bản thu / khớp lại stem thì cắt lại, không dùng đoạn cũ
+    tag = hashlib.sha1(f"{Path(src).name}|{st.st_size}|{st.st_mtime_ns}".encode()).hexdigest()[:10]
+    out = storage.project_dir(pid) / "cache" / "audio_slices" / f"{source}_{tag}_{start:.3f}_{end:.3f}.wav"
     out.parent.mkdir(parents=True, exist_ok=True)
     if not out.exists():
-        render.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{start:.3f}", "-t", f"{end - start:.3f}", "-i", str(src),
+        # -ss sau -i: cắt chính xác tới mẫu (không lệch theo khung mp3)
+        render.run(["ffmpeg", "-y", "-v", "error", "-i", str(src), "-ss", f"{start:.4f}", "-t", f"{end - start:.4f}",
                     "-ac", "1", "-ar", "24000", str(out)])
     return storage.rel(out)
 
@@ -934,6 +1180,94 @@ def set_vocal(pid: str, src: Path, filename: str) -> dict:
     D().update("projects", pid, {"audio": {**p["audio"], "vocal_path": storage.rel(dest), "vocal_filename": filename}})
     touch(pid)
     return get_project(pid)
+
+
+# =================================================================== giọng hát thật (bám bản thu)
+
+def vocal_check(pid: str) -> dict:
+    """Kiểm tra stem giọng chính có khớp mốc bắt đầu + độ dài với bản phối (đồng hồ của cả bài)."""
+    from . import vocal
+    p = get_project(pid)
+    a = p.get("audio") or {}
+    if not a.get("vocal_path"):
+        raise BadRequest("Chưa tải stem giọng chính.")
+    fps = int(get_settings().get("export", "fps", default=24))
+    res = vocal.check_stem_alignment(storage.abs_path(a["path"]), storage.abs_path(a["vocal_path"]), fps=fps)
+    res["checked_at"] = now()
+    D().update("projects", pid, {"audio": {**a, "vocal_check": res}})
+    touch(pid)
+    return res
+
+
+def vocal_fix(pid: str) -> dict:
+    """Dịch/cắt/đệm stem cho khớp bản phối (giữ tệp gốc), rồi kiểm tra lại."""
+    from . import vocal
+    p = get_project(pid)
+    a = p.get("audio") or {}
+    chk = a.get("vocal_check") or vocal_check(pid)
+    dest = storage.project_dir(pid) / "audio" / f"giong_hat_khop_{int(time.time())}.wav"
+    vocal.align_stem(storage.abs_path(a["vocal_path"]), float(chk.get("offset_ms") or 0), float(chk["mix_duration"]), dest)
+    a = {**get_project(pid)["audio"], "vocal_path": storage.rel(dest), "vocal_original_path": a.get("vocal_original_path") or a["vocal_path"],
+         "vocal_check": None}
+    D().update("projects", pid, {"audio": a})
+    return vocal_check(pid)
+
+
+def analyze_voice(pid: str) -> dict:
+    """Vùng có giọng hát thật (từ stem đã khớp; không có thì ước lượng từ bản phối), khoảng nghỉ, chữ ngân, câu nhanh."""
+    from . import vocal
+    p = get_project(pid)
+    a = p.get("audio") or {}
+    if not a.get("path"):
+        raise BadRequest("Cần tải bản thu trước.")
+    src = lipsync_audio_source(p)
+    res = vocal.vocal_activity(storage.abs_path(a["vocal_path"] if src == "vocal" else a["path"]),
+                               source="stem" if src == "vocal" else "mix")
+    res["analyzed_at"] = now()
+    D().update("projects", pid, {"audio": {**a, "voice": res}})
+    apply_sections(pid)
+    touch(pid)
+    return res
+
+
+def snap_lyrics_to_voice(pid: str) -> dict:
+    """Mốc câu theo giọng thật (ca sĩ vào chậm / hát khác lời vẫn bám đúng). Giữ mốc LRC gốc để xem lại."""
+    from . import vocal
+    p = get_project(pid)
+    voice = ((p.get("audio") or {}).get("voice")) or analyze_voice(pid)
+    lines = [l for l in p["lyrics"].get("lines") or [] if l.get("start") is not None]
+    snapped = {l["id"]: l for l in vocal.snap_lines([{k: l.get(k) for k in ("id", "start", "end", "text")} for l in lines], voice)}
+    out = []
+    for l in p["lyrics"].get("lines") or []:
+        sl = snapped.get(l["id"])
+        if sl and sl.get("matched") and not l.get("voice_locked"):
+            l = {**l, "lrc_start": l.get("lrc_start", l.get("start")), "lrc_end": l.get("lrc_end", l.get("end")),
+                 "start": round(sl["voice_start"], 3), "end": round(sl["voice_end"], 3),
+                 "late": bool(sl.get("late")), "draft": False}
+            if not l.get("words_manual"):
+                l.pop("words", None)  # chia lại mốc chữ karaoke theo mốc câu mới
+        out.append(l)
+    D().update("projects", pid, {"lyrics": {**p["lyrics"], "lines": out}})
+    apply_sections(pid)
+    touch(pid)
+    return {"lines": len(out), "late": sum(1 for l in out if l.get("late"))}
+
+
+def split_at_pause(pid: str, sid: str, max_len: float | None = None) -> list[dict]:
+    """Cảnh hát dài hơn khả năng của model hát nhép: tách ở khoảng nghỉ của giọng (không cắt giữa chữ)."""
+    from . import vocal
+    p = get_project(pid)
+    s = get_scene(pid, sid)
+    voice = ((p.get("audio") or {}).get("voice")) or analyze_voice(pid)
+    max_len = float(max_len or get_settings().get("lipsync", "max_seconds", default=8.0))
+    pts = [t for t in vocal.split_points(s["start"], s["end"], voice, max_len=max_len) if s["start"] + 0.5 < t < s["end"] - 0.5]
+    if not pts:
+        raise BadRequest("Không tìm thấy khoảng nghỉ phù hợp trong cảnh này.")
+    cur = sid
+    for t in sorted(pts):
+        cur = split_scene(pid, cur, t)["id"]
+    apply_sections(pid)
+    return alive_scenes(pid)
 
 
 def motion_plan(pid: str, scene_ids: list[str], provider: str | None, variants: int) -> dict:
@@ -957,13 +1291,15 @@ def motion_plan(pid: str, scene_ids: list[str], provider: str | None, variants: 
         rows.append({"scene_id": sid, "scene_seconds": round(dur, 2), "generate_seconds": round(gen, 2),
                      "variants": variants, "image_id": s["approved_image_id"], "lipsync": lip and prov.supports_lipsync,
                      "note": note})
-        total_sec += gen * variants
+        total_sec += round(gen, 2) * variants  # cùng số giây làm tròn như từng việc -> ước tính = tổng đã ghi
     info = prov.info()
     return {"provider": prov.name, "provider_label": prov.label, "paid": prov.paid, "is_ai": prov.is_ai,
             "available": info["available"], "status": info["status"], "scenes": len(rows),
             "clips": len(rows) * variants, "seconds_total": round(total_sec, 2), "unit_price": unit,
             "currency": get_settings().get("pricing", "currency"), "cost_total": round(total_sec * unit, 4),
-            "rows": rows, "missing_image": missing, "budget": budget_status(pid)}
+            "rows": rows, "missing_image": missing, "budget": budget_status(pid),
+            "model": model_preview(pid, "video", prov) if prov.paid else None,
+            "model_pinned": bool(((p.get("settings") or {}).get("pinned_models") or {}).get(f"video:{prov.name}"))}
 
 
 def request_motion(pid: str, scene_ids: list[str], provider: str | None, variants: int, idem: str) -> list[dict]:
@@ -975,8 +1311,12 @@ def request_motion(pid: str, scene_ids: list[str], provider: str | None, variant
     if plan["missing_image"]:
         raise BadRequest("Các cảnh chưa duyệt ảnh: " + ", ".join(plan["missing_image"]))
     check_budget(pid, plan["cost_total"])
+    if prov.name in FLOW_PROVIDERS:
+        check_flow_credits(pid, plan["clips"], "video")
+    model = pin_model(pid, "video", prov)
     jobs = []
     for row in plan["rows"]:
+        row["model"] = model
         s = get_scene(pid, row["scene_id"])
         im = D().get("images", s["approved_image_id"])
         motion = dict(s["data"].get("motion") or {})
@@ -987,7 +1327,11 @@ def request_motion(pid: str, scene_ids: list[str], provider: str | None, variant
                    "scene_seconds": row["scene_seconds"], "seed": random.randint(1, 2**31 - 1),
                    "provider_label": prov.label, "lipsync": row.get("lipsync", False)}
             if req["lipsync"]:
-                req["audio_path"] = _audio_slice(pid, s["start"], s["end"])
+                req["audio_source"] = lipsync_audio_source(p)
+                req["audio_path"] = _audio_slice(pid, s["start"], s["end"], req["audio_source"])
+                req["audio_start"], req["audio_end"] = s["start"], s["end"]
+            if row.get("model"):
+                req["model"] = row["model"]
             job, _ = get_manager().create(kind="video", idempotency_key=f"{idem}:{s['id']}:{v}", project_id=pid,
                                           scene_id=s["id"], provider=prov.name, paid=prov.paid, request=req,
                                           cost_estimate=round(row["generate_seconds"] * plan["unit_price"], 4))
@@ -1005,20 +1349,41 @@ def handle_video_job(ctx: JobContext) -> dict:
     out = storage.project_dir(pid) / "cache" / f"{job['id']}.mp4"
 
     def build(r):
-        return VideoRequest(image_path=storage.abs_path(r["image_path"]), prompt=r["prompt"], duration=float(r["duration"]),
+        return VideoRequest(image_path=storage.abs_path(r.get("image_path")), prompt=r["prompt"], duration=float(r["duration"]),
                             seed=r.get("seed"), motion=r.get("motion") or {},
                             negative_prompt="text, watermark, morphing face, extra limbs, flicker",
-                            lipsync=bool(r.get("lipsync")), audio_path=storage.abs_path(r.get("audio_path")))
+                            lipsync=bool(r.get("lipsync")), audio_path=storage.abs_path(r.get("audio_path")),
+                            model=r.get("model"), video_path=storage.abs_path(r.get("video_path")))
 
     prov, res = _media_job(ctx, "video", build, out, float(prov_timeout("video", job["provider"])))
+    extra: dict = {}
+    if r.get("lipsync"):
+        fps = int(get_settings().get("export", "fps", default=24))
+        take = sum(1 for c in D().all("clips", "scene_id=?", (r["scene_id"],)) if (c.get("params") or {}).get("lipsync")) + 1
+        # đủ thông tin để tái tạo đúng câu: công cụ, model, đầu vào hình, đoạn audio nguồn, khung đầu/cuối
+        extra["lipsync_take"] = {"take": take, "tool": prov.name, "tool_label": prov.label, "model": res.model,
+                                 "base": {"kind": "clip" if r.get("base_clip_id") else "image",
+                                          "id": r.get("base_clip_id") or r.get("image_id"), "image_version": r.get("image_version")},
+                                 "audio": {"source": r.get("audio_source", "mix"), "start": r.get("audio_start"),
+                                           "end": r.get("audio_end"), "file": r.get("audio_path")},
+                                 "frames": {"start": int(round(float(r.get("audio_start") or 0) * fps)),
+                                            "end": int(round(float(r.get("audio_end") or 0) * fps)), "fps": fps}}
     # gắn vào ĐÚNG ảnh đầu vào lúc gửi (r['image_id']), không phải ảnh hiện tại của cảnh
+    ctx.ensure_owner()  # worker đã mất quyền giữ việc thì không lưu clip trùng
     rec = add_clip_record(pid, r["scene_id"], res.path, "ai" if prov.is_ai else "local", r["image_id"],
                           provider=prov.name, model=res.model, motion_prompt=r["prompt"], motion=r.get("motion") or {},
                           seed=res.seed if res.seed is not None else r.get("seed"),
                           params={**res.params, "requested_duration": r["duration"], "lipsync": bool(r.get("lipsync")),
+                                  "cost_basis": "uoc_tinh", **extra,
                                   **({"parent_clip_id": r["parent_clip_id"]} if r.get("parent_clip_id") else {})},
                           cost=job.get("cost_estimate"),
                           job_id=job["id"])
+    sc = D().get("scenes", r["scene_id"])
+    if sc and r.get("image_id") and sc.get("approved_image_id") and sc["approved_image_id"] != r["image_id"]:
+        # ảnh duyệt đã đổi trong lúc clip đang tạo: clip nằm trong lịch sử ảnh cũ, cảnh cần cập nhật
+        d = dict(sc["data"])
+        d["needs_update"] = True
+        D().update("scenes", sc["id"], {"data": d})
     touch(pid)
     return {"clip_id": rec["id"], "version": rec["version"], "image_id": r["image_id"], "cost": job.get("cost_estimate"),
             "message": f"Đã tạo clip v{rec['version']} (từ ảnh v{r.get('image_version')})"}
@@ -1060,6 +1425,151 @@ def request_extension(pid: str, sid: str, cid: str, provider: str | None, idem: 
     return job
 
 
+def request_lipsync_on_clip(pid: str, sid: str, cid: str, provider: str | None, idem: str) -> dict:
+    """Bước hát nhép cho cảnh có lời khi clip nền làm bằng Veo/Flow: cắt đúng phần clip dùng trong cảnh +
+    đúng đoạn audio theo mốc tuyệt đối, gửi dịch vụ hát nhép nhận clip + audio. Clip kết quả thay thế từ đầu cảnh."""
+    p = get_project(pid)
+    s = get_scene(pid, sid)
+    base = D().get("clips", cid)
+    if not base or base["scene_id"] != sid:
+        raise NotFound("Clip không thuộc cảnh này")
+    prov = get_provider("video", provider)
+    if not prov.supports_video_lipsync:
+        raise BadRequest(f"{prov.label} không hát nhép trên clip có sẵn. Chọn dịch vụ có 'hát nhép trên clip'.")
+    dur = s["end"] - s["start"]
+    src_in = float((s["data"].get("fit") or {}).get("source_in") or 0) if s.get("approved_clip_id") == cid else 0.0
+    if base["duration"] - src_in < dur - 0.05:
+        raise BadRequest(f"Clip nền ngắn hơn cảnh ({base['duration'] - src_in:.2f}s < {dur:.2f}s): tạo lại clip dài hơn "
+                         "hoặc tách cảnh ở điểm nghỉ trước khi hát nhép.")
+    fps = int(get_settings().get("export", "fps", default=24))
+    piece = storage.project_dir(pid) / "cache" / "lipsync_base" / f"{cid}_{src_in:.3f}_{dur:.3f}.mp4"
+    piece.parent.mkdir(parents=True, exist_ok=True)
+    if not piece.exists():
+        render.run(["ffmpeg", "-y", "-v", "error", "-i", str(storage.abs_path(base["path"])), "-ss", f"{src_in:.4f}",
+                    "-t", f"{dur:.4f}", "-an", "-vf", f"fps={fps}", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(piece)])
+    check_budget(pid, dur * price("video", prov.name))
+    model = pin_model(pid, "video", prov)
+    src = lipsync_audio_source(p)
+    im = D().get("images", base["image_id"]) if base.get("image_id") else None
+    req = {"scene_id": sid, "image_id": base.get("image_id"), "image_version": im["version"] if im else None,
+           "image_path": im["path"] if im else None, "base_clip_id": cid, "video_path": storage.rel(piece),
+           "prompt": base.get("motion_prompt") or "", "motion": base.get("motion") or {}, "duration": round(dur, 3),
+           "scene_seconds": round(dur, 3), "seed": random.randint(1, 2**31 - 1), "provider_label": prov.label,
+           "lipsync": True, "audio_source": src, "audio_path": _audio_slice(pid, s["start"], s["end"], src),
+           "audio_start": s["start"], "audio_end": s["end"], **({"model": model} if model else {})}
+    job, _ = get_manager().create(kind="video", idempotency_key=idem, project_id=pid, scene_id=sid, provider=prov.name,
+                                  paid=prov.paid, request=req, cost_estimate=round(dur * price("video", prov.name), 4),
+                                  message="Đang chờ hát nhép trên clip nền")
+    return job
+
+
+# =================================================================== kiểm tra khẩu hình (gợi ý cho người duyệt)
+
+def _lip_audio(pid: str) -> Path | None:
+    p = get_project(pid)
+    a = p.get("audio") or {}
+    return storage.abs_path(a.get("vocal_path") if lipsync_audio_source(p) == "vocal" else a.get("path"))
+
+
+def request_lipsync_check(pid: str, sid: str, idem: str) -> dict:
+    s = get_scene(pid, sid)
+    if not s.get("approved_clip_id"):
+        raise BadRequest("Cảnh chưa chọn clip để kiểm tra khẩu hình.")
+    job, _ = get_manager().create(kind="lipsync_check", idempotency_key=idem, project_id=pid, scene_id=sid, provider="local",
+                                  paid=False, request={"scene_id": sid, "clip_id": s["approved_clip_id"]},
+                                  message="Đang phân tích khẩu hình")
+    return job
+
+
+def handle_lipsync_check(ctx: JobContext) -> dict:
+    """So chuyển động miệng với độ lớn giọng hát theo từng khung: độ lệch đều (khung), tương quan, có thật sự hát
+    hay chỉ chuyển động đầu/máy quay. Chỉ là gợi ý — người duyệt nghe/xem lại ở tốc độ 1x."""
+    from . import lipsync_check
+    job = ctx.job
+    pid, r = job["project_id"], job["request"]
+    s = get_scene(pid, r["scene_id"])
+    cl = D().get("clips", r["clip_id"])
+    fps = int(get_settings().get("export", "fps", default=24))
+    off = int(s["data"].get("lipsync_offset_frames") or 0)
+    ctx.progress(0.2, "Đang đọc khung hình và giọng hát")
+    fb = (cl.get("params") or {}).get("face_box_rel")  # dịch vụ biết vị trí mặt thì dùng, không thì tự dò
+    res = lipsync_check.analyze_clip(storage.abs_path(cl["path"]), _lip_audio(pid), audio_start=s["start"] + off / fps,
+                                     face_box=fb)
+    lag = int(res.get("lag_frames") or 0)
+    out = {k: res.get(k) for k in ("lag_frames", "lag_ms", "corr", "corr_at_zero", "mouth_activity", "verdict", "message")}
+    out.update(checked_at=now(), clip_id=cl["id"], offset_at_check=off, suggested_offset=off - lag if lag else off)
+    d = get_scene(pid, s["id"])["data"]
+    D().update("scenes", s["id"], {"data": {**d, "lipsync_auto": out}})
+    touch(pid)
+    return {**out, "message": out.get("message") or "Đã phân tích khẩu hình"}
+
+
+def _export_face_box(pid: str, s: dict):
+    """Vị trí mặt trong bản xuất 16:9 khi clip báo face_box (không có vùng cắt tùy chỉnh thì bằng tỷ lệ của clip)."""
+    cl = D().get("clips", s["approved_clip_id"]) if s.get("approved_clip_id") else None
+    fb = ((cl or {}).get("params") or {}).get("face_box_rel")
+    if not fb or s["data"].get("crop"):
+        return None
+    w, h = float(cl.get("width") or 16), float(cl.get("height") or 9)
+    if abs(w / h - 16 / 9) < 0.02:
+        return fb
+    # clip khác 16:9: khi xuất được cắt giữa theo chiều cao/rộng -> đổi tọa độ
+    if w / h > 16 / 9:
+        keep = (h * 16 / 9) / w
+        return [(fb[0] - (1 - keep) / 2) / keep, fb[1], fb[2] / keep, fb[3]]
+    keep = (w * 9 / 16) / h
+    return [fb[0], (fb[1] - (1 - keep) / 2) / keep, fb[2], fb[3] / keep]
+
+
+def request_lipsync_drift(pid: str, idem: str) -> dict:
+    job, _ = get_manager().create(kind="lipsync_drift", idempotency_key=idem, project_id=pid, provider="local", paid=False,
+                                  request={}, message="Đang kiểm tra lệch đầu / giữa / cuối bài")
+    return job
+
+
+def handle_lipsync_drift(ctx: JobContext) -> dict:
+    """Lệch tích lũy: lấy cảnh hát ở đầu, giữa, cuối bài TRÊN BẢN MV CUỐI (nếu đã xuất) — đúng thứ khán giả xem —
+    so với bản phối; chưa xuất thì so trên clip từng cảnh."""
+    from . import lipsync_check
+    job = ctx.job
+    pid = job["project_id"]
+    p = get_project(pid)
+    fps = int(get_settings().get("export", "fps", default=24))
+    sung = [s for s in alive_scenes(pid) if s["data"].get("section") == "hat" and s.get("approved_clip_id")
+            and ((D().get("clips", s["approved_clip_id"]) or {}).get("params") or {}).get("lipsync")]
+    if not sung:
+        raise ProviderError("Chưa có cảnh hát nào đã chọn clip hát nhép.")
+    picks = {"dau": sung[0], "giua": sung[len(sung) // 2], "cuoi": sung[-1]}
+    final = D().one("exports", "project_id=? AND kind='final' ORDER BY created_at DESC", (pid,))
+    tmpd = storage.project_dir(pid) / "cache" / "drift"
+    tmpd.mkdir(parents=True, exist_ok=True)
+    rows = []
+    for k, (pos, s) in enumerate(picks.items()):
+        ctx.progress(0.1 + 0.8 * k / 3, f"Đang kiểm tra cảnh {pos}")
+        if final:
+            seg = tmpd / f"{final['id']}_{s['id']}.mp4"
+            if not seg.exists():
+                render.run(["ffmpeg", "-y", "-v", "error", "-i", str(storage.abs_path(final["path"])), "-ss", f"{s['start']:.4f}",
+                            "-t", f"{s['end'] - s['start']:.4f}", "-an", "-c:v", "libx264", "-preset", "ultrafast", str(seg)])
+            res = lipsync_check.analyze_clip(seg, _lip_audio(pid), audio_start=s["start"], face_box=_export_face_box(pid, s))
+            src = "ban_xuat"
+        else:
+            cl = D().get("clips", s["approved_clip_id"])
+            off = int(s["data"].get("lipsync_offset_frames") or 0)
+            res = lipsync_check.analyze_clip(storage.abs_path(cl["path"]), _lip_audio(pid), audio_start=s["start"] + off / fps,
+                                             face_box=(cl.get("params") or {}).get("face_box_rel"))
+            src = "clip"
+        rows.append({"position": pos, "scene_id": s["id"], "start": s["start"], "source": src,
+                     **{x: res.get(x) for x in ("lag_frames", "corr", "verdict", "message")}})
+    good = [r["lag_frames"] for r in rows if r.get("verdict") in ("ok", "lech_deu") and r.get("lag_frames") is not None]
+    drift = (max(good) - min(good)) if len(good) >= 2 else None
+    out = {"checked_at": now(), "export_id": final["id"] if final else None, "rows": rows, "drift_frames": drift,
+           "ok": drift is not None and drift < 2}
+    update_project(pid, {"settings": {"lipsync_drift": out}})
+    msg = (f"Lệch tích lũy đầu–cuối: {drift} khung" if drift is not None else "Không đủ cảnh đo được để tính lệch tích lũy")
+    return {**out, "message": msg}
+
+
 def trim_scene_to_clip(pid: str, sid: str) -> list[dict]:
     """Clip ngắn hơn cảnh: chỉnh điểm cắt cho cảnh kết thúc đúng lúc clip hết."""
     s = get_scene(pid, sid)
@@ -1079,7 +1589,8 @@ def _segments_for(p: dict, scenes: list[dict]) -> list[dict]:
         ls = lyr.lines_in(lines, s["start"], s["end"]) if p.get("audio") else []
         desc = s["data"].get("desc") or {}
         out.append({"scene_id": s["id"], "index": i, "start": s["start"], "end": s["end"], "label": s["label"],
-                    "lyrics": " / ".join(l["text"] for l in ls), "current": desc.get("action", "")})
+                    "lyrics": " / ".join(l["text"] for l in ls), "current": desc.get("action", ""),
+                    "section": s["data"].get("section") or (classify_section(p, s["start"], s["end"]) if p.get("audio") else "hat")})
     return out
 
 
@@ -1166,10 +1677,12 @@ def handle_script_job(ctx: JobContext) -> dict:
                 data["options"] = keep + opts
                 D().update("scenes", sid, {"data": data, "updated_at": now()})
                 done.add(sid)
-            D().update("jobs", job["id"], {"result": {"done": sorted(done)}})
+            ctx.checkpoint({"done": sorted(done)})
             touch(pid)
 
         kw = dict(n=int(prm.get("n", 3)), feedback=prm.get("feedback", ""), seed=int(time.time()), all_segments=segs_all)
+        if project_mode(p) == "singer":
+            p = {**p, "brief": {**p["brief"], "_mode": "singer", "_singer": singer_info(p).get("name") or "ca sĩ"}}
         if hasattr(prov, "chunk"):
             kw["progress"] = ctx.progress
             kw["on_chunk"] = persist
@@ -1275,6 +1788,13 @@ def build_export_plan(pid: str, kind: str, aspect: str = "16:9") -> tuple[list[r
                                           meta={"scene_id": s["id"]}, pieces=pieces)
                 avail = chain_seconds(chain, spec.source_in)
                 entry["chain"] = chain
+            elif (clip.get("params") or {}).get("lipsync"):
+                # hát nhép: clip bắt đầu ĐÚNG mốc đầu cảnh trên bản phối, phát 1x; chỉ dịch theo số khung người dựng chọn
+                off = int(data.get("lipsync_offset_frames") or 0)
+                spec = render.SegmentSpec("clip", n, storage.abs_path(clip["path"]), crop, max(0.0, -off / cfg["fps"]),
+                                          "freeze", meta={"scene_id": s["id"]}, pre_pad=max(0, off))
+                avail = max(0.0, clip["duration"] - spec.source_in) + spec.pre_pad / cfg["fps"]
+                entry["lipsync"] = {"offset_frames": off, "take": ((clip.get("params") or {}).get("lipsync_take") or {}).get("take")}
             else:
                 spec = render.SegmentSpec("clip", n, storage.abs_path(clip["path"]), crop,
                                           float(fit.get("source_in") or 0), fit.get("mode", "freeze"),
@@ -1284,6 +1804,9 @@ def build_export_plan(pid: str, kind: str, aspect: str = "16:9") -> tuple[list[r
                          source_in=spec.source_in, fit=spec.fit)
             if avail < n / cfg["fps"] - 1e-3:
                 entry["fit_note"] = "làm chậm" if spec.fit == "slow" else f"giữ khung cuối {n / cfg['fps'] - avail:.2f}s"
+                if entry.get("lipsync"):
+                    warnings.append(f"Cảnh {i:02d}: clip hát nhép ngắn hơn cảnh {n / cfg['fps'] - avail:.2f}s — tạo lại "
+                                    "hoặc tách cảnh ở điểm nghỉ (nút 'Tách ở điểm nghỉ')")
         elif im:
             motion = data.get("still_motion", "none") if kind == "final" else "none"
             spec = render.SegmentSpec("image", n, storage.abs_path(im["path"]), _crop_for(data, aspect), still_motion=motion,
@@ -1310,6 +1833,9 @@ def build_export_plan(pid: str, kind: str, aspect: str = "16:9") -> tuple[list[r
         if entry["kind"] == "clip":
             row["source_in"] = entry["source_in"]
             row["source_out"] = min(clip["duration"], entry["source_in"] + (tl_out - tl_in))
+            if entry.get("lipsync"):
+                row["lipsync_offset"] = entry["lipsync"]["offset_frames"]
+                row["pre_pad"] = max(0, entry["lipsync"]["offset_frames"])
         rows.append(row)
     return specs, snapshot, rows, {"cfg": cfg, "duration": dur, "warnings": warnings, "aspect": aspect}
 

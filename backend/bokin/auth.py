@@ -193,6 +193,10 @@ ACTIONS = [
     (r"/images/[^/]+/approve$", "Duyệt ảnh"), (r"/unlock$", "Mở khóa ảnh"), (r"/clips/approve$", "Chọn clip"),
     (r"/images/generate$", "Tạo ảnh"), (r"/images/upload$", "Tải ảnh lên"), (r"/motion/generate$", "Tạo chuyển động"),
     (r"/clips/[^/]+/extend$", "Tạo clip nối tiếp"), (r"/clips/upload$", "Tải clip lên"), (r"/export$", "Xuất"),
+    (r"/flow/import$", "Nhập tệp Google Flow"), (r"/singer$", "Cập nhật ca sĩ"), (r"/audio/vocal/check$", "Kiểm tra stem giọng"),
+    (r"/audio/vocal/fix$", "Căn stem giọng"), (r"/audio/voice$", "Phân tích giọng hát"), (r"/lyrics/snap-voice$", "Khớp câu theo giọng"),
+    (r"/split-pause$", "Tách cảnh ở điểm nghỉ"), (r"/lipsync/check$", "Phân tích khẩu hình"), (r"/lipsync/drift$", "Kiểm tra lệch hát nhép"),
+    (r"/clips/[^/]+/lipsync$", "Hát nhép trên clip nền"), (r"^/api/jobs/[^/]+/attach$", "Gắn kết quả đối soát"),
     (r"/youtube$", "Đăng YouTube"), (r"/youtube/thumbnail$", "Tạo thumbnail YouTube"), (r"/settings/check-comfyui$", "Kiểm tra ComfyUI"),
     (r"/library/save$", "Lưu vào thư viện"), (r"/library/use$", "Dùng mục thư viện"), (r"/style$", "Áp phong cách"),
     (r"/lyrics/align$", "Căn lời từng chữ"), (r"/audio/vocal$", "Tải giọng hát tách"), (r"/script/story$", "Gợi ý cách kể"), (r"/story/choose$", "Chọn cách kể"),
@@ -242,7 +246,8 @@ async def middleware(request: Request, call_next):
     request.state.user = user
     response = await call_next(request)
     if path.startswith("/api/") and method in ("POST", "PUT", "PATCH", "DELETE") and response.status_code < 400 \
-            and not path.startswith(("/api/auth/", "/api/flow-agent/")) and "/estimate" not in path:
+            and not path.startswith(("/api/auth/", "/api/flow-agent/")) and "/estimate" not in path \
+            and not path.endswith(("/flow/match", "/flow/rank")):
         try:
             audit(user, method, path, response.status_code)
         except Exception:  # noqa: BLE001

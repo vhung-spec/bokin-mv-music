@@ -26,9 +26,11 @@ Cài đặt nhanh để dùng thử: xem [`README.md`](../README.md).
 
 ## 1. Tổng quan: chạy gì, dữ liệu nằm đâu
 
-- **Một tiến trình duy nhất** (`python -m bokin.main`, FastAPI/uvicorn) phục vụ cả API lẫn giao diện (đã build sẵn trong
-  `frontend/dist`, không cần Node.js). Cổng mặc định **8000**. Hàng đợi tác vụ và SQLite nằm trong tiến trình này:
-  **không chạy hai bản app trên cùng một thư mục dữ liệu**, không tăng `--workers`.
+- **Hai tiến trình** dùng chung thư mục dữ liệu: **web** (`python -m bokin.main`, FastAPI/uvicorn — API + giao diện đã build
+  sẵn trong `frontend/dist`, không cần Node.js, cổng mặc định **8000**) và **worker** (`python -m bokin.worker` — chạy
+  hàng đợi tác vụ: tạo ảnh/video, xuất MV). `scripts/start.*`, `docker compose`, dịch vụ systemd đều chạy đủ hai.
+  Khởi động lại web không làm mất tác vụ đang chạy. Cấu hình cũ có `[workers] embedded = true` thì hàng đợi chạy ngay
+  trong web (một tiến trình, như bản trước). Không tăng `--workers` của uvicorn.
 - Cần **FFmpeg + ffprobe** trong PATH (Docker image đã có sẵn).
 - Kiểm tra sống: `GET /api/health` → `{"ok": true}`.
 
@@ -404,7 +406,7 @@ Khôi phục vào chỗ khác (thử nghiệm, máy mới): thêm `--target /đ�
 ## 6. Nâng cấp phiên bản
 
 Giao diện đã build sẵn trong repo (`frontend/dist`), không cần Node.js trên máy chủ. Trước khi nâng cấp: mở **Hàng đợi tác
-vụ** trong app, đợi các tác vụ đang chạy xong (tác vụ tính phí bị ngắt đúng lúc gửi sẽ chuyển sang "Chưa rõ" và phải kiểm
+vụ** trong app, đợi các tác vụ đang chạy xong (tác vụ tính phí bị ngắt đúng lúc gửi sẽ chuyển sang "Chờ đối soát" và phải kiểm
 tra lại) và báo người dùng.
 
 Cài bằng systemd:
@@ -588,13 +590,23 @@ Lưu ý: app Google ở chế độ *Testing* thì refresh token hết hạn sau
 production* (Google có thể yêu cầu xác minh); video tải qua API từ dự án Google chưa được kiểm định có thể bị YouTube
 khóa ở chế độ riêng tư.
 
-### 10.2 Chạy hàng đợi tác vụ ở tiến trình riêng (tùy chọn)
+### 10.2 Worker tiến trình riêng, nhiều worker, máy GPU ở nơi khác
 
-Mặc định hàng đợi chạy chung tiến trình với giao diện. Để khởi động lại web mà không gián đoạn tác vụ dài, đặt
-`[workers] embedded = false` trong `config.toml` rồi chạy song song hai tiến trình (cùng thư mục dữ liệu):
-`python -m bokin.main` và `python -m bokin.worker`. Chỉ chạy **một** worker cho mỗi thư mục dữ liệu (SQLite dùng chung).
-
----
+- Mặc định (`[workers] embedded = false`): web và worker là hai tiến trình (`scripts/start_web.*`, `scripts/start_worker.*`;
+  systemd: `deploy/bokin-mv-studio.service` + `deploy/bokin-mv-worker.service`; Docker: dịch vụ `app` + `worker`).
+- **Nhiều worker cùng một thư mục dữ liệu được phép**: mỗi việc được nhận bằng một lệnh cập nhật nguyên tử kèm **thẻ thuê**
+  (`lease_token`, hết hạn sau `[jobs] lease_seconds`, mặc định 60 s, tự gia hạn khi đang chạy). Mọi lần ghi của worker
+  kèm thẻ; mất thẻ thì dừng, không ghi trùng ảnh/clip.
+- Worker chết giữa chừng: hết hạn thẻ thì worker khác nhận lại theo quy tắc cố định —
+  - đã có **mã yêu cầu ở dịch vụ** → theo dõi tiếp / tải lại kết quả, **không gửi lại**;
+  - đang gửi yêu cầu tính phí mà chưa lưu được mã → **"Chờ đối soát"**: không bao giờ tự tạo lượt mới. Người dựng mở
+    Hàng đợi tác vụ → **Kiểm tra trạng thái** / **Gắn kết quả tìm được…** (dán mã generation/operation) / **Xác nhận tạo
+    lượt mới** (chấp nhận có thể trả phí hai lần);
+  - chưa gửi → đưa lại hàng đợi.
+- Dừng worker: `Ctrl+C` / `SIGTERM` → dừng nhận việc, trả việc đang chạy theo quy tắc trên trong 20 s.
+- Nâng cấp: **tắt hết web + worker bản cũ trước** rồi mới chạy bản mới (bản cũ không dùng thẻ thuê).
+- Máy GPU (ComfyUI) ở nơi khác: worker gọi máy GPU qua HTTP (`[image.comfyui] url`, `[video.comfyui] url`); có thể chạy
+  thêm worker ngay trên máy GPU nếu nó thấy được thư mục dữ liệu chung (ổ mạng) — `python -m bokin.worker --worker-id gpu-1`.
 
 ## 11. Xử lý sự cố
 
@@ -608,10 +620,10 @@ Mặc định hàng đợi chạy chung tiến trình với giao diện. Để k
 | Dịch vụ Windows chạy nhưng xuất video/đọc nhạc lỗi "ffmpeg" | Dịch vụ không thấy FFmpeg trong PATH | Mục 3.2: thêm FFmpeg vào System PATH, khởi động lại máy |
 | `scripts\install.bat` báo lỗi cú pháp (`Unexpected token`) trên Windows PowerShell 5.1 | `install.ps1` lưu UTF-8 không BOM nên PowerShell 5.1 đọc sai chữ tiếng Việt | Chạy bằng PowerShell 7: `pwsh -ExecutionPolicy Bypass -File scripts\install.ps1`, hoặc mở `install.ps1` bằng Notepad → Save As → Encoding "UTF-8 with BOM" |
 | Nhật ký Windows có `UnicodeEncodeError` / `--- Logging error ---` | Ghi log tiếng Việt ra tệp bằng bảng mã ANSI | Đặt `PYTHONUTF8=1` cho dịch vụ (mục 3.3 / 3.4) |
-| `database is locked` | Hai bản app (hoặc công cụ khác) dùng chung thư mục dữ liệu | Chỉ chạy một bản app cho mỗi thư mục dữ liệu |
+| `database is locked` | Hai bản **web** (hoặc công cụ khác) dùng chung thư mục dữ liệu | Chỉ chạy một bản web cho mỗi thư mục dữ liệu (worker thì chạy nhiều được) |
 | `restore` báo "có vẻ BOKIN MV Studio đang chạy" | App còn chạy trên thư mục đích | Tắt app (mục 5.5) rồi chạy lại; `--force` chỉ khi chắc chắn |
 | `backup` báo "không đủ chỗ trống" | Ổ chứa bản sao lưu đầy | Giảm `--keep`, dọn cache, chuyển `--out` sang ổ khác |
-| Tác vụ AI ở trạng thái "Chưa rõ" sau khi tắt/khởi động lại | App bị tắt đúng lúc gửi tác vụ tính phí | Bấm **Kiểm tra trạng thái** trong Hàng đợi tác vụ trước khi gửi lại |
+| Tác vụ AI ở trạng thái "Chờ đối soát" sau khi tắt/khởi động lại | Worker bị tắt đúng lúc gửi tác vụ tính phí (chưa kịp lưu mã yêu cầu) | Hàng đợi tác vụ: **Kiểm tra trạng thái** → tìm thấy thì app theo dõi tiếp; hoặc **Gắn kết quả tìm được…**; chỉ **Xác nhận tạo lượt mới** khi chắc dịch vụ không nhận |
 
 ---
 

@@ -243,7 +243,12 @@ export function ProviderSelect({ list, value, onChange }: { list: { name: string
 
 export const SHOT_SIZES = ['toàn cảnh', 'trung cảnh', 'cận cảnh', 'đặc tả']
 
-export function statusText(s: string) {
+/** Nhãn trạng thái việc. Việc ảnh/video tách rõ: chưa gửi / đã gửi có mã (theo dõi tiếp) / chờ đối soát / đã tải về. */
+export function statusText(s: string, job?: { kind?: string; provider_job_id?: string | null }) {
+  const media = job?.kind === 'image' || job?.kind === 'video'
+  if (s === 'queued' && job?.provider_job_id) return 'Đã gửi, chờ theo dõi tiếp'
+  if (media && s === 'queued') return 'Đang chờ (chưa gửi)'
+  if (media && s === 'succeeded') return 'Đã tải xong'
   return (
     {
       queued: 'Đang chờ',
@@ -254,7 +259,7 @@ export function statusText(s: string) {
       succeeded: 'Xong',
       failed: 'Lỗi',
       cancelled: 'Đã hủy',
-      unknown: 'Chưa rõ',
+      unknown: 'Chờ đối soát',
     } as Record<string, string>
   )[s] ?? s
 }

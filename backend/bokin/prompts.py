@@ -96,14 +96,26 @@ def scenes_prompt(brief: dict, story: dict, bible: dict, segments: list[dict], n
     for s in segments:
         seg_lines.append(json.dumps({"scene_id": s["scene_id"], "thoi_gian": f"{s['start']:.1f}s-{s['end']:.1f}s",
                                      "doan_nhac": s.get("label", ""), "loi": s.get("lyrics", ""),
-                                     "hien_tai": s.get("current", "")}, ensure_ascii=False))
+                                     "hien_tai": s.get("current", ""),
+                                     **({"section": s["section"]} if brief.get("_mode") == "singer" else {})},
+                                    ensure_ascii=False))
     outline = ""
     if all_segments and len(all_segments) > len(segments):
         outline = "Toàn bộ trình tự cảnh của MV (để giữ mạch nối):\n" + "\n".join(
             f"- {s['scene_id']} ({s.get('label', '')}, {s['start']:.0f}s): {s.get('current') or s.get('lyrics', '')}"
             for s in all_segments) + "\n\n"
+    singer = ""
+    if brief.get("_mode") == "singer":
+        singer = (
+            f"CHẾ ĐỘ MỘT CA SĨ HÁT NHÉP: nhân vật chính là ca sĩ ({brief.get('_singer', 'ca sĩ')}, mã ca_si), CÙNG MỘT NGƯỜI "
+            "ở mọi cảnh theo ảnh tham chiếu đã khóa. Đoạn có 'section': 'hat' là cảnh BIỂU DIỄN HÁT: ca sĩ hát nhìn gần "
+            "về phía máy, THẤY RÕ MIỆNG (cận cảnh hoặc trung cận, mặt không bị che, không quay lưng, không quá nghiêng), "
+            "đổi góc máy / cỡ cảnh / bối cảnh giữa các cảnh để không đơn điệu; image_prompt ghi rõ 'the lead singer, "
+            "mouth clearly visible, singing'. Đoạn 'section': 'dao' (nhạc dạo) là ca sĩ KHÔNG hát (nhìn xa, bước chậm, "
+            "chạm tay vào vật) hoặc cảnh minh họa không người. motion_subject của cảnh hát: 'ca sĩ hát theo lời, khẩu "
+            "hình rõ'; của cảnh dạo: không hát.\n\n")
     return (
-        f"{brief_text(brief)}\n\nCách kể đã chốt:\n{json.dumps(story, ensure_ascii=False)}\n\n"
+        f"{brief_text(brief)}\n\n{singer}Cách kể đã chốt:\n{json.dumps(story, ensure_ascii=False)}\n\n"
         f"Hồ sơ hình ảnh:\n{json.dumps(bible, ensure_ascii=False)}\n\n{outline}"
         f"Các đoạn nhạc cần gợi ý cảnh:\n" + "\n".join(seg_lines) + "\n\n"
         f"Với MỖI đoạn, đưa ra {n} phương án cảnh khác nhau. Mỗi phương án: title; characters (dùng đúng tên trong hồ "

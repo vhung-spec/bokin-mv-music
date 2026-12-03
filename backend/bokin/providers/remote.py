@@ -224,8 +224,20 @@ class ComfyVideoProvider(ComfyBase):
         fps = int(self.cfg.get("fps", 24))
         return min(scene_seconds, int(self.cfg.get("max_frames", 121)) / fps)
 
+    @property
+    def supports_video_lipsync(self) -> bool:  # type: ignore[override]
+        p = self.cfg.get("workflow_lipsync_video")
+        return bool(p) and get_settings().resolve_path(p).exists()
+
     def submit(self, req: VideoRequest, client_ref: str) -> str:
         c = self.client
+        if req.video_path and req.audio_path and req.lipsync:
+            # bước 2: hát nhép trên clip nền có sẵn (Veo/Flow...) — vd workflow LatentSync trên GPU
+            if not self.supports_video_lipsync:
+                raise ProviderError("Chưa cấu hình workflow hát nhép trên clip (workflow_lipsync_video) cho ComfyUI.")
+            values = {"PROMPT": req.prompt, "SEED": int(req.seed or 0) % (2**32), "FPS": int(self.cfg.get("fps", 24)),
+                      "VIDEO": c.upload(req.video_path), "AUDIO": c.upload(req.audio_path)}
+            return c.queue_prompt(fill_workflow(self._workflow("workflow_lipsync_video"), values), _uuid_for(client_ref))
         lip = bool(req.lipsync and req.audio_path and self.supports_lipsync)
         # Wan2.2 S2V căn tiếng ở 16 fps cố định; Wan2.2 TI2V chạy 24 fps
         fps = int(self.cfg.get("lipsync_fps", 16)) if lip else int(self.cfg.get("fps", 24))
@@ -332,7 +344,7 @@ class ElevenLabsImageProvider(ElevenLabsBase):
     description = "API chính thức, tính phí theo credit ElevenLabs. Truyền ảnh tham chiếu thật (inline)."
 
     def submit(self, req: ImageRequest, client_ref: str) -> str:
-        model = self.cfg.get("model", "gemini-3.1-flash-image")
+        model = req.model or self.cfg.get("model", "gemini-3.1-flash-image")
         body: dict = {"model_id": model, "prompt": req.prompt}
         if req.ref_paths:
             body["images"] = [self._inline(p) for p in req.ref_paths[: int(self.cfg.get("max_refs", 6))]]
@@ -383,7 +395,7 @@ class ElevenLabsVideoProvider(ElevenLabsBase):
             body = {"model_id": self.cfg.get("lipsync_model", "creatify-aurora-2"), "image": self._inline(req.image_path),
                     "audio": self._inline_audio(req.audio_path), "resolution": self.cfg.get("lipsync_resolution", "1080p")}
             return self._req("POST", "/v1/flows/video", json=body).json()["id"]
-        model = self.cfg.get("model", "veo-3.1-fast-generate-001")
+        model = req.model or self.cfg.get("model", "veo-3.1-fast-generate-001")
         body: dict = {"model_id": model, "prompt": req.prompt, "start_frame": self._inline(req.image_path),
                       "duration_secs": int(self.plan_duration(req.duration)), "aspect_ratio": "16:9",
                       "generate_audio": False}

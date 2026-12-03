@@ -199,7 +199,8 @@ def test_google_flow_video_board_pack_and_import(client):
     names = z.namelist()
     assert "HUONG_DAN.txt" in names and "prompts.csv" in names and "manifest.json" in names
     frames = [n for n in names if n.startswith("frames/")]
-    assert len(frames) == 2 and frames[0].startswith("frames/C01_")  # chỉ cảnh đã duyệt ảnh
+    # chỉ cảnh đã duyệt ảnh; ảnh khung đầu đặt tên theo mã take (MV###_C01_imgV01_take01)
+    assert len(frames) == 2 and frames[0].startswith(f"frames/{b['project_code']}_C01_imgV01_take01.")
     assert [m["code"] for m in json.loads(z.read("manifest.json"))["scenes"]] == ["C01", "C02"]
     assert z.read("prompts.csv").decode("utf-8").startswith("\ufeff") and "Frames to Video" in z.read("HUONG_DAN.txt").decode()
     # chọn "Google Flow" làm dịch vụ video: không tạo tác vụ, báo dùng Bảng Google Flow

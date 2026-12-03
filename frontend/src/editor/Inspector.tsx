@@ -49,6 +49,23 @@ export default function Inspector({ mode, onMotion }: { mode: string; onMotion: 
           <ul>{s.data.qa.warnings.map((w) => <li key={w}>{w}</li>)}</ul>
         </div>
       )}
+      <div className="insp-actions cut-row">
+        <span className="small">Điểm cắt cuối cảnh {fmt(s.end)}:</span>
+        <button className="small" disabled={idx === scenes.length - 1 || !ctx.state.project.audio}
+          onClick={() => { pb.setLoop({ a: Math.max(0, s.end - 2), b: s.end + 2 }); pb.seek(Math.max(0, s.end - 2)); pb.play() }}
+          title="Phát lặp 2 giây trước và sau điểm cắt để nghe chuyển cảnh">⟲ Nghe quanh điểm cắt</button>
+        {pb.loop && <button className="small ghost" onClick={() => { pb.setLoop(null); pb.pause() }}>Dừng lặp</button>}
+        <button className={`small ${s.data.cut_locked ? 'on' : ''}`} disabled={idx === scenes.length - 1}
+          onClick={() => ctx.run(api.patchScene(ctx.pid, s.id, { data: { cut_locked: !s.data.cut_locked } }), s.data.cut_locked ? 'Đã mở khóa điểm cắt' : 'Đã khóa điểm cắt (gợi ý lại sẽ giữ nguyên)')}>
+          {s.data.cut_locked ? '🔒 Đã khóa — mở' : 'Khóa điểm cắt'}
+        </button>
+        <label className="small inline">Loại cảnh
+          <select value={s.data.section ?? ''} onChange={(e) => ctx.run(api.patchScene(ctx.pid, s.id, { data: { section: e.target.value } }))}>
+            <option value="" disabled>—</option><option value="hat">Có lời (hát)</option><option value="dao">Nhạc dạo</option>
+          </select>
+        </label>
+        {s.data.needs_update && <span className="warn small">⚠ Ảnh đã đổi sau khi tạo clip — cảnh cần cập nhật clip</span>}
+      </div>
       <div className="insp-actions">
         <button onClick={() => pb.playRange(s.start, s.end)} disabled={!ctx.state.project.audio}>▶ Nghe đoạn này</button>
         <button onClick={() => ctx.run(api.split(ctx.pid, s.id, inScene ? pb.time : null), 'Đã tách cảnh')} title="Tách tại đầu phát (hoặc giữa cảnh)">Tách cảnh</button>

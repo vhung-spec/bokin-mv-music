@@ -49,6 +49,8 @@ export default function SceneStrip({ mode, checked, setChecked }: { mode: string
               {img ? <img src={img.thumb} alt="" draggable={false} /> : <span className="muted small">chưa có ảnh</span>}
               {s.approved_clip && !s.data.hold_still && <span className="cs-clip">▶ v{s.approved_clip.version}</span>}
               {!!s.data.qa?.warnings?.length && <span className="qa-badge" title={s.data.qa.warnings.join('\n')}>⚠ {s.data.qa.warnings.length}</span>}
+              {s.data.needs_update && <span className="upd-badge" title="Ảnh duyệt đã đổi sau khi tạo clip — cần cập nhật clip">↻ cần cập nhật</span>}
+              {s.data.section === 'hat' && <span className={`lip-badge ${lipClass(s)}`} title={lipTitle(s)}>♪{s.data.lipsync ? ' hát nhép' : ''}</span>}
               {mode === 'chuyen-dong' && (
                 <input
                   type="checkbox"
@@ -70,4 +72,20 @@ export default function SceneStrip({ mode, checked, setChecked }: { mode: string
       })}
     </div>
   )
+}
+
+function lipClass(s: any): string {
+  const rv = s.data.lipsync_review || {}
+  if (rv.approved) return 'ok'
+  const v = s.data.lipsync_auto?.verdict
+  if (v === 'ok') return 'ok'
+  if (v && v !== 'ok') return 'warn'
+  return ''
+}
+
+function lipTitle(s: any): string {
+  const rv = s.data.lipsync_review || {}
+  const a = s.data.lipsync_auto
+  return [s.data.lipsync ? 'Cảnh có lời — hát nhép' : 'Cảnh có lời (chưa bật hát nhép)', a?.message, rv.approved ? 'Đã duyệt khẩu hình' : '']
+    .filter(Boolean).join('\n')
 }

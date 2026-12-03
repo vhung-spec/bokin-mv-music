@@ -69,6 +69,52 @@ services:
         max-size: "10m"
         max-file: "5"
 
+  worker:
+    image: bokin-mv-studio:latest
+    # hàng đợi tác vụ ở tiến trình riêng ([workers] embedded = false): khởi động lại app web không làm mất tác vụ
+    command: ["python", "-m", "bokin.worker"]
+    healthcheck:
+      disable: true
+    restart: unless-stopped
+    init: true                     # tiến trình init nhỏ: chuyển tín hiệu tắt, dọn tiến trình ffmpeg con
+    stop_grace_period: 30s
+    environment:
+      # Khóa API: chỉ ghi TÊN biến -> lấy giá trị từ shell hoặc từ .env, không ghi khóa vào file này
+      - ANTHROPIC_API_KEY
+      - ELEVENLABS_API_KEY
+      - OPENAI_API_KEY
+      - GEMINI_API_KEY
+      - BOKIN_FLOW_AGENT_TOKEN
+      - YOUTUBE_CLIENT_ID
+      - YOUTUBE_CLIENT_SECRET
+      - YOUTUBE_REFRESH_TOKEN
+      - TZ=${TZ:-Asia/Ho_Chi_Minh}
+    volumes:
+      # ./data:/data — SQLite + media của mọi dự án (sao lưu bằng scripts/backup.sh)
+      - type: bind
+        source: ./data
+        target: /data
+        bind:
+          create_host_path: false  # thiếu ./data thì báo lỗi rõ ràng thay vì tự tạo thư mục thuộc root
+      # ./config.toml:/app/config.toml:ro
+      - type: bind
+        source: ./config.toml
+        target: /app/config.toml
+        read_only: true
+        bind:
+          create_host_path: false  # thiếu config.toml thì báo lỗi (không tự tạo THƯ MỤC tên config.toml)
+      # Tùy chọn: dùng workflow ComfyUI đã sửa trên máy chủ thay cho bản trong image
+      # - ./workflows:/app/workflows:ro
+    extra_hosts:
+      # Dịch vụ AI chạy trên chính máy chủ (LLM :8081, ảnh :8082, ComfyUI :8188): trong config.toml dùng
+      # http://host.docker.internal:<cổng> thay cho http://127.0.0.1:<cổng>
+      - "host.docker.internal:host-gateway"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
   caddy:
     image: caddy:2.10-alpine
     profiles: ["https"]

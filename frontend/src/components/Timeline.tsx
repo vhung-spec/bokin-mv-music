@@ -154,6 +154,12 @@ export default function Timeline({ mode, onLineDrag, height }: { mode: 'lyrics' 
           </div>
           <div className="tl-wave" onMouseDown={seekFromEvent}>
             {audio ? <canvas ref={canvas} /> : <div className="tl-noaudio">Chưa có nhạc</div>}
+            {(audio?.voice?.regions ?? []).map((r, k) => (
+              <div key={`v${k}`} className="tl-voice" style={{ left: r.start * pps, width: Math.max(2, (r.end - r.start) * pps) }} title={`Giọng hát ${fmt(r.start)}–${fmt(r.end)}`} />
+            ))}
+            {(audio?.voice?.sustains ?? []).map((r, k) => (
+              <div key={`s${k}`} className="tl-sustain" style={{ left: r.start * pps, width: Math.max(2, (r.end - r.start) * pps) }} title={`Chữ ngân ${fmt(r.start)}–${fmt(r.end)}`} />
+            ))}
           </div>
           <div className="tl-lyrics">
             {lines.map((l) => {
@@ -184,10 +190,10 @@ export default function Timeline({ mode, onLineDrag, height }: { mode: 'lyrics' 
                     className={`tl-scene st-${st.key} ${ctx.selected === s.id ? 'sel' : ''}`}
                     style={{ left: start * pps, width: Math.max(2, (end - start) * pps) }}
                     onMouseDown={() => ctx.select(s.id)}
-                    title={`Cảnh ${s.number} · ${s.label} · ${fmt(s.start)}–${fmt(s.end)}`}
+                    title={`Cảnh ${s.number} · ${s.label} · ${fmt(s.start)}–${fmt(s.end)}${s.data.section === 'hat' ? ' · có lời' : s.data.section === 'dao' ? ' · nhạc dạo' : ''}`}
                   >
                     {s.current_image && <img src={s.current_image.thumb} alt="" draggable={false} />}
-                    <span className="num">{s.number}</span>
+                    <span className="num">{s.number}{s.data.section === 'hat' ? ' ♪' : ''}</span>
                     <span className="lbl">{s.label}</span>
                   </div>
                 )
@@ -195,7 +201,10 @@ export default function Timeline({ mode, onLineDrag, height }: { mode: 'lyrics' 
               {scenes.slice(0, -1).map((s) => {
                 const t = drag?.kind === 'cut' && drag.id === s.id ? drag.t : s.end
                 return (
-                  <div key={`h-${s.id}`} className="tl-handle" style={{ left: t * pps - 5 }} onMouseDown={(e) => startDrag(e, 'cut', s.id, s.end)} title="Kéo để dời điểm cắt">
+                  <div key={`h-${s.id}`} className={`tl-handle ${s.data.cut_locked ? 'locked' : ''}`} style={{ left: t * pps - 5 }}
+                    onMouseDown={(e) => (s.data.cut_locked ? e.stopPropagation() : startDrag(e, 'cut', s.id, s.end))}
+                    title={s.data.cut_locked ? 'Điểm cắt đã khóa (mở khóa ở khung cảnh bên phải)' : 'Kéo để dời điểm cắt'}>
+                    {s.data.cut_locked && <span className="tl-lock">🔒</span>}
                     {drag?.id === s.id && <span className="tl-handle-time">{fmt(drag.t)}</span>}
                   </div>
                 )

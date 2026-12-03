@@ -200,7 +200,7 @@ class GeminiImageProvider(GoogleBase):
         return {"contents": [{"role": "user", "parts": parts}], "generationConfig": gen_cfg}
 
     def run(self, req: ImageRequest, out_path: Path, progress) -> MediaResult:
-        model = self.model()
+        model = req.model or self.model()
         img_cfg = {"aspectRatio": "16:9"}
         if self.cfg.get("image_size"):
             img_cfg["imageSize"] = self.cfg["image_size"]
@@ -284,7 +284,7 @@ class GoogleVideoProvider(GoogleBase):
     def submit(self, req: VideoRequest, client_ref: str) -> str:
         if req.lipsync:
             raise ProviderRejected("Google Veo không hát nhép theo audio có sẵn. Hãy dùng ElevenLabs (Creatify) hoặc ComfyUI S2V cho cảnh hát nhép.")
-        model = self.model()
+        model = req.model or self.model()
         img_b64 = base64.b64encode(Path(req.image_path).read_bytes()).decode()
         mime = _mime(req.image_path)
         forms = {"inlineData": {"inlineData": {"mimeType": mime, "data": img_b64}},

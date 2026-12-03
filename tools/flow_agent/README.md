@@ -11,6 +11,10 @@ BOKIN MV Studio (máy chủ)  ──giao việc──▶  flow_agent.py (máy c�
 
 ## Lưu ý trước khi dùng
 
+- **Tắt mặc định, ngoài luồng sản xuất chuẩn.** Chỉ dùng khi quản trị chủ động bật `[flow_agent] enabled = true` trong
+  `config.toml` (khi tắt, dịch vụ `flow_auto` không hiện trong app và API trình chạy từ chối). Luồng chuẩn: Google Flow
+  thủ công + mã lượt `MV###_C###_imgV##_take##` (Bảng Google Flow trong app).
+
 - **Flow không có API.** Trình chạy điều khiển trang web Flow như một người dùng. Google không hỗ trợ cách này và
   điều khoản không cho phép truy cập tự động: tài khoản có thể bị hạn chế. **Dùng một tài khoản Google riêng** có gói AI.
 - Trình chạy **không** vượt kiểm tra chống bot. Google yêu cầu xác minh thì nó dừng nhận việc và báo trong app

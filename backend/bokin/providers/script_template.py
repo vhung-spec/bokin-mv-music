@@ -150,6 +150,8 @@ class TemplateScriptProvider(BaseProvider):
         en = (bible or {}).get("_en") or self.visual_bible(brief, story, [])["_en"]
         out = {}
         total = len(all_segments or segments)
+        if brief.get("_mode") == "singer":
+            return self._singer_options(brief, segments, n, feedback, seed)
         for s in segments:
             pos = s.get("index", 0) / max(1, total - 1)
             rng = self._rng(s["scene_id"], seed, feedback)
@@ -170,6 +172,55 @@ class TemplateScriptProvider(BaseProvider):
                 if feedback:
                     o["action"] += f" ({feedback})"
             out[s["scene_id"]] = chosen
+        return out
+
+    SINGER_SETS = [("Hiên nhà gỗ", "on the wooden veranda of a rural Vietnamese house, warm late-afternoon light"),
+                   ("Bờ sông", "by a quiet riverbank with water coconut palms, soft golden hour light"),
+                   ("Sân khấu nhỏ", "on a small stage with warm tungsten spotlights and dark background, light haze"),
+                   ("Đường làng", "on a village path lined with bamboo, dappled sunlight"),
+                   ("Căn phòng cũ", "in an old room with a wooden window and lace curtains, soft window light")]
+    SINGER_SHOTS = [("cận cảnh", "Close-up", "chính diện", "frontal"), ("trung cận", "Medium close-up", "nghiêng 3/4 trái", "three-quarter left angle"),
+                    ("cận cảnh", "Close-up", "nghiêng 3/4 phải", "three-quarter right angle"), ("trung cảnh", "Medium shot", "chính diện, máy thấp", "frontal low angle")]
+
+    def _singer_options(self, brief: dict, segments: list[dict], n: int, feedback: str, seed: int) -> dict[str, list[dict]]:
+        """Chế độ một ca sĩ hát nhép: cảnh hát thấy rõ miệng, đổi góc/cỡ/bối cảnh; nhạc dạo: không hát hoặc minh họa."""
+        name = brief.get("_singer") or "Ca sĩ"
+        out = {}
+        for s in segments:
+            rng = self._rng(s["scene_id"], seed, feedback, "singer")
+            k = s.get("index", 0)
+            opts = []
+            for j in range(n):
+                loc, loc_en = self.SINGER_SETS[(k + j * 2) % len(self.SINGER_SETS)]
+                if s.get("section", "hat") == "hat":
+                    size, size_en, ang, ang_en = self.SINGER_SHOTS[(k + j) % len(self.SINGER_SHOTS)]
+                    opts.append({"title": f"{name} hát — {size}, {ang}", "characters": "ca_si", "location": loc,
+                                 "action": f"{name} hát câu này nhìn về phía máy, khẩu hình rõ, tay đặt nhẹ trước ngực.",
+                                 "shot_size": size, "mood": "da diết", "link_prev": "Giữ ánh nhìn nối từ cảnh trước",
+                                 "link_next": "Chuyển góc ở câu sau",
+                                 "image_prompt": f"{size_en}, {ang_en}, the lead singer singing with mouth clearly visible and slightly open, "
+                                                 f"face unobstructed, looking near the camera, {loc_en}, cinematic, shallow depth of field",
+                                 "motion_subject": "ca sĩ hát theo lời, khẩu hình rõ", "motion_environment": "tóc lay nhẹ",
+                                 "motion_camera": rng.choice(["máy cố định", "đẩy rất chậm vào", "lia rất chậm"])})
+                else:
+                    if j % 2 == 0:
+                        opts.append({"title": f"{name} không hát — {loc.lower()}", "characters": "ca_si", "location": loc,
+                                     "action": f"{name} không hát, nhìn ra xa rồi khẽ mỉm cười, bước chậm vài bước.",
+                                     "shot_size": "trung cảnh", "mood": "lắng đọng",
+                                     "image_prompt": f"Medium shot, the lead singer not singing, mouth closed, gazing into the distance, {loc_en}, cinematic",
+                                     "motion_subject": "không hát, ánh mắt nhìn xa, bước chậm", "motion_environment": "gió nhẹ",
+                                     "motion_camera": "lia chậm theo người"})
+                    else:
+                        opts.append({"title": f"Cảnh minh họa — {loc.lower()}", "characters": "", "location": loc,
+                                     "action": f"Cảnh {loc.lower()} không người, chi tiết gợi không khí bài hát.",
+                                     "shot_size": "toàn cảnh", "mood": "hoài niệm",
+                                     "image_prompt": f"Wide establishing shot, no people, {loc_en}, atmospheric, cinematic",
+                                     "motion_subject": "", "motion_environment": "nắng và lá chuyển động nhẹ",
+                                     "motion_camera": "đẩy rất chậm vào"})
+            if feedback:
+                for o in opts:
+                    o["action"] += f" ({feedback})"
+            out[s["scene_id"]] = opts[:n]
         return out
 
     def _pool(self, s: dict, pos: float, w: str, t: str, en: dict, lyr: str) -> list[dict]:

@@ -1,6 +1,8 @@
 import type { ProjectState, ProjectSummary, Settings, MotionPlan, Job, User, AuditRow, CostReport, FlowBoardData } from './types'
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  status = 0
+}
 
 let pending = 0
 let lastSaved: Date | null = null
@@ -39,7 +41,9 @@ async function req<T>(method: string, url: string, body?: unknown, form?: FormDa
       } catch {
         /* ignore */
       }
-      throw new ApiError(msg)
+      const err = new ApiError(msg)
+      err.status = res.status
+      throw err
     }
     const data = (await res.json()) as T
     if (mutating) lastSaved = new Date()
@@ -117,7 +121,8 @@ export const api = {
     if (origin) f.append('origin', origin)
     return req<ProjectState>('POST', `${P(pid)}/scenes/${sid}/images/upload`, undefined, f)
   },
-  approveImage: (pid: string, sid: string, iid: string) => req<ProjectState>('POST', `${P(pid)}/scenes/${sid}/images/${iid}/approve`),
+  approveImage: (pid: string, sid: string, iid: string, expected?: string | null) =>
+    req<ProjectState>('POST', `${P(pid)}/scenes/${sid}/images/${iid}/approve${expected !== undefined ? `?expected=${encodeURIComponent(expected ?? '')}` : ''}`),
   unlock: (pid: string, sid: string) => req<ProjectState>('POST', `${P(pid)}/scenes/${sid}/unlock`),
   motionEstimate: (pid: string, scene_ids: string[], provider: string, variants: number) =>
     req<MotionPlan>('POST', `${P(pid)}/motion/estimate`, { scene_ids, provider, variants }),
@@ -130,8 +135,8 @@ export const api = {
     if (origin) f.append('origin', origin)
     return req<ProjectState>('POST', `${P(pid)}/scenes/${sid}/clips/upload`, undefined, f)
   },
-  approveClip: (pid: string, sid: string, clip_id: string | null) =>
-    req<ProjectState>('POST', `${P(pid)}/scenes/${sid}/clips/approve`, { clip_id }),
+  approveClip: (pid: string, sid: string, clip_id: string | null, expected?: string | null) =>
+    req<ProjectState>('POST', `${P(pid)}/scenes/${sid}/clips/approve`, { clip_id, ...(expected !== undefined ? { expected: expected ?? '' } : {}) }),
   trimToClip: (pid: string, sid: string) => req<ProjectState>('POST', `${P(pid)}/scenes/${sid}/trim-to-clip`),
   exportJob: (pid: string, kind: string, idempotency_key: string, aspect = '16:9', karaoke: boolean | null = null) =>
     req<Job>('POST', `${P(pid)}/export`, { kind, idempotency_key, aspect, karaoke }),
@@ -176,8 +181,20 @@ export const api = {
   flowBoard: (pid: string, mode: 'image' | 'video') => req<FlowBoardData>('GET', `${P(pid)}/flow-board?mode=${mode}`),
   providerModels: (service: string, provider: string) =>
     req<{ models: string[]; selected: string | null; configured?: string; error?: string }>('GET', `/api/settings/models?service=${service}&provider=${provider}`),
+  setSinger: (pid: string, body: object) => req<ProjectState>('POST', `${P(pid)}/singer`, body),
+  vocalCheck: (pid: string) => req<ProjectState>('POST', `${P(pid)}/audio/vocal/check`),
+  vocalFix: (pid: string) => req<ProjectState>('POST', `${P(pid)}/audio/vocal/fix`),
+  analyzeVoice: (pid: string) => req<ProjectState>('POST', `${P(pid)}/audio/voice`),
+  snapVoice: (pid: string) => req<ProjectState>('POST', `${P(pid)}/lyrics/snap-voice`),
+  applySections: (pid: string) => req<ProjectState>('POST', `${P(pid)}/sections`),
+  splitPause: (pid: string, sid: string, max_len: number | null = null) => req<ProjectState>('POST', `${P(pid)}/scenes/${sid}/split-pause`, { max_len }),
+  clipLipsync: (pid: string, sid: string, cid: string, provider: string, idempotency_key: string) =>
+    req<Job>('POST', `${P(pid)}/scenes/${sid}/clips/${cid}/lipsync`, { provider, idempotency_key }),
+  lipsyncCheck: (pid: string, sid: string, idempotency_key: string) => req<Job>('POST', `${P(pid)}/scenes/${sid}/lipsync/check`, { idempotency_key }),
+  lipsyncDrift: (pid: string, idempotency_key: string) => req<Job>('POST', `${P(pid)}/lipsync/drift`, { idempotency_key }),
   jobs: (pid: string, active = false) => req<Job[]>('GET', `${P(pid)}/jobs${active ? '?active=true' : ''}`),
   cancelJob: (jid: string) => req<Job>('POST', `/api/jobs/${jid}/cancel`),
   checkJob: (jid: string) => req<{ job: Job; found: boolean | null; message: string }>('POST', `/api/jobs/${jid}/check`),
-  retryJob: (jid: string, idempotency_key: string) => req<Job>('POST', `/api/jobs/${jid}/retry`, { idempotency_key }),
+  attachJob: (jid: string, provider_job_id: string) => req<Job>('POST', `/api/jobs/${jid}/attach`, { provider_job_id }),
+  retryJob: (jid: string, idempotency_key: string, confirm = false) => req<Job>('POST', `/api/jobs/${jid}/retry`, { idempotency_key, confirm }),
 }

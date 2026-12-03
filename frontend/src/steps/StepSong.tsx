@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, newKey } from '../api'
 import Timeline from '../components/Timeline'
+import SingerPanel from '../components/SingerPanel'
 import { useProject } from '../project'
 import { ERAS, GENRES, MV_TYPES, REGIONS, STYLES } from '../pages/Home'
 import type { LyricLine } from '../types'
@@ -152,7 +153,7 @@ export default function StepSong() {
               <button className="small" onClick={() => setBeat({ downbeat_anchor: Math.round(pb.time * 1000) / 1000 })} title="Nghe tới phách mạnh (đầu ô nhịp) rồi bấm">Phách mạnh tại đầu phát</button>
               {(factor !== 1 || st.downbeat_anchor != null) && <button className="small ghost" onClick={() => setBeat({ tempo_factor: 1, downbeat_anchor: null })}>Bỏ chỉnh nhịp</button>}
               <span className="sep" />
-              <button className="small" onClick={() => vocalRef.current?.click()} title="File giọng hát đã tách khỏi nhạc (cùng độ dài) giúp model hát nhép chính xác hơn">Tải giọng hát tách…</button>
+              <button className="small" onClick={() => vocalRef.current?.click()} title="Stem giọng chính của CHÍNH bản thu này (cùng độ dài, cùng mốc). App kiểm tra khớp trước khi dùng điều khiển môi.">Tải stem giọng chính…</button>
               <input ref={vocalRef} type="file" accept="audio/*" hidden onChange={(e) => e.target.files?.[0] && ctx.run(api.uploadVocal(ctx.pid, e.target.files[0]), 'Đã thêm giọng hát tách')} />
             </div>
             <Timeline mode="lyrics" onLineDrag={(id, t) => setLineTime(id, t)} />
@@ -160,6 +161,8 @@ export default function StepSong() {
           </>
         )}
       </section>
+
+      <SingerPanel />
 
       <section className="card">
         <h3>Lời bài hát</h3>

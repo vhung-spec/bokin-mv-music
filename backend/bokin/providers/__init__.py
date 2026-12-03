@@ -7,6 +7,7 @@ from .flow_auto import FlowAutoImageProvider, FlowAutoVideoProvider
 from .flow_manual import FlowImageProvider, FlowVideoProvider
 from .google import GeminiImageProvider, GoogleVideoProvider
 from .image_basic import LocalSDImageProvider, SketchImageProvider
+from .lipsync_test import LipsyncTestProvider
 from .openai_api import OpenAIImageProvider, OpenAIScriptProvider
 from .remote import ComfyImageProvider, ComfyVideoProvider, ElevenLabsImageProvider, ElevenLabsVideoProvider
 from .script_llm import AnthropicScriptProvider, OpenAICompatScriptProvider
@@ -19,17 +20,29 @@ REGISTRY: dict[str, dict[str, type[BaseProvider]]] = {
     "image": {"sketch": SketchImageProvider, "flow_auto": FlowAutoImageProvider, "flow": FlowImageProvider, "gemini": GeminiImageProvider, "openai": OpenAIImageProvider,
               "elevenlabs": ElevenLabsImageProvider, "comfyui": ComfyImageProvider, "local_sd": LocalSDImageProvider},
     "video": {"local_motion": LocalMotionProvider, "flow_auto": FlowAutoVideoProvider, "flow": FlowVideoProvider, "google": GoogleVideoProvider, "elevenlabs": ElevenLabsVideoProvider,
-              "comfyui": ComfyVideoProvider},
+              "comfyui": ComfyVideoProvider, "lipsync_test": LipsyncTestProvider},
 }
 
 
 def get_provider(service: str, name: str | None = None) -> BaseProvider:
     s = get_settings()
-    name = name or s.get(service, "provider")
+    default = s.get(service, "provider")
+    name = name or default
     cls = REGISTRY.get(service, {}).get(name)
     if cls is None:
         raise ProviderNotConfigured(f"Không có dịch vụ {service}/{name}")
+    if name != default and _hidden(s, name):
+        raise ProviderNotConfigured(f"Dịch vụ {name} đang tắt trong cấu hình")
     return cls(s.section(service, name))
+
+
+def _hidden(s, name: str) -> bool:
+    """Dịch vụ nằm ngoài luồng sản xuất mặc định, chỉ bật khi quản trị cho phép trong config.toml."""
+    if name == "flow_auto":
+        return not s.get("flow_agent", "enabled", default=False)
+    if name == "lipsync_test":
+        return not s.get("lipsync", "test_provider", default=False)
+    return False
 
 
 def list_providers(service: str) -> list[dict]:
@@ -40,6 +53,8 @@ def list_providers(service: str) -> list[dict]:
     for name, cls in REGISTRY[service].items():
         if enabled and name not in enabled and name != default:
             continue
+        if name != default and _hidden(s, name):
+            continue  # flow_auto (trình chạy Playwright) / lipsync_test (khẩu hình kiểm tra, không AI): chỉ khi bật
         p = cls(s.section(service, name))
         info = p.info()
         info["default"] = name == default

@@ -186,7 +186,7 @@ class OpenAIImageProvider(OpenAIMixin, BaseProvider):
         return [i for i in self.list_models() if "image" in i or i.startswith("dall-e")]
 
     def run(self, req: ImageRequest, out_path: Path, progress) -> MediaResult:
-        model = self.model()
+        model = req.model or self.model()
         refs = req.ref_paths[: int(self.cfg.get("max_refs", 6))]
         prompt = req.prompt + " Cinematic 16:9 film still, photorealistic, no text, no captions, no watermark."
         if refs:

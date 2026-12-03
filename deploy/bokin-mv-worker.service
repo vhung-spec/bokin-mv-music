@@ -1,0 +1,49 @@
+# BOKIN MV Studio — dịch vụ systemd (chạy KHÔNG dùng Docker trên máy chủ Linux)
+#
+# Giả định: repo ở /opt/bokin-mv-music, đã chạy scripts/install.sh bằng user "bokin" (tạo backend/.venv).
+# Cài đặt (chi tiết: docs/VAN_HANH.md mục "Chạy như dịch vụ trên Linux"):
+#   sudo cp deploy/bokin-mv-studio.service /etc/systemd/system/
+#   sudo install -m 600 -o root -g root /dev/null /etc/bokin-mv-studio.env   # rồi ghi khóa API vào đây
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now bokin-mv-studio
+#   journalctl -u bokin-mv-studio -f        # xem nhật ký
+#
+# Đổi đường dẫn / user: sửa WorkingDirectory, ExecStart, User/Group bên dưới (hoặc dùng
+# "sudo systemctl edit bokin-mv-studio" để ghi đè mà không sửa file này).
+
+[Unit]
+Description=BOKIN MV Studio — worker (hàng đợi tạo ảnh/video, hát nhép, xuất MV)
+Documentation=file:///opt/bokin-mv-music/docs/VAN_HANH.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=bokin
+Group=bokin
+WorkingDirectory=/opt/bokin-mv-music/backend
+# Cổng/host đọc từ /opt/bokin-mv-music/config.toml ([server]); dữ liệu ở data_dir trong đó (mặc định data/).
+Environment=PYTHONUNBUFFERED=1
+#Environment=BOKIN_CONFIG=/opt/bokin-mv-music/config.toml
+#Environment=BOKIN_DATA_DIR=/srv/bokin/data
+# Khóa API, mỗi dòng KEY=giá trị: OPENAI_API_KEY=..., GEMINI_API_KEY=..., ANTHROPIC_API_KEY=..., ELEVENLABS_API_KEY=...
+# Dấu "-" = không báo lỗi nếu chưa có file. File chỉ root đọc được (chmod 600).
+EnvironmentFile=-/etc/bokin-mv-studio.env
+ExecStart=/opt/bokin-mv-music/backend/.venv/bin/python -m bokin.worker
+Restart=on-failure
+RestartSec=5
+# Đợi tác vụ đang chạy dừng gọn (ffmpeg, tải kết quả) trước khi buộc tắt
+TimeoutStopSec=60
+
+# Hạn chế quyền (app chỉ cần ghi vào thư mục dữ liệu và /tmp)
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictSUIDSGID=yes
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

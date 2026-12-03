@@ -138,6 +138,7 @@ function ProjectInner(props: {
           return r
         } catch (e: any) {
           toast(e.message, 'error')
+          if (e.status === 409) refresh()  // người khác vừa đổi: tải lại để xem phiên bản mới nhất
           return undefined
         }
       },

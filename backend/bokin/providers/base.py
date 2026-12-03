@@ -33,6 +33,7 @@ class ImageRequest:
     ref_paths: list[Path] = field(default_factory=list)
     scene_text: dict = field(default_factory=dict)   # mô tả tiếng Việt (dùng cho ảnh phác thảo)
     palette: str = ""
+    model: str | None = None       # model đã ghim cho dự án (None = theo cấu hình)
 
 
 @dataclass
@@ -45,6 +46,8 @@ class VideoRequest:
     motion: dict = field(default_factory=dict)
     lipsync: bool = False                 # hát nhép theo audio_path
     audio_path: Path | None = None        # đoạn nhạc/giọng hát đúng thời lượng cảnh
+    model: str | None = None              # model đã ghim cho dự án (None = theo cấu hình)
+    video_path: Path | None = None        # hát nhép trên CLIP NỀN có sẵn (Veo/Flow...) thay vì từ ảnh
 
 
 @dataclass
@@ -65,6 +68,7 @@ class BaseProvider:
     is_async = False        # True: submit/poll/fetch (có ID phía dịch vụ)
     supports_refs = False
     supports_lipsync = False
+    supports_video_lipsync = False   # nhận clip nền + audio (hát nhép bước 2 sau Veo/Flow)
     manual = False          # True: làm thủ công ngoài app (Google Flow), không tạo tác vụ
     max_refs = 0
     description = ""
@@ -80,6 +84,7 @@ class BaseProvider:
         return {"name": self.name, "label": self.label, "service": self.service, "is_ai": self.is_ai,
                 "paid": self.paid, "is_async": self.is_async, "supports_refs": self.supports_refs,
                 "max_refs": self.max_refs, "supports_lipsync": self.supports_lipsync, "manual": self.manual,
+                "supports_video_lipsync": self.supports_video_lipsync,
                 "available": ok, "status": msg, "description": self.description,
                 "model": self.cfg.get("model", ""), **self.extra_info()}
 

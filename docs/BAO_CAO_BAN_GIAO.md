@@ -216,13 +216,16 @@ một bước làm việc liền mạch, không cần sao chép tay giữa các 
   trên trình duyệt: mở bảng từ bước 4 và hộp thoại Tạo chuyển động, chọn 2 ảnh `C02_flow.png`, `C04_b.png` → tự gắn đúng
   cảnh 02 và 04 rồi nhập thành công.
 
-## 11. Google Flow tự động — Chrome chạy nền (mặc định)
+## 11. Google Flow tự động — Chrome chạy nền (TẮT mặc định từ bản 1.2)
+
+> Từ bản 1.2 trình chạy nền **không nằm trong luồng sản xuất mặc định**: dịch vụ `flow_auto` chỉ hiện khi quản trị bật
+> `[flow_agent] enabled = true`. Luồng chuẩn dùng Google Flow **thủ công** với mã lượt `MV###_C###_imgV##_take##` (mục 12).
 
 Theo yêu cầu "không hiển thị giao diện Flow, Chrome chạy nền, dữ liệu chuyển về app":
 
 - **Trình chạy nền** `tools/flow_agent/flow_agent.py` chạy trên máy có Google Chrome, dùng **hồ sơ Chrome riêng** đã
   đăng nhập tài khoản Google có gói. Chế độ `offscreen` (cửa sổ ngoài màn hình, mặc định) hoặc `headless`.
-- **Dịch vụ `flow_auto`** (ảnh + video) là mặc định: bấm Tạo trong app → việc vào hàng đợi → trình chạy nhận, mở dự án
+- **Dịch vụ `flow_auto`** (ảnh + video, chỉ khi bật `[flow_agent] enabled`): bấm Tạo trong app → việc vào hàng đợi → trình chạy nhận, mở dự án
   Flow `BOKIN · <tên MV>`, tải ảnh tham chiếu (ảnh) hoặc ảnh đã duyệt làm khung đầu (video), dán prompt, bấm Tạo, chờ,
   lấy tệp, gửi về; app gắn đúng cảnh, đúng ảnh đã duyệt, hiện tiến độ ngay trong app.
 - **An toàn credit:** trình chạy báo "đang bấm Tạo" trước khi bấm; mất kết nối sau đó → app báo "có thể đã trừ credit",
