@@ -288,7 +288,7 @@ docker compose up -d                  # dịch vụ app + worker
 
 ### 12.3 Kết quả kiểm thử tự động
 
-`cd backend && .venv/bin/python -m pytest -q` → **@@TESTS@@** (gồm toàn bộ bài thử bản 1.0–1.1, không bài nào bị bỏ qua).
+`cd backend && .venv/bin/python -m pytest -q` → **118/118 đạt** trong 5 phút 42 giây (gồm toàn bộ bài thử bản 1.0–1.1, không bài nào bị bỏ qua).
 
 | Nhóm (tệp) | Phép thử chính |
 |---|---|
