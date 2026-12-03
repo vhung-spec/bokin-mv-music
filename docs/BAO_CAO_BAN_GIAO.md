@@ -1,8 +1,12 @@
-# Báo cáo bàn giao — BOKIN MV Studio (bản 1.1)
+# Báo cáo bàn giao — BOKIN MV Studio (bản 1.2)
 
-Ngày 02/12/2026 · Nhánh `claude/bokin-mv-studio-v50vtl` · Repo `vhung-spec/bokin-mv-music`
+Ngày 03/12/2026 (bản 1.2 — mục 12; bản 1.1 ngày 02/12/2026) · Nhánh `claude/bokin-mv-studio-v50vtl` · Repo `vhung-spec/bokin-mv-music`
 
 ## 1. Tóm tắt
+
+> **Bản 1.2 (mục 12):** mặc định MV **một ca sĩ hát nhép** theo bản thu; worker tiến trình riêng có thẻ thuê và
+> "Chờ đối soát"; nghiệm thu trọn bài Bolero 145 s ra MP4 1080p24 + bộ Premiere. Hát nhép AI thật còn chờ quyền
+> truy cập (mục 12.5).
 
 - App web nội bộ, giao diện tiếng Việt, dùng bằng Chrome/Edge trên Windows. Đủ **7 bước**: Bài hát → Cách kể → Chọn cảnh →
   Tạo & duyệt ảnh → Xem thử bằng ảnh tĩnh → Chuyển động → Xuất MV + bộ dựng Premiere.
@@ -21,6 +25,7 @@ Ngày 02/12/2026 · Nhánh `claude/bokin-mv-studio-v50vtl` · Repo `vhung-spec/b
 bash scripts/install.sh && bash scripts/start.sh     # Linux; từ Windows mở http://<IP-máy-chủ>:8000
 scripts\install.bat   rồi   scripts\start.bat         # chạy thẳng trên Windows; tự mở http://localhost:8000
 ```
+- Từ bản 1.2: `start.sh` / `start.bat` chạy **web + worker** (hai tiến trình); chạy riêng bằng `start_web.*` / `start_worker.*` (mục 12.2).
 - Cấu hình: chép `config.example.toml` thành `config.toml`.
 - Khóa API đặt trong biến môi trường: `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `OPENAI_API_KEY`.
 - Mở dự án mẫu: trang chủ → **Mở gói dự án (.bokin.zip)…** → chọn `samples/du_an_mau_me_oi_con_ve.bokin.zip`.
@@ -244,3 +249,39 @@ hủy trước khi nhận việc, phát hiện chưa đăng nhập, trình chạ
 **Chưa chạy trên Google Flow thật:** máy chủ cloud không truy cập được labs.google và không có tài khoản Google. Máy MAY1
 đã liên kết nhưng chưa cho phiên cloud dùng thư mục nào (thường do ứng dụng Claude trên máy cần cập nhật). Lần chạy đầu
 cần hiệu chỉnh `selectors.json` bằng `check` / `inspect`.
+
+## 12. Bản 1.2 — MV một ca sĩ hát nhép (theo "BOKIN_MV_Studio_Yeu_cau_cho_Claude.txt")
+
+Ngày 03/12/2026. Mục tiêu: một nhân viên BOKIN dựng MV tiếng Việt có **một ca sĩ chính hát nhép đúng bản thu**, từ bài hát
+tới MP4, rồi dựng tiếp trên Premiere Pro (Windows).
+
+### 12.1 Thay đổi
+
+| Yêu cầu | Đã làm |
+|---|---|
+| Luồng mặc định | Dự án mới mặc định **"Một ca sĩ hát nhép"**: nhập bản thu → khóa ca sĩ → đánh dấu câu hát / nhạc dạo → duyệt bằng ảnh tĩnh → cảnh biểu diễn + hát nhép → kiểm tra từng câu → MP4 + bộ Premiere. **"Kể chuyện"** vẫn chọn được ở bước Cách dựng. Dự án cũ (không có `mode`) mở ra vẫn là kể chuyện, giữ nguyên ảnh, clip, bản xuất. |
+| Ca sĩ | Khóa **cấp dự án** (ảnh tham chiếu `ca_si`, trang phục theo đoạn). Ảnh cảnh hát luôn gửi kèm ảnh ca sĩ và yêu cầu thấy rõ miệng. |
+| Bản thu là đồng hồ chuẩn | Bản phối (mix) là mốc thời gian duy nhất. Stem giọng chỉ dùng cho hát nhép sau khi **kiểm tra khớp** (lệch đầu ≤ nửa khung, chênh độ dài ≤ 0,1 s, tương quan ≥ 0,3); lệch thì có nút **Khớp lại** (dời + cắt/đệm), giữ bản gốc. |
+| TXT/LRC chỉ để hiển thị | Phân tích **giọng thật** (vùng hát, khoảng nghỉ, chữ ngân, câu nhanh, đầu chữ). Mốc câu bám giọng; câu vào chậm được dời và giữ mốc LRC cũ để xem lại. Cảnh không có giọng = nhạc dạo, có giọng = cảnh hát. Điểm cắt **không rơi giữa chữ**: phách rơi vào vùng hát thì dời vào khoảng nghỉ gần nhất. Cảnh hát dài tách ở khoảng nghỉ. |
+| Lượt hát nhép | Mỗi lượt ghi **công cụ, model, phiên bản ảnh/clip nền, khung bắt đầu–kết thúc, đoạn audio tuyệt đối** (nguồn mix/stem, từ–đến, tệp). Ghép ở **thời điểm tuyệt đối, tốc độ 1×** (không kéo giãn); clip ngắn hơn cảnh thì cảnh báo, không làm chậm. |
+| Kiểm tra từng câu | Lặp từng câu, **dịch khung** (+ = hình muộn hơn), tạo lại riêng câu đó; phân tích khẩu hình tự động: khớp / lệch đều N khung (gợi ý dịch) / không khớp / **chỉ chuyển động đầu hoặc máy quay** (không đạt) / không thấy mặt; đo lệch **đầu–giữa–cuối** trên bản xuất. Bảng **Duyệt hát nhép**. |
+| Ghim model | Model ảnh/video/hát nhép ghim theo dự án; đổi cấu hình chung không làm đổi model dự án đang làm. |
+| Dựng theo câu hát | Khóa điểm cắt, lặp quanh điểm cắt, nhân vật / trang phục theo đoạn / ảnh gốc địa điểm, xem cảnh trước–hiện tại–sau, thêm phương án ảnh. Clip gắn với **phiên bản ảnh**; đổi ảnh → cờ **"cần cập nhật"**; xuất lại chỉ dựng đoạn bị ảnh hưởng. |
+| Hai cách tạo video | **API**: hộp xác nhận hiện số lượt, số giây, chi phí trước khi gửi; chi phí thật lưu là **đã xác minh** hoặc **ước tính**. **Google Flow thủ công**: mã lượt `MV023_C014_imgV03_take02`, nhập tệp tự gắn đúng cảnh + đúng phiên bản ảnh. Trình chạy Chrome nền (mục 11) **tắt mặc định**. Credit Flow tính **riêng** với tiền API; credit đám mây chỉ tính khi tài khoản thanh toán đã xác minh. |
+| Worker | FastAPI + SQLite trên **ổ đĩa cục bộ**; worker là **tiến trình riêng**, chạy được nhiều worker. Nhận việc bằng lệnh cập nhật nguyên tử có **thẻ thuê**; máy GPU ở nơi khác nhận việc **qua API**. Trạng thái: chưa gửi / đã gửi có mã / **Chờ đối soát** / đã tải về — không bao giờ tự tạo lại lượt có phí. Hai người cùng duyệt → kiểm tra phiên bản (409). |
+| Khóa API | Chỉ đọc từ biến môi trường backend. Thiếu khóa hoặc 401 → ghi rõ tích hợp bị chặn, phần còn lại vẫn chạy. |
+
+### 12.2 Khởi động web và worker
+
+```bash
+bash scripts/start.sh                 # Linux: web + worker (2 tiến trình)
+scripts\start.bat                     # Windows: worker ở cửa sổ riêng + web, tự mở http://localhost:8000
+bash scripts/start_web.sh             # chỉ web       — khởi động lại web không làm mất tác vụ
+bash scripts/start_worker.sh          # chỉ worker    — chạy thêm worker thì chạy lệnh này nhiều lần
+docker compose up -d                  # dịch vụ app + worker
+# systemd: deploy/bokin-mv-studio.service + deploy/bokin-mv-worker.service
+```
+
+- `config.toml`: `[workers] embedded = false` (mặc định mới). Cấu hình cũ không có dòng này thì hàng đợi chạy trong web như trước.
+- Dữ liệu (`data/`, SQLite) phải ở **ổ đĩa cục bộ** của máy chủ, không đặt trên ổ mạng. Máy GPU chỉ cần mở API (ComfyUI) cho máy chủ.
+- Nâng cấp từ bản 1.1: tắt hết web + worker cũ rồi mới chạy bản mới (CSDL tự nâng cấp).
