@@ -2,12 +2,12 @@
  "steps": [
   {
    "buoc": "Tạo dự án (mặc định 'Một ca sĩ hát nhép') + nhập bản thu + lời",
-   "giay": 0.4,
+   "giay": 0.3,
    "duration": 31.3
   },
   {
    "buoc": "Kiểm tra stem giọng khớp bản phối",
-   "giay": 0.4,
+   "giay": 0.3,
    "ok": true,
    "lech_ms": 0.1,
    "chenh_do_dai": 0.0,
@@ -27,14 +27,25 @@
   },
   {
    "buoc": "Ảnh ca sĩ + khóa ca sĩ cấp dự án",
-   "giay": 127.3,
+   "giay": 49.0,
    "so_anh": 2,
+   "anh_that": false,
    "khoa": true
   },
   {
    "buoc": "Chia cảnh theo câu hát + nhạc dạo",
    "giay": 0.0,
-   "so_canh": 4,
+   "so_canh": 6,
+   "tach_o_diem_nghi": [
+    [
+     "03",
+     true
+    ],
+    [
+     "04",
+     true
+    ]
+   ],
    "canh": [
     [
      "01",
@@ -45,46 +56,58 @@
     [
      "02",
      5.991,
-     12.005,
+     11.238,
      "hat"
     ],
     [
      "03",
-     12.005,
-     20.991,
+     11.238,
+     14.857,
      "hat"
     ],
     [
      "04",
+     14.857,
      20.991,
-     31.3,
      "hat"
+    ],
+    [
+     "05",
+     20.991,
+     28.935,
+     "hat"
+    ],
+    [
+     "06",
+     28.935,
+     31.3,
+     "dao"
     ]
    ]
   },
   {
    "buoc": "Phương án cảnh (cảnh hát: thấy rõ miệng ca sĩ)",
-   "giay": 2.0,
-   "canh_hat_co_yeu_cau_thay_mieng": 3,
-   "canh_hat": 3
+   "giay": 2.1,
+   "canh_hat_co_yeu_cau_thay_mieng": 4,
+   "canh_hat": 4
   },
   {
    "buoc": "Tạo + duyệt ảnh mọi cảnh",
-   "giay": 187.3,
-   "so_anh": 4,
+   "giay": 222.0,
+   "so_anh": 6,
    "loi": 0,
-   "co_anh_ca_si": 0
+   "co_anh_ca_si": 6
   },
   {
    "buoc": "Xuất nháp ảnh tĩnh (rà toàn bài)",
    "giay": 6.0,
-   "file": "projects/pj_4f7c1b8a73/exports/ben-hien-me-cho-bai-thu-hat-nhep-thi-die_nhap_20261203-042617.mp4"
+   "file": "projects/pj_f0324c6a98/exports/ben-hien-me-cho-bai-thu-hat-nhep-thi-die_nhap_20261203-045629.mp4"
   },
   {
    "buoc": "Hát nhép cảnh hát + chuyển động cảnh dạo",
-   "giay": 14.4,
-   "canh_hat": 3,
-   "canh_dao": 1,
+   "giay": 18.6,
+   "canh_hat": 4,
+   "canh_dao": 2,
    "loi": 0,
    "uoc_tinh": 0.0,
    "ban_ghi_luot": [
@@ -95,12 +118,12 @@
       "audio": {
        "source": "vocal",
        "start": 5.991,
-       "end": 12.005,
-       "file": "projects/pj_4f7c1b8a73/cache/audio_slices/vocal_46f72240ce_5.991_12.005.wav"
+       "end": 11.238,
+       "file": "projects/pj_f0324c6a98/cache/audio_slices/vocal_6efef65c41_5.991_11.238.wav"
       },
       "frames": {
        "start": 144,
-       "end": 288,
+       "end": 270,
        "fps": 24
       }
      }
@@ -111,13 +134,13 @@
       "tool": "lipsync_test",
       "audio": {
        "source": "vocal",
-       "start": 12.005,
-       "end": 20.991,
-       "file": "projects/pj_4f7c1b8a73/cache/audio_slices/vocal_46f72240ce_12.005_20.991.wav"
+       "start": 11.238,
+       "end": 14.857,
+       "file": "projects/pj_f0324c6a98/cache/audio_slices/vocal_6efef65c41_11.238_14.857.wav"
       },
       "frames": {
-       "start": 288,
-       "end": 504,
+       "start": 270,
+       "end": 357,
        "fps": 24
       }
      }
@@ -128,13 +151,13 @@
       "tool": "lipsync_test",
       "audio": {
        "source": "vocal",
-       "start": 20.991,
-       "end": 31.3,
-       "file": "projects/pj_4f7c1b8a73/cache/audio_slices/vocal_46f72240ce_20.991_31.300.wav"
+       "start": 14.857,
+       "end": 20.991,
+       "file": "projects/pj_f0324c6a98/cache/audio_slices/vocal_6efef65c41_14.857_20.991.wav"
       },
       "frames": {
-       "start": 504,
-       "end": 751,
+       "start": 357,
+       "end": 504,
        "fps": 24
       }
      }
@@ -143,57 +166,57 @@
   },
   {
    "buoc": "Phân tích khẩu hình từng câu (tự động — gợi ý)",
-   "giay": 2.0,
-   "dat": 3,
-   "tong": 3,
+   "giay": 2.1,
+   "dat": 4,
+   "tong": 4,
    "da_dich_khung": 0
   },
   {
    "buoc": "Xuất MV 1080p24",
    "giay": 14.1,
-   "file": "projects/pj_4f7c1b8a73/exports/ben-hien-me-cho-bai-thu-hat-nhep-thi-die_mv_20261203-042640.mp4",
+   "file": "projects/pj_f0324c6a98/exports/ben-hien-me-cho-bai-thu-hat-nhep-thi-die_mv_20261203-045656.mp4",
    "dat": true,
    "timing": {
-    "segments": 4,
-    "rendered": 4,
+    "segments": 6,
+    "rendered": 6,
     "reused": 0,
-    "seconds_segments": 11.0,
-    "seconds_total": 12.46
+    "seconds_segments": 12.04,
+    "seconds_total": 13.44
    }
   },
   {
    "buoc": "Xuất bộ dựng Premiere",
    "giay": 2.0,
-   "file": "projects/pj_4f7c1b8a73/exports/ben-hien-me-cho-bai-thu-hat-nhep-thi-die_premiere_20261203-042654.zip"
+   "file": "projects/pj_f0324c6a98/exports/ben-hien-me-cho-bai-thu-hat-nhep-thi-die_premiere_20261203-045710.zip"
   },
   {
    "buoc": "Lệch đầu/giữa/cuối trên bản xuất",
-   "giay": 8.1,
+   "giay": 6.1,
    "ok": true,
-   "chenh_khung": 1,
+   "chenh_khung": 0,
    "dong": [
     [
      "dau",
      5.991,
-     -1,
-     0.89
+     0,
+     0.93
     ],
     [
      "giua",
-     12.005,
+     14.857,
      0,
-     0.916
+     0.831
     ],
     [
      "cuoi",
      20.991,
      0,
-     0.939
+     0.977
     ]
    ]
   }
  ],
- "started": "2026-12-03 04:21:00",
+ "started": "2026-12-03 04:51:55",
  "song": "lipsync_test",
  "providers": {
   "script": "template",
@@ -201,7 +224,7 @@
   "lip": "lipsync_test",
   "broll": "local_motion"
  },
- "project_id": "pj_4f7c1b8a73",
+ "project_id": "pj_f0324c6a98",
  "audio_duration": 31.3,
  "vocal_check": {
   "mix_duration": 31.3,
@@ -211,7 +234,7 @@
   "correlation": 0.977,
   "ok": true,
   "message": "Giọng tách khớp bản phối: lệch +0 ms (dưới nửa khung hình 21 ms), chênh thời lượng +0.00 s, tương quan 0.98.",
-  "checked_at": "2026-12-03T04:21:00.898+00:00"
+  "checked_at": "2026-12-03T04:51:56.236+00:00"
  },
  "voice": {
   "source": "stem",
@@ -246,6 +269,16 @@
    }
   ]
  },
+ "tach_diem_nghi": [
+  [
+   "03",
+   true
+  ],
+  [
+   "04",
+   true
+  ]
+ ],
  "lipsync_takes": [
   [
    "02",
@@ -256,18 +289,18 @@
     "model": "khau-hinh-kiem-tra",
     "base": {
      "kind": "image",
-     "id": "im_c67552516e",
+     "id": "im_bcc13fd924",
      "image_version": 1
     },
     "audio": {
      "source": "vocal",
      "start": 5.991,
-     "end": 12.005,
-     "file": "projects/pj_4f7c1b8a73/cache/audio_slices/vocal_46f72240ce_5.991_12.005.wav"
+     "end": 11.238,
+     "file": "projects/pj_f0324c6a98/cache/audio_slices/vocal_6efef65c41_5.991_11.238.wav"
     },
     "frames": {
      "start": 144,
-     "end": 288,
+     "end": 270,
      "fps": 24
     }
    }
@@ -281,18 +314,18 @@
     "model": "khau-hinh-kiem-tra",
     "base": {
      "kind": "image",
-     "id": "im_dda5af9ac5",
+     "id": "im_644f70bb4c",
      "image_version": 1
     },
     "audio": {
      "source": "vocal",
-     "start": 12.005,
-     "end": 20.991,
-     "file": "projects/pj_4f7c1b8a73/cache/audio_slices/vocal_46f72240ce_12.005_20.991.wav"
+     "start": 11.238,
+     "end": 14.857,
+     "file": "projects/pj_f0324c6a98/cache/audio_slices/vocal_6efef65c41_11.238_14.857.wav"
     },
     "frames": {
-     "start": 288,
-     "end": 504,
+     "start": 270,
+     "end": 357,
      "fps": 24
     }
    }
@@ -306,18 +339,43 @@
     "model": "khau-hinh-kiem-tra",
     "base": {
      "kind": "image",
-     "id": "im_69b3d0f1d2",
+     "id": "im_fe57e100ba",
+     "image_version": 1
+    },
+    "audio": {
+     "source": "vocal",
+     "start": 14.857,
+     "end": 20.991,
+     "file": "projects/pj_f0324c6a98/cache/audio_slices/vocal_6efef65c41_14.857_20.991.wav"
+    },
+    "frames": {
+     "start": 357,
+     "end": 504,
+     "fps": 24
+    }
+   }
+  ],
+  [
+   "05",
+   {
+    "take": 1,
+    "tool": "lipsync_test",
+    "tool_label": "Khẩu hình kiểm tra đồng bộ (KHÔNG phải AI — chỉ để thử mốc thời gian)",
+    "model": "khau-hinh-kiem-tra",
+    "base": {
+     "kind": "image",
+     "id": "im_118866dffe",
      "image_version": 1
     },
     "audio": {
      "source": "vocal",
      "start": 20.991,
-     "end": 31.3,
-     "file": "projects/pj_4f7c1b8a73/cache/audio_slices/vocal_46f72240ce_20.991_31.300.wav"
+     "end": 28.935,
+     "file": "projects/pj_f0324c6a98/cache/audio_slices/vocal_6efef65c41_20.991_28.935.wav"
     },
     "frames": {
      "start": 504,
-     "end": 751,
+     "end": 694,
      "fps": 24
     }
    }
@@ -327,37 +385,47 @@
   {
    "canh": "02",
    "tu": 5.991,
-   "den": 12.005,
-   "loi": "Chiều nay mẹ đứng bên hiên nhìn ra ngõ vắng mong tin con về ",
+   "den": 11.238,
+   "loi": "Chiều nay mẹ đứng bên hiên nhìn ra ngõ vắng mong tin con về",
    "verdict": "ok",
-   "lag_frames": -1,
-   "corr": 0.91,
+   "lag_frames": 0,
+   "corr": 0.931,
    "dich_khung": 0
   },
   {
    "canh": "03",
-   "tu": 12.005,
-   "den": 20.991,
+   "tu": 11.238,
+   "den": 14.857,
    "loi": "Phố đông xe chạy ngược xuôi con đi mãi chẳng kịp nhìn lại qu",
    "verdict": "ok",
    "lag_frames": 0,
-   "corr": 0.921,
+   "corr": 0.972,
    "dich_khung": 0
   },
   {
    "canh": "04",
+   "tu": 14.857,
+   "den": 20.991,
+   "loi": "Gió đưa câu hát ầu ơ ru con giấc ngủ say mơ thuở nào",
+   "verdict": "ok",
+   "lag_frames": 0,
+   "corr": 0.997,
+   "dich_khung": 0
+  },
+  {
+   "canh": "05",
    "tu": 20.991,
-   "den": 31.3,
+   "den": 28.935,
    "loi": "Bên hiên mẹ vẫn đợi chờ mẹ ơi con về",
    "verdict": "ok",
    "lag_frames": 0,
-   "corr": 0.939,
+   "corr": 0.994,
    "dich_khung": 0
   }
  ],
  "export": {
-  "id": "ex_810c4c6867",
-  "path": "projects/pj_4f7c1b8a73/exports/ben-hien-me-cho-bai-thu-hat-nhep-thi-die_mv_20261203-042640.mp4",
+  "id": "ex_d121ee0364",
+  "path": "projects/pj_f0324c6a98/exports/ben-hien-me-cho-bai-thu-hat-nhep-thi-die_mv_20261203-045656.mp4",
   "report": {
    "ok": true,
    "checks": [
@@ -412,60 +480,60 @@
    },
    "video_duration": 31.2917,
    "timing": {
-    "segments": 4,
-    "rendered": 4,
+    "segments": 6,
+    "rendered": 6,
     "reused": 0,
-    "seconds_segments": 11.0,
-    "seconds_total": 12.46
+    "seconds_segments": 12.04,
+    "seconds_total": 13.44
    },
    "warnings": [],
-   "size_mb": 6.84,
+   "size_mb": 7.0,
    "aspect": "16:9",
    "karaoke": false,
-   "srt": "projects/pj_4f7c1b8a73/exports/ben-hien-me-cho-bai-thu-hat-nhep-thi-die_mv_20261203-042640.srt"
+   "srt": "projects/pj_f0324c6a98/exports/ben-hien-me-cho-bai-thu-hat-nhep-thi-die_mv_20261203-045656.srt"
   }
  },
  "drift": {
-  "checked_at": "2026-12-03T04:27:02.651+00:00",
-  "export_id": "ex_810c4c6867",
+  "checked_at": "2026-12-03T04:57:17.811+00:00",
+  "export_id": "ex_d121ee0364",
   "rows": [
    {
     "position": "dau",
-    "scene_id": "sc_16ee0f82bd",
+    "scene_id": "sc_65b7587df2",
     "start": 5.991,
     "source": "ban_xuat",
-    "lag_frames": -1,
-    "corr": 0.89,
+    "lag_frames": 0,
+    "corr": 0.93,
     "verdict": "ok",
-    "message": "Khớp môi tốt (tương quan 0.89, lệch -21 ms ≈ -1 khung) — không cần dịch clip."
+    "message": "Khớp môi tốt (tương quan 0.93, lệch +0 ms ≈ 0 khung) — không cần dịch clip."
    },
    {
     "position": "giua",
-    "scene_id": "sc_55b6311102",
-    "start": 12.005,
+    "scene_id": "sc_29afc042fa",
+    "start": 14.857,
     "source": "ban_xuat",
     "lag_frames": 0,
-    "corr": 0.916,
+    "corr": 0.831,
     "verdict": "ok",
-    "message": "Khớp môi tốt (tương quan 0.92, lệch -20 ms ≈ 0 khung) — không cần dịch clip."
+    "message": "Khớp môi tốt (tương quan 0.83, lệch -0 ms ≈ 0 khung) — không cần dịch clip."
    },
    {
     "position": "cuoi",
-    "scene_id": "sc_504bd95032",
+    "scene_id": "sc_7f3225a2ed",
     "start": 20.991,
     "source": "ban_xuat",
     "lag_frames": 0,
-    "corr": 0.939,
+    "corr": 0.977,
     "verdict": "ok",
-    "message": "Khớp môi tốt (tương quan 0.94, lệch -20 ms ≈ 0 khung) — không cần dịch clip."
+    "message": "Khớp môi tốt (tương quan 0.98, lệch +1 ms ≈ 0 khung) — không cần dịch clip."
    }
   ],
-  "drift_frames": 1,
+  "drift_frames": 0,
   "ok": true
  },
  "ky_thuat": {
-  "file": "/home/user/bokin-mv-music/data/pilot/projects/pj_4f7c1b8a73/exports/ben-hien-me-cho-bai-thu-hat-nhep-thi-die_mv_20261203-042640.mp4",
-  "kich_thuoc_MB": 6.8,
+  "file": "/home/user/bokin-mv-music/data/pilot/projects/pj_f0324c6a98/exports/ben-hien-me-cho-bai-thu-hat-nhep-thi-die_mv_20261203-045656.mp4",
+  "kich_thuoc_MB": 7.0,
   "video": "h264 1920x1080 24fps",
   "audio": "aac 48000Hz 2ch",
   "so_khung": 751,
@@ -481,33 +549,39 @@
   "dat": true
  },
  "premiere": {
-  "file": "/home/user/bokin-mv-music/data/pilot/projects/pj_4f7c1b8a73/exports/ben-hien-me-cho-bai-thu-hat-nhep-thi-die_premiere_20261203-042654.zip",
-  "so_file": 10,
-  "xml": "ben-hien-me-cho-bai-thu-hat-nhep-thi-die_premiere_20261203-042654/timeline_premiere.xml",
-  "clip_trong_xml": 4,
-  "dong_csv": 4,
+  "file": "/home/user/bokin-mv-music/data/pilot/projects/pj_f0324c6a98/exports/ben-hien-me-cho-bai-thu-hat-nhep-thi-die_premiere_20261203-045710.zip",
+  "so_file": 14,
+  "xml": "ben-hien-me-cho-bai-thu-hat-nhep-thi-die_premiere_20261203-045710/timeline_premiere.xml",
+  "clip_trong_xml": 6,
+  "dong_csv": 6,
   "media_thieu": [],
   "nhac_goc": true,
   "duong_dan_mau": [
-   "file:///home/user/bokin-mv-music/data/pilot/projects/pj_4f7c1b8a73/exports/ben-hien-me-cho-bai-thu-hat-nhep-thi-die_premiere_20261203-042654/01_sc_9a1c2790fc.mp4",
-   "file:///home/user/bokin-mv-music/data/pilot/projects/pj_4f7c1b8a73/exports/ben-hien-me-cho-bai-thu-hat-nhep-thi-die_premiere_20261203-042654/02_sc_16ee0f82bd.mp4"
+   "file:///home/user/bokin-mv-music/data/pilot/projects/pj_f0324c6a98/exports/ben-hien-me-cho-bai-thu-hat-nhep-thi-die_premiere_20261203-045710/01_sc_db08b88954.mp4",
+   "file:///home/user/bokin-mv-music/data/pilot/projects/pj_f0324c6a98/exports/ben-hien-me-cho-bai-thu-hat-nhep-thi-die_premiere_20261203-045710/02_sc_65b7587df2.mp4"
   ],
+  "noi_lai_media": {
+   "co_script": true,
+   "so_duong_dan": 7,
+   "thieu_sau_khi_noi": []
+  },
   "dat": true
  },
  "pilot": {
-  "project_id": "pj_4f7c1b8a73",
+  "project_id": "pj_f0324c6a98",
   "ten": "Bên Hiên Mẹ Chờ (bài thử hát nhép) — thí điểm hát nhép",
   "luot_tao": {
-   "anh": 4,
-   "video": 1,
-   "hat_nhep": 3,
+   "anh": 6,
+   "video": 2,
+   "hat_nhep": 4,
    "loi": 0
   },
   "giay_video_tra_phi": 0,
   "giay_ai_trong_ban_cuoi": 0.0,
-  "giay_hat_nhep_trong_ban_cuoi": 0.0,
+  "giay_hat_nhep_trong_ban_cuoi": 22.92,
+  "giay_hat_nhep_ai_trong_ban_cuoi": 0.0,
   "giay_ban_cuoi": 31.29,
-  "ban_cuoi": "ex_810c4c6867",
+  "ban_cuoi": "ex_d121ee0364",
   "ty_le_ai_dung_tren_tra_phi": null,
   "tien_api": {
    "uoc_tinh": 0.0,
@@ -519,12 +593,12 @@
    "luot_video": 0,
    "luot_anh": 0
   },
-  "thoi_gian_nguoi_dung_phut": 5.9,
+  "thoi_gian_nguoi_dung_phut": 5.3,
   "so_phien_thao_tac": 1,
   "theo_nguoi": {
-   "thi_diem": 5.9
+   "thi_diem": 5.3
   },
   "ghi_chu": "Tiền API là ƯỚC TÍNH theo đơn giá cấu hình (gồm lượt lỗi), chưa đối chiếu hóa đơn; credit Flow ước tính theo [pricing.flow_credits]. Thời gian người dựng chỉ tính khoảng giữa các thao tác ghi nhật ký (nghỉ > 15 phút là phiên mới), không tính thời gian chỉ xem/nghe."
  },
- "tong_giay": 367.2
+ "tong_giay": 325.6
 }
