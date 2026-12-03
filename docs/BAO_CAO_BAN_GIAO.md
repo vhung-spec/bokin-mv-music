@@ -285,3 +285,120 @@ docker compose up -d                  # dịch vụ app + worker
 - `config.toml`: `[workers] embedded = false` (mặc định mới). Cấu hình cũ không có dòng này thì hàng đợi chạy trong web như trước.
 - Dữ liệu (`data/`, SQLite) phải ở **ổ đĩa cục bộ** của máy chủ, không đặt trên ổ mạng. Máy GPU chỉ cần mở API (ComfyUI) cho máy chủ.
 - Nâng cấp từ bản 1.1: tắt hết web + worker cũ rồi mới chạy bản mới (CSDL tự nâng cấp).
+
+### 12.3 Kết quả kiểm thử tự động
+
+`cd backend && .venv/bin/python -m pytest -q` → **@@TESTS@@** (gồm toàn bộ bài thử bản 1.0–1.1, không bài nào bị bỏ qua).
+
+| Nhóm (tệp) | Phép thử chính |
+|---|---|
+| Worker (`test_job_leases.py`) | **Hai worker** cùng nhận một việc → chỉ một nhận được · **mất kết nối sau khi gửi** → "Chờ đối soát", không gửi lại · worker chết lúc đang gửi rồi gắn mã tìm được · mã dịch vụ đến muộn sau khi mất thẻ vẫn được giữ · **khởi động lại khi đang chờ** dịch vụ → theo dõi tiếp, không gửi lại · worker mất thẻ không ghi được · dừng êm trả việc theo quy tắc · hủy thấy được giữa hai tiến trình · tiến trình worker thật nhận việc và dừng · CSDL cũ tự nâng cấp |
+| Đối soát (`test_job_reconcile_api.py`) | Nhãn "Chờ đối soát" · tạo lượt mới **phải xác nhận** (chưa xác nhận → 409, việc cũ giữ nguyên) · gắn mã tìm được → theo dõi tiếp, không gửi lại · mã đã gắn việc khác → 409 · đóng việc khi dịch vụ không có kết quả |
+| Hát nhép (`test_singer_mode.py`) | Mặc định một ca sĩ + dự án cũ giữ kể chuyện · khóa ca sĩ, đoạn hát/dạo, ảnh tham chiếu · điểm cắt khóa · lượt hát nhép ghi đoạn audio tuyệt đối + dịch khung khi xuất + cảnh báo clip ngắn · **đổi ảnh trong lúc đang tạo clip** → clip ở lại ảnh cũ, cảnh "cần cập nhật", người duyệt bản cũ nhận 409 · ghim model · hát nhép trên clip nền · credit Flow tách tiền API · phân tích khẩu hình + lệch đầu/giữa/cuối (clip chỉ zoom/lắc đầu **không đạt**) · dịch vụ ẩn + chuỗi thời gian lệch 0 khung, dịch 2 khung đo đúng 2 khung, số liệu thí điểm |
+| Giọng thật (`test_vocal.py`, `test_singer_voice.py`) | Stem khớp / muộn 120 ms / ngắn hơn / sớm hơn và khớp lại · vùng hát, khoảng nghỉ, chữ ngân, câu nhanh, đầu chữ · mốc câu bám giọng (câu vào chậm 0,6 s) · tách ở khoảng nghỉ · **không điểm cắt nào rơi giữa chữ** |
+| Khẩu hình (`test_lipsync_check.py`) | Hình chậm / nhanh hơn tiếng · khớp · hát bài khác · chỉ lắc đầu · hát kèm lắc đầu · clip đứng yên · trôi dần · không thấy mặt |
+| Flow thủ công (`test_flow_takes.py`) | Mã `MV###_C###_imgV##_take##` tăng dần, ổn định khi đổi thứ tự cảnh · nhập tệp đúng cảnh + đúng phiên bản ảnh · tệp của ảnh cũ |
+| Bộ Premiere (`test_premiere_relink.py`) | Bộ dựng có `NOI_LAI_MEDIA.bat`; thay đường dẫn sang thư mục bộ dựng trên Windows (`file://localhost/D%3A/...`) |
+
+### 12.4 Nghiệm thu MV trọn bài (bài Bolero 145 s) và đoạn thử 31 s
+
+Chạy bằng `tools/pilot_singer.py` trên app thật (web + worker tiến trình riêng), đúng luồng mặc định. Số liệu gốc:
+`docs/nghiem_thu/thi_diem_hat_nhep_bolero_tron.json`, `docs/nghiem_thu/thi_diem_hat_nhep_lipsync_test.json`. Ảnh: bảng 22
+cảnh `docs/nghiem_thu/anh/thi_diem_bolero_22_canh.jpg`, màn hình `docs/nghiem_thu/man_hinh/14`–`16`.
+
+Bài thử `samples/bolero_tron` ("Mẹ Ơi Con Về Rồi", lời tự viết, nhạc + giọng tổng hợp bằng code, có đáp án từng chữ):
+dạo đầu 12 s, gian tấu giữa bài 14 s, một câu hát nhanh, một câu vào chậm hơn LRC 0,6 s, chữ "về" ngân 3 s cuối bài.
+
+| Hạng mục | Kết quả trọn bài (145,4 s) |
+|---|---|
+| Stem giọng so với bản phối | Khớp: lệch **0,0 ms**, chênh độ dài 0,00 s, tương quan 0,98 → hát nhép bám stem |
+| Giọng thật | Nguồn stem, tin cậy cao. Hết dạo đầu ở 11,995 s (đáp án 12,0) · 15 khoảng nghỉ · câu nhanh 89,87–92,27 s (đáp án 89,87–92,34) · chữ ngân 135,40–138,40 s (đáp án 135,4–138,4) · câu vào chậm "Thư nhà mẹ viết…" dời từ mốc LRC 92,64 → **93,24 s** |
+| Chia cảnh | **22 cảnh**: 17 cảnh hát + 5 cảnh dạo (dạo đầu, 2 quãng nghỉ ngắn, gian tấu 68,99–82,48 s, outro). 3 cảnh hát dài hơn 8 s được tách ở khoảng nghỉ. **21/21 điểm cắt không rơi giữa chữ nào** (so với đáp án từng chữ) |
+| Ảnh | 22 ảnh AI cục bộ, 0 lỗi, **22/22 có gửi ảnh ca sĩ đã khóa** làm tham chiếu; ≈ 37 s/ảnh trên CPU (805 s) |
+| Hát nhép | 17 lượt (dịch vụ kiểm tra mốc thời gian, xem 12.5) + 5 clip chuyển động cảnh dạo, 0 lỗi. Mỗi lượt ghi công cụ, model, phiên bản ảnh, **đoạn stem tuyệt đối** (vd. cảnh 02: 11,981–18,739 s, khung 288–450 @24fps) |
+| Kiểm tra từng câu (tự động) | **17/17 khớp, lệch 0 khung** ở mọi câu; tương quan 0,98–1,00, riêng câu có chữ ngân 0,75 (vẫn đạt) · không câu nào cần dịch khung |
+| MP4 | H.264 High **1920×1080, 24 fps**, AAC 48 kHz stereo, 33,8 MB · **3.490 khung** · hình 145,417 s / nhạc gốc 145,400 s → chênh **+17 ms = 0,4 khung** · tiếng trong MP4 so với bản phối gốc: lệch **0 ms**, tương quan 1,00 |
+| Lệch đầu / giữa / cuối (đo trên MP4) | Đầu 11,98 s: **0 khung** · giữa 82,48 s: **0 khung** · cuối 132,56 s: **0 khung** |
+| Dựng | 22/22 đoạn, 57,5 s trên CPU 4 lõi |
+| Bộ Premiere | `.zip` 10,5 MB, 30 tệp: 22 MP4 từng cảnh, nhạc gốc, `timeline_premiere.xml` (22 clip), `timeline.csv` (22 dòng), phụ đề `.srt` + karaoke `.ass`, `NOI_LAI_MEDIA.bat` + `noi_lai_media_windows.ps1`, `HUONG_DAN.txt`. Không thiếu media. Mô phỏng nối lại media: **23/23 đường dẫn** đổi sang thư mục bộ dựng, không thiếu tệp |
+
+Đoạn thử 31 s (`samples/lipsync_test`: dạo 6 s, câu nhanh, khoảng nghỉ, câu vào chậm 0,6 s, chữ ngân cuối):
+| Hạng mục | Đoạn thử 31,3 s |
+|---|---|
+| Stem / giọng | Lệch 0,1 ms, tương quan 0,98 · hết dạo 5,995 s (đáp án 6,0) · câu nhanh 11,86–14,26 s · 3 khoảng nghỉ · chữ ngân 24,57–27,07 s · câu vào chậm "Gió đưa câu hát…" dời từ 14,78 → **15,38 s** |
+| Chia cảnh | 6 cảnh (4 hát + 2 dạo), 2 cảnh dài được tách ở khoảng nghỉ, **5/5 điểm cắt không rơi giữa chữ**. (Lần chạy trước khi sửa có điểm cắt ở 12,005 s — giữa câu thứ 2 — nay là 11,238 s, trong khoảng nghỉ.) |
+| Từng câu | 4/4 khớp, **lệch 0 khung**, tương quan 0,93–1,00 |
+| MP4 | 1920×1080, 24 fps, H.264/AAC · 751 khung · 31,292 s / 31,300 s → **−8 ms = −0,2 khung** · tiếng lệch 0 ms |
+| Đầu / giữa / cuối | **0 / 0 / 0 khung** (lần chạy trước khi căn giữa cửa sổ đo năng lượng: −1 / 0 / 0) |
+| Bộ Premiere | 14 tệp, XML 6 clip, CSV 6 dòng, không thiếu media, nối lại 7/7 đường dẫn |
+
+**Đường dẫn trên máy chủ thí điểm** (thư mục `data/` không đưa vào git; MP4 và bộ dựng đã gửi kèm trong phiên làm việc):
+- MP4: `data/pilot/projects/pj_edd1499934/exports/me-oi-con-ve-roi-thi-diem-hat-nhep_mv_20261203-045008.mp4`
+- Bộ Premiere: `data/pilot/projects/pj_edd1499934/exports/me-oi-con-ve-roi-thi-diem-hat-nhep_premiere_20261203-045106.zip`
+
+Nhận xét ảnh (bảng 22 cảnh): cùng một ca sĩ tóc đen dài ở mọi cảnh, không sinh người thứ hai, cảnh hát thấy rõ miệng. Chưa đạt:
+**trang phục** (yêu cầu áo dài đỏ nhưng phần lớn ra áo trắng/be, chỉ cảnh 13 áo đỏ) và **hai cảnh có vật lạ ở miệng** (04, 08 —
+cảnh 08 phải tạo lại trước khi hát nhép thật). Đây là giới hạn của model CPU; cần Qwen-Image-Edit (GPU) hoặc Gemini/GPT Image
+(API, nhận nhiều ảnh tham chiếu) để giữ trang phục theo đoạn.
+
+Sau khi sửa lỗi nhãn đoạn (cảnh hát bị ghi "Nhạc dạo" khi điểm cắt bị dời khỏi phách), 6 nhãn của dự án thí điểm được đặt lại
+bằng cùng hàm (chỉ là nhãn hiển thị, không đổi thời gian, ảnh, clip hay bản xuất).
+
+### 12.5 Đã chạy thật / mới chạy giả lập / còn chờ quyền truy cập
+
+| Nhóm | Phần việc |
+|---|---|
+| **Chạy thật** (phần mềm thật, tệp thật, trên máy chủ này) | Phân tích bản phối + stem giọng (khớp stem, vùng hát, khoảng nghỉ, chữ ngân, câu nhanh), mốc câu bám giọng, chia cảnh + tách ở điểm nghỉ · **AI ảnh cục bộ** Dreamshaper-8-LCM + IP-Adapter trên CPU (ảnh ca sĩ + ảnh từng cảnh, có gửi ảnh ca sĩ làm tham chiếu) · worker tiến trình riêng nhận việc bằng thẻ thuê · dựng FFmpeg, kiểm tra ffprobe · bộ phân tích khẩu hình chạy trên **chính tệp MP4 xuất ra** · tạo bộ Premiere (MP4 từng cảnh, nhạc gốc, CSV, XML) · mở lại dự án cũ từ gói `.bokin.zip` và xuất lại. |
+| **Mới chạy giả lập** | **Khẩu hình hát nhép**: dịch vụ `lipsync_test` (KHÔNG phải AI) vẽ miệng mở theo năng lượng của đúng đoạn giọng tuyệt đối. Nó dùng để chứng minh cả chuỗi thời gian (đoạn audio tuyệt đối → clip 1× → dịch khung → xuất → đo lệch đầu/giữa/cuối) chạy đúng tới từng khung, **không** đánh giá chất lượng hình hát nhép. Chỉ hiện khi `[lipsync] test_provider = true`. · Chuyển động cảnh dạo: máy quay mô phỏng (đẩy/lia) trên ảnh đã duyệt, không AI. · **Bài hát**: bài Bolero tổng hợp bằng code (nhạc + "giọng" tổng hợp có đáp án từng chữ), không phải giọng ca sĩ thật. · ComfyUI (Wan2.2 S2V hát nhép), ElevenLabs (Creatify hát nhép, Veo), Claude: máy chủ giả lập `tools/mock_services.py`. · Trình chạy Flow nền: trang Flow giả lập. · Bước chạy `NOI_LAI_MEDIA.bat` trên Windows: mô phỏng bằng cùng biểu thức thay đường dẫn trong Python. |
+| **Còn chờ quyền truy cập** | **ElevenLabs**: khóa hiện trả **401** (thiếu quyền `models_read` / `user_read`, chưa có `image_video_generation`) → hát nhép Creatify và video Veo bị chặn. · `OPENAI_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY` **chưa có** trong biến môi trường → ảnh/video/kịch bản trả phí bị chặn. · **Máy GPU** chạy ComfyUI Wan2.2 S2V: chưa có → chưa thử hát nhép AI trên đoạn 20–30 s thật. · **Google Flow** (labs.google): máy chủ cloud không truy cập được; luồng thủ công đã thử bằng tệp. · **Premiere Pro trên Windows**: chưa mở bộ dựng trên máy Windows thật, chưa chạy `NOI_LAI_MEDIA.bat` (máy chủ không có PowerShell). · **Bản thu thật của BOKIN** (mix + stem giọng ca sĩ): chưa nhận. |
+
+Việc cần làm khi có quyền (không sửa mã, chỉ đổi `config.toml` / biến môi trường):
+1. Cấp khóa ElevenLabs có quyền `image_video_generation` (+ `models_read`) **hoặc** dựng máy GPU ComfyUI theo `deploy/gpu`.
+2. Chạy thử hát nhép AI trên **một đoạn 20–30 s** của bản thu thật có câu nhanh, chữ ngân và khoảng nghỉ
+   (`tools/pilot_singer.py --mix … --lrc … --stem … --singer-photos … --lip elevenlabs` hoặc `--lip comfyui`, xem
+   `docs/VAN_HANH.md` mục 10.3), rồi xem bảng Duyệt hát nhép và lệch đầu/giữa/cuối.
+3. Đạt thì mới chạy trọn bài; ghim model trong dự án.
+4. Mở bộ dựng trên máy Windows có Premiere: giải nén, chạy `NOI_LAI_MEDIA.bat`, mở `timeline_premiere_may_nay.xml`.
+
+### 12.6 Số liệu thí điểm (bài trọn 145 s)
+
+| Chỉ số | Giá trị |
+|---|---|
+| Lượt tạo | 22 ảnh · 17 lượt hát nhép · 5 clip chuyển động · 0 lỗi · 0 "Chờ đối soát" |
+| Giây video **trả phí** | **0** (không dịch vụ trả phí nào chạy được — 12.5) |
+| Giây AI trong bản cuối | **0** (hát nhép 110,6 s trong bản cuối là khẩu hình kiểm tra, không phải AI; cảnh dạo là máy quay mô phỏng) |
+| Giây hát nhép trong bản cuối | 110,6 / 145,4 s |
+| Tổng chi phí | Tiền API **0 USD** (ước tính 0, đã xác minh 0) · credit Flow **0** |
+| Thời gian người dựng | 18,1 phút theo nhật ký thao tác — **đây là thời gian máy chạy công cụ thí điểm**, chưa phải thời gian một nhân viên thật; tổng thời gian chạy 18,6 phút (ảnh CPU chiếm 13,4 phút) |
+
+Khi chạy với dịch vụ thật, cùng bảng này (`GET /api/projects/{id}/pilot`, công cụ thí điểm ghi vào báo cáo JSON) cho số lượt,
+giây trả phí, giây AI dùng trong bản cuối và tỉ lệ dùng/trả phí — dùng để chốt model và tỉ lệ cảnh giao cho API / Flow / GPU.
+
+### 12.7 Mở lại dự án cũ
+
+Gói `samples/du_an_mau_me_oi_con_ve.bokin.zip` (bản 1.0) mở trên bản 1.2: chế độ kể chuyện (`mv_type` "Kể chuyện"), 8 cảnh,
+8 clip đã chọn, 1 bản xuất giữ nguyên. Xuất lại MV cuối bằng mã mới: **đạt**, dựng 8/8 đoạn trong 64,3 s.
+
+### 12.8 Hạn chế và việc tiếp theo
+
+1. **Chưa có hát nhép AI thật.** Chuỗi thời gian đã chứng minh tới từng khung bằng khẩu hình kiểm tra; chất lượng môi của
+   Creatify / Wan2.2 S2V chỉ đánh giá được khi có quyền truy cập (12.5). Chạy đoạn 20–30 s trước (`docs/VAN_HANH.md` mục 10.3).
+2. **Bộ phân tích khẩu hình là gợi ý**, không thay người duyệt: nó so độ mở miệng với năng lượng giọng, phát hiện lệch đều,
+   "chỉ lắc đầu / máy quay", không thấy mặt. Người dựng vẫn duyệt từng câu theo 4 tiêu chí ở tốc độ 1×.
+3. **Model hát nhép có giới hạn độ dài mỗi lượt** (ComfyUI S2V ≈ 4,8 s): đặt `[lipsync] max_seconds` đúng model để app gợi
+   ý tách cảnh hát ở khoảng nghỉ.
+4. **Ảnh**: model CPU chưa giữ được trang phục theo đoạn và đôi khi sinh vật lạ ở miệng (12.4).
+5. **Bản thu thật**: bài nghiệm thu là bài tổng hợp có đáp án. Bản thu thật (có vang, bè, nhạc lọt vào stem) cần kiểm tra lại
+   ngưỡng khớp stem và nhận vùng hát; app tự hạ "tin cậy" khi chỉ có bản phối.
+6. **Premiere trên Windows** và thời gian dựng của một nhân viên thật: chưa đo.
+
+### 12.9 Tệp bàn giao bản 1.2
+
+| Tệp | Nội dung |
+|---|---|
+| `samples/bolero_tron/`, `samples/lipsync_test/` | Bài thử trọn bài 145 s và đoạn 31 s: bản phối, stem giọng (đoạn 31 s có thêm bản lệch muộn 120 ms và bản ngắn hơn), LRC, đáp án từng chữ `truth.json` (tạo lại bằng `tools/make_lipsync_test_song.py`) |
+| `tools/pilot_singer.py` | Chạy thí điểm từ bài hát tới MP4 + bộ Premiere qua API, ghi báo cáo (bài mẫu hoặc bài thật) |
+| `docs/nghiem_thu/thi_diem_hat_nhep_bolero_tron.json`, `…_lipsync_test.json` | Số liệu nghiệm thu từng bước, từng câu, ffprobe, bộ Premiere, số liệu thí điểm |
+| `docs/nghiem_thu/anh/thi_diem_bolero_22_canh.jpg`, `docs/nghiem_thu/man_hinh/14–16` | Bảng ảnh 22 cảnh; màn hình khóa ca sĩ + stem, hát nhép từng câu, Duyệt hát nhép |
+| MP4 + bộ Premiere bài trọn | Gửi kèm trong phiên làm việc (đường dẫn ở 12.4) |
+| `docs/VAN_HANH.md` mục 1, 10.2, 10.3 | Web + worker, nhiều worker, máy GPU qua API, chạy thí điểm |
