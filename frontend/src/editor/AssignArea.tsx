@@ -4,7 +4,8 @@ import { useAuth } from '../auth'
 import FlowBoard from '../components/FlowBoard'
 import Player from '../components/Player'
 import { useProject } from '../project'
-import type { AssignBoard, AssignRow, ClipVersion, Person, Round, Scene, SceneTicket, ToolPreset } from '../types'
+import { CostDialog } from '../components/OpsCard'
+import type { AssignBoard, AssignRow, ClipVersion, Person, Round, Scene, SceneTicket, ToolPreset, OpsReport } from '../types'
 import { Modal, ProviderSelect, fmt, timeAgo, usePlayback, useToast } from '../util'
 import Editor from './Editor'
 
@@ -44,6 +45,7 @@ export default function AssignArea({ sub }: { sub: string }) {
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [open, setOpen] = useState<string | null>(null)
   const [dialog, setDialog] = useState<null | 'assign' | 'presets'>(null)
+  const [costOps, setCostOps] = useState<OpsReport | null>(null)
   const [assignIds, setAssignIds] = useState<string[]>([])
   const [importing, setImporting] = useState(false)
   const [view, setView] = useState<'bang' | 'timeline'>(() => (sessionStorage.getItem(`gv-view:${ctx.pid}`) as 'bang') || 'bang')
@@ -120,6 +122,9 @@ export default function AssignArea({ sub }: { sub: string }) {
           {auth.canEdit && <button onClick={() => setImporting(true)} title="Kéo clip nhân viên nộp về; tên tệp sai thì app so khung đầu để bạn chọn cảnh">⇪ Nhập clip nộp về</button>}
           {auth.canEdit && <button className="ghost" onClick={translateSel} title="Dịch chỉ dẫn chuyển động tiếng Việt sang tiếng Anh (lời hát không đưa vào prompt)">Dịch chỉ dẫn</button>}
           {auth.canEdit && <button className="ghost" onClick={() => setDialog('presets')}>Preset công cụ</button>}
+          {auth.canEdit && <button className="ghost" onClick={() => api.ops(ctx.pid).then(setCostOps).catch((e) => toast(e.message, 'error'))}
+            title="Ghi credit / tiền của lô clip vừa nộp (công cụ, số take). Ghi lại cùng lô không cộng hai lần.">Ghi chi phí lô</button>}
+          {costOps && <CostDialog report={costOps} onClose={() => setCostOps(null)} onSaved={() => setCostOps(null)} />}
         </div>
       </div>
       <div className={`assign-body ${row ? 'with-panel' : ''}`}>

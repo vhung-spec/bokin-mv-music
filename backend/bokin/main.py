@@ -501,6 +501,39 @@ def tool_presets_save(body: dict[str, Any], request: Request):
     return assignments.save_preset(body, auth.current_user(request))
 
 
+# ------------------------------------------------------------------ 1.4 Đợt 3: đo lường sản xuất, chi phí theo lô
+
+@app.get("/api/projects/{pid}/ops")
+def project_ops(pid: str):
+    from . import ops
+    return ops.project_ops(pid)
+
+
+class CostIn(BaseModel):
+    tool: str
+    takes: int | None = None
+    credits: float | None = None
+    amount: float | None = None
+    currency: str | None = None
+    unit_price: float | None = None
+    invoice: str | None = None
+    clip_ids: list[str] = []
+    note: str = ""
+
+
+@app.post("/api/projects/{pid}/cost-entries")
+def add_cost_entry(pid: str, body: CostIn, request: Request):
+    from . import auth, ops
+    return ops.add_cost_entry(pid, body.model_dump(), auth.current_user(request))
+
+
+@app.delete("/api/cost-entries/{eid}")
+def delete_cost_entry(eid: str):
+    from . import ops
+    pid = ops.delete_cost_entry(eid)
+    return ops.project_ops(pid)
+
+
 @app.get("/api/reports/costs")
 def cost_report(month: str | None = None):
     from . import metrics

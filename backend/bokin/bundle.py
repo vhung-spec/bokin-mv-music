@@ -13,7 +13,8 @@ from pathlib import Path
 from . import storage
 from .db import get_db, now
 
-TABLES = ("scenes", "images", "clips", "refs", "exports", "jobs", "comments", "reviews", "assignments")
+TABLES = ("scenes", "images", "clips", "refs", "exports", "jobs", "comments", "reviews", "assignments",
+          "cost_entries")
 FORMAT = "bokin-project-v1"
 
 

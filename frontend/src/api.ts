@@ -1,5 +1,5 @@
 import type { ProjectState, ProjectSummary, Settings, MotionPlan, Job, User, AuditRow, CostReport, FlowBoardData, ExportCheck, InboxItem,
-  AssignBoard, SceneTicket, ToolPreset, Person, Round } from './types'
+  AssignBoard, SceneTicket, ToolPreset, Person, Round, OpsReport, CostEntry } from './types'
 
 export class ApiError extends Error {
   status = 0
@@ -226,5 +226,9 @@ export const api = {
   setMotionEn: (pid: string, sid: string, body: object) => req<SceneTicket>('PUT', `${P(pid)}/scenes/${sid}/motion-en`, body),
   toolPresets: () => req<ToolPreset[]>('GET', '/api/tool-presets'),
   saveToolPreset: (body: object) => req<ToolPreset[]>('PUT', '/api/tool-presets', body),
+  // 1.4 Đợt 3 — đo lường sản xuất, chi phí theo lô
+  ops: (pid: string) => req<OpsReport>('GET', `${P(pid)}/ops`),
+  addCost: (pid: string, body: object) => req<CostEntry & { duplicate: boolean }>('POST', `${P(pid)}/cost-entries`, body),
+  deleteCost: (eid: string) => req<OpsReport>('DELETE', `/api/cost-entries/${eid}`),
   retryJob: (jid: string, idempotency_key: string, confirm = false) => req<Job>('POST', `/api/jobs/${jid}/retry`, { idempotency_key, confirm }),
 }

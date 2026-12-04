@@ -170,6 +170,15 @@ google = 0.12           # Veo 3.1 Fast 1080p; Veo 3.1 chất lượng cao ≈ 0.
 # credit Flow ƯỚC TÍNH cho mỗi lượt tạo trong Google Flow (sửa theo model Flow đang dùng: Veo Fast/Quality...)
 image = 0
 video = 20
+[pricing.credit_unit_price]
+# 1.4: giá MỘT credit của công cụ làm clip ngoài app (Flow, Kling, Hailuo...). Báo cáo chi phí chỉ quy credit ra tiền
+# khi có đơn giá (ở đây, hoặc nhập riêng cho từng lô). 0 = chưa biết -> credit giữ nguyên, ghi "chưa quy đổi".
+flow = 0
+kling = 0
+runway = 0
+hailuo = 0
+hedra = 0
+khac_ai = 0
 [pricing.script_per_call]
 template = 0
 openai_compat = 0

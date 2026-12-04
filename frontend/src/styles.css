@@ -570,3 +570,20 @@ code.copy { cursor: copy; }
 .arc-hint { background: rgba(234, 106, 42, 0.08); border-left: 3px solid var(--accent); padding: 5px 8px; margin: 6px 0; border-radius: 0 6px 6px 0; }
 .trial-box { display: inline-flex; gap: 4px; align-items: center; flex-wrap: wrap; padding: 2px 6px; border: 1px dashed var(--accent2); border-radius: 6px; }
 .trial-box button.on-ok { border-color: var(--green); color: var(--green); }
+
+/* 1.4 Đợt 3 — đo lường sản xuất, chi phí theo lô */
+.ops-card h4 { margin: 14px 0 6px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.ops-kpis { grid-template-columns: repeat(4, 1fr); }
+.ops-kpis div.amber b { color: var(--amber); }
+.ops-kpis span { font-size: 12px; color: var(--muted); }
+.ops-buckets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ops-buckets .bucket { background: var(--panel2); border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 3px; border-left: 3px solid var(--line); }
+.ops-buckets .bucket b { font-size: 18px; }
+.ops-buckets .bucket.amber { border-left-color: var(--amber); }
+.ops-buckets .bucket.amber b { color: var(--amber); }
+.ops-perminute { margin-top: 8px; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 6px; display: flex; flex-direction: column; gap: 3px; }
+.ops-perminute b { font-size: 16px; }
+.cost-clips { max-height: 240px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; }
+.cost-clip { display: grid; grid-template-columns: 22px 44px 1fr auto; gap: 8px; align-items: center; padding: 5px 8px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.cost-clip:last-child { border-bottom: 0; }
+@media (max-width: 1100px) { .ops-kpis { grid-template-columns: repeat(2, 1fr); } .ops-buckets { grid-template-columns: 1fr; } }

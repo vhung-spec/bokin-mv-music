@@ -208,7 +208,7 @@ ACTIONS = [
     (r"^/api/assignments/[^/]+/approve$", "Duyệt clip (lượt giao)"), (r"^/api/assignments/[^/]+/return$", "Trả sửa clip"),
     (r"^/api/assignments/[^/]+/cancel$", "Hủy lượt giao"), (r"^/api/assignments/[^/]+$", "Đổi người / hạn lượt giao"),
     (r"/assignments$", "Giao cảnh"), (r"/translate$", "Dịch chỉ dẫn chuyển động"), (r"/motion-en$", "Sửa bản dịch chỉ dẫn"),
-    (r"^/api/tool-presets", "Sửa preset công cụ"), (r"/singer/look$", "Sửa bộ ảnh chuẩn ca sĩ"),
+    (r"^/api/tool-presets", "Sửa preset công cụ"), (r"/cost-entries$", "Ghi chi phí lô"), (r"^/api/cost-entries/", "Xóa chi phí lô"), (r"/singer/look$", "Sửa bộ ảnh chuẩn ca sĩ"),
     (r"/image-trial$", "Thử 3 cảnh đại diện"), (r"/script/arc$", "Gợi ý diễn biến cảm xúc"), (r"/arc(/template)?$", "Sửa diễn biến cảm xúc"),
     (r"/review$", "Quyết định duyệt toàn bài"), (r"/comments$", "Góp ý"), (r"^/api/comments/", "Cập nhật góp ý"), (r"/qa$", "Kiểm tra chất lượng"),
     (r"/scenes/[^/]+$", "Sửa cảnh"), (r"^/api/projects$", "Tạo dự án"), (r"^/api/projects/[^/]+$", "Sửa dự án"),
@@ -226,6 +226,9 @@ def action_name(method: str, path: str) -> str:
 def audit(user: dict | None, method: str, path: str, status: int, detail: dict | None = None) -> None:
     m = re.match(r"^/api/projects/([^/]+)(?:/scenes/([^/]+))?", path)
     pid, sid = (m.group(1), m.group(2)) if m else (None, None)
+    ce = re.match(r"^/api/cost-entries/([^/]+)", path)
+    if ce and (e := get_db().get("cost_entries", ce.group(1))):
+        pid = e["project_id"]
     cm = re.match(r"^/api/comments/([^/]+)", path)
     if cm and (c := get_db().get("comments", cm.group(1))):
         pid, sid = c["project_id"], c.get("scene_id")

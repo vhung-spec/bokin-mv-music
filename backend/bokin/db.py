@@ -25,6 +25,7 @@ JSON_COLS = {
     "reviews": {"snapshot", "summary"},
     "assignments": {"source", "ticket", "history"},
     "tool_presets": {"data"},
+    "cost_entries": {"clip_ids"},
 }
 
 SCHEMA = """
@@ -203,6 +204,12 @@ CREATE INDEX IF NOT EXISTS ix_assign_code ON assignments(code);
 CREATE TABLE IF NOT EXISTS tool_presets (
   id TEXT PRIMARY KEY, tool TEXT NOT NULL, name TEXT NOT NULL, data TEXT, updated_at TEXT, updated_by TEXT
 );
+CREATE TABLE IF NOT EXISTS cost_entries (
+  id TEXT PRIMARY KEY, project_id TEXT NOT NULL, batch_key TEXT NOT NULL UNIQUE, tool TEXT NOT NULL,
+  takes INTEGER NOT NULL DEFAULT 0, credits REAL, amount REAL, currency TEXT, unit_price REAL, invoice TEXT,
+  clip_ids TEXT, note TEXT, created_by TEXT, created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_cost_project ON cost_entries(project_id);
 """
 
 # Cột thêm sau (CSDL cũ được nâng cấp lúc khởi động bằng ALTER TABLE ... ADD COLUMN).

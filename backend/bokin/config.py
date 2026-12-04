@@ -69,6 +69,8 @@ DEFAULTS: dict[str, Any] = {
         "script_per_call": {"template": 0.0, "openai_compat": 0.0, "anthropic": 0.08, "openai": 0.05},
         # credit Flow ước tính cho mỗi lượt tạo trong Flow (sửa theo model Flow đang dùng)
         "flow_credits": {"image": 0, "video": 20},
+        # 1.4: đơn giá MỘT credit của công cụ làm clip ngoài app (quy credit ra tiền trong báo cáo chi phí). 0 = chưa biết.
+        "credit_unit_price": {"flow": 0, "kling": 0, "runway": 0, "hailuo": 0, "hedra": 0, "khac_ai": 0},
     },
     "workers": {"local": 1, "remote": 4, "embedded": True},
     "auth": {"enabled": True},

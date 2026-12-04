@@ -5,6 +5,7 @@ import { ACTIVE, useProject } from '../project'
 import type { CheckItem, ExportCheck, ExportItem } from '../types'
 import { Modal, fmt, money, statusText, timeAgo } from '../util'
 import { MetricsTable, ProviderTable } from '../pages/MetricsPage'
+import OpsCard from '../components/OpsCard'
 
 export default function StepExport() {
   const ctx = useProject()
@@ -104,6 +105,7 @@ export default function StepExport() {
         )}
       </section>
       <BudgetCard />
+      <OpsCard />
       {metrics && (
         <section className="card">
           <h3>Số liệu dự án</h3>

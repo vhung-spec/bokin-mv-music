@@ -646,3 +646,73 @@ export interface SceneTicket {
 }
 
 export interface Person { id: string; display_name: string; role: string }
+
+// 1.4 Đợt 3 — đo lường sản xuất, chi phí theo lô
+export interface Stat { so: number; tb: number | null; trung_vi: number | null; max: number | null; tong: number }
+
+export interface CostEntry {
+  id: string
+  project_id: string
+  tool: string
+  takes: number
+  credits: number | null
+  amount: number | null
+  currency: string | null
+  unit_price: number | null
+  invoice: string | null
+  clip_ids: string[]
+  note: string
+  created_by: string
+  created_at: string
+}
+
+export interface UnrecordedClip {
+  clip_id: string
+  scene_id: string
+  scene_number: number | null
+  code: string | null
+  file_name: string | null
+  tool: string | null
+  created_at: string
+}
+
+export interface ToolCost { tool: string; lo: number; take: number; credit: number; tien: number; credit_chua_quy_doi: number; don_gia: number | null }
+
+export interface OpsReport {
+  project_id: string
+  ten: string
+  thoi_luong_giay: number
+  so_canh: number
+  thoi_gian: {
+    gio_lam_that: number
+    theo_nguoi_phut: Record<string, number>
+    so_phien: number
+    gio_may: number
+    gio_may_theo_loai: Record<string, number>
+    lam_clip_gio: Stat
+    cho_duyet_gio: Stat
+    dang_cho_duyet: { so: number; lau_nhat_gio: number }
+    ghi_chu: string
+  }
+  luot: {
+    anh_tao: number
+    canh_da_duyet_anh: number
+    anh_moi_canh_duyet: number | null
+    canh_duyet_ngay_anh_dau: number
+    luot_giao: number
+    clip_nop: number
+    clip_tra_sua: number
+    ty_le_tra_sua: number | null
+    ly_do_tra_sua: { ma: string; ly_do: string; so: number }[]
+    canh_lam_lai_sau_giao: { scene_id: string; rounds: number; ly_do: string }[]
+  }
+  chi_phi: {
+    tien_api: { so_tien: number; don_vi: string; da_xac_minh: number; co_so: string }
+    cong_cu_ngoai: { theo_cong_cu: ToolCost[]; tien: number; quy_doi_tu_credit: number; credit_chua_quy_doi: Record<string, number> }
+    credit_flow_uoc_tinh: number
+    chua_ghi: { clip: number; clip_ids: string[]; items: UnrecordedClip[] }
+    cong_cu: Record<string, string>
+    moi_phut_mv: { so_tien: number | null; don_vi: string; bao_gom: string[]; khong_gom: string[] }
+    lo: CostEntry[]
+  }
+}
