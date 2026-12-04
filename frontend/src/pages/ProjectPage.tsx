@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { api, onSaveStatus, saveStatus } from '../api'
 import { ACTIVE, Ctx, type ProjectCtx } from '../project'
 import type { ProjectState, Settings } from '../types'
@@ -6,20 +6,27 @@ import { PlaybackProvider, usePlayback, useToast } from '../util'
 import StepSong from '../steps/StepSong'
 import StepStory from '../steps/StepStory'
 import Editor from '../editor/Editor'
+import ReviewArea from '../editor/ReviewArea'
 import StepExport from '../steps/StepExport'
 import JobsPanel from '../components/JobsPanel'
 import CommentsPanel from '../components/CommentsPanel'
 import { UserMenu, useAuth } from '../auth'
 
-export const STEPS = [
-  { key: 'bai-hat', n: 1, label: 'Bài hát' },
-  { key: 'cach-ke', n: 2, label: 'Cách kể' },
-  { key: 'canh', n: 3, label: 'Chọn cảnh' },
-  { key: 'anh', n: 4, label: 'Tạo & duyệt ảnh' },
-  { key: 'xem-thu', n: 5, label: 'Xem thử' },
-  { key: 'chuyen-dong', n: 6, label: 'Làm chuyển động' },
-  { key: 'xuat', n: 7, label: 'Xuất MV' },
+/** 1.4: 7 bước cũ gom thành 5 khu vực. Đường dẫn cũ (#/p/…/canh, /anh, /xem-thu, /chuyen-dong…) vẫn mở đúng chỗ. */
+export const AREAS = [
+  { key: 'bai-hat', n: 1, label: 'Bài hát & ca sĩ', short: 'Bài hát', old: 'B1' },
+  { key: 'kich-ban', n: 2, label: 'Kịch bản & phân cảnh', short: 'Kịch bản', old: 'B2–B3' },
+  { key: 'duyet', n: 3, label: 'Ảnh & duyệt toàn bài', short: 'Duyệt ảnh', old: 'B4–B5' },
+  { key: 'giao-viec', n: 4, label: 'Giao việc & nhận clip', short: 'Giao clip', old: 'B6' },
+  { key: 'xuat', n: 5, label: 'Kiểm tra & xuất MV', short: 'Xuất MV', old: 'B7' },
 ]
+export const LEGACY: Record<string, [string, string]> = {
+  'cach-ke': ['kich-ban', 'cach-ke'], canh: ['kich-ban', 'canh'], anh: ['duyet', ''], 'xem-thu': ['duyet', 'ca-bai'], 'chuyen-dong': ['giao-viec', ''],
+}
+export function resolveArea(step: string, sub: string): [string, string] {
+  if (LEGACY[step]) return [LEGACY[step][0], sub || LEGACY[step][1]]
+  return [AREAS.some((a) => a.key === step) ? step : 'bai-hat', sub]
+}
 
 function SaveIndicator() {
   const [, force] = useState(0)
@@ -32,7 +39,7 @@ function SaveIndicator() {
   )
 }
 
-export default function ProjectPage({ pid, step }: { pid: string; step: string }) {
+export default function ProjectPage({ pid, step, sub = '' }: { pid: string; step: string; sub?: string }) {
   const [state, setState] = useState<ProjectState | null>(null)
   const [settings, setSettings] = useState<Settings | null>(null)
   const [err, setErr] = useState('')
@@ -55,7 +62,7 @@ export default function ProjectPage({ pid, step }: { pid: string; step: string }
   if (!state) return <div className="center-msg muted">Đang mở dự án…</div>
   return (
     <PlaybackProvider src={state.project.audio?.url ?? null}>
-      <ProjectInner state={state} setState={setState} settings={settings} refresh={refresh} step={step} toast={toast} />
+      <ProjectInner state={state} setState={setState} settings={settings} refresh={refresh} step={step} sub={sub} toast={toast} />
     </PlaybackProvider>
   )
 }
@@ -66,9 +73,11 @@ function ProjectInner(props: {
   settings: Settings | null
   refresh: () => Promise<void>
   step: string
+  sub: string
   toast: ReturnType<typeof useToast>
 }) {
-  const { state, settings, refresh, step, toast } = props
+  const { state, settings, refresh, toast } = props
+  const [area, sub] = resolveArea(props.step, props.sub)
   const setState = props.setState as (s: ProjectState) => void
   // chỉ cập nhật danh sách tác vụ, không ghi đè dữ liệu dự án mới hơn
   const setJobsOnly = (jobs: ProjectState['jobs']) => props.setState((prev) => (prev ? { ...prev, jobs } : prev))
@@ -157,17 +166,20 @@ function ProjectInner(props: {
     }
   }, [state, settings, selected, pid, refresh, setState, toast, pb])
 
-  const stepDef = STEPS.find((s) => s.key === step) ?? STEPS[0]
   const sc = state.scenes
+  const rv = state.review
   const done: Record<string, boolean> = {
     'bai-hat': !!state.project.audio && state.project.lyrics.lines.length > 0,
-    'cach-ke': !!state.project.story.chosen,
-    canh: sc.length > 0 && sc.every((s) => s.data.desc?.action),
-    anh: sc.length > 0 && sc.every((s) => s.approved_image_id),
-    'xem-thu': false,
-    'chuyen-dong': sc.length > 0 && sc.every((s) => s.approved_clip_id || s.data.hold_still),
+    'kich-ban': sc.length > 0 && sc.every((s) => s.data.desc?.action),
+    duyet: rv?.state === 'da_duyet',
+    'giao-viec': sc.length > 0 && sc.every((s) => s.approved_clip_id || s.data.hold_still),
     xuat: state.exports.some((e) => e.kind === 'final'),
   }
+  const badge: Record<string, string> = {
+    duyet: rv?.state === 'da_duyet_co_thay_doi' ? `${Object.keys(rv.scenes).length} đổi` : rv?.state === 'can_sua' ? 'cần sửa' : '',
+  }
+  const openFixes = (state.comments ?? []).filter((c) => c.status === 'open' && c.kind === 'fix').length
+  if (openFixes) badge.duyet = `${openFixes} cần sửa`
 
   return (
     <Ctx.Provider value={ctx}>
@@ -175,11 +187,13 @@ function ProjectInner(props: {
         <header className="topbar">
           <a className="brand" href="#/" title="Về danh sách dự án"><span className="logo">▶</span> BOKIN MV Studio</a>
           <div className="proj-name">{state.project.name}</div>
-          <nav className="steps">
-            {STEPS.map((s) => (
-              <a key={s.key} href={`#/p/${pid}/${s.key}`} className={`step ${s.key === stepDef.key ? 'active' : ''} ${done[s.key] ? 'done' : ''}`} title={s.label}>
+          <nav className="steps areas">
+            {AREAS.map((s) => (
+              <a key={s.key} href={`#/p/${pid}/${s.key}`} className={`step ${s.key === area ? 'active' : ''} ${done[s.key] ? 'done' : ''}`} title={`${s.label} (bước ${s.old} cũ)`}>
                 <span className="n">{done[s.key] ? '✓' : s.n}</span>
                 <span className="lbl">{s.label}</span>
+                <span className="lbl-short">{s.short}</span>
+                {badge[s.key] && <span className="area-badge">{badge[s.key]}</span>}
               </a>
             ))}
           </nav>
@@ -197,14 +211,30 @@ function ProjectInner(props: {
           <div className="ro-banner">Bạn đang ở vai trò <b>Người duyệt</b>: xem, nghe và góp ý theo mốc thời gian (nút “Góp ý”). Các thao tác sửa sẽ bị máy chủ từ chối.</div>
         )}
         <div className="content">
-          {stepDef.key === 'bai-hat' && <StepSong />}
-          {stepDef.key === 'cach-ke' && <StepStory />}
-          {['canh', 'anh', 'xem-thu', 'chuyen-dong'].includes(stepDef.key) && <Editor mode={stepDef.key as any} />}
-          {stepDef.key === 'xuat' && <StepExport />}
+          {area === 'bai-hat' && <StepSong />}
+          {area === 'kich-ban' && <ScriptArea sub={sub} />}
+          {area === 'duyet' && <ReviewArea sub={sub} />}
+          {area === 'giao-viec' && <Editor mode="chuyen-dong" />}
+          {area === 'xuat' && <StepExport />}
         </div>
         {jobsOpen && <JobsPanel onClose={() => setJobsOpen(false)} />}
         {notesOpen && <CommentsPanel onClose={() => setNotesOpen(false)} />}
       </div>
     </Ctx.Provider>
+  )
+}
+
+/** Khu vực 2: cách kể + hồ sơ hình ảnh, rồi chia cảnh / chọn phương án từng cảnh. */
+function ScriptArea({ sub }: { sub: string }) {
+  const ctx = useContext(Ctx)!
+  const tab = sub === 'canh' || (!sub && ctx.state.project.story.chosen && ctx.state.scenes.length) ? 'canh' : 'cach-ke'
+  return (
+    <div className="area-split">
+      <div className="subtabs">
+        <a className={tab === 'cach-ke' ? 'on' : ''} href={`#/p/${ctx.pid}/kich-ban/cach-ke`}>Cách kể & hồ sơ hình ảnh</a>
+        <a className={tab === 'canh' ? 'on' : ''} href={`#/p/${ctx.pid}/kich-ban/canh`}>Chia cảnh & phương án từng cảnh</a>
+      </div>
+      {tab === 'cach-ke' ? <StepStory /> : <Editor mode="canh" />}
+    </div>
   )
 }

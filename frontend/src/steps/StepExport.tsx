@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { api, newKey } from '../api'
 import { useAuth } from '../auth'
 import { ACTIVE, useProject } from '../project'
-import type { ExportItem } from '../types'
+import type { CheckItem, ExportCheck, ExportItem } from '../types'
 import { Modal, fmt, money, statusText, timeAgo } from '../util'
 import { MetricsTable, ProviderTable } from '../pages/MetricsPage'
 
@@ -20,10 +20,22 @@ export default function StepExport() {
     api.exportPlan(ctx.pid, 'final', aspect).then(setPlan).catch(() => setPlan(null))
   }, [ctx.state.project.rev, ctx.state.scenes.length, aspect])
   const running = ctx.jobsFor(null, ['export']).filter((j) => ACTIVE.includes(j.status))
-  const start = (kind: string, msg: string) => ctx.run(api.exportJob(ctx.pid, kind, newKey(), aspect, kar.enabled), msg)
+  const start = (kind: string, msg: string, ack?: string[]) => ctx.run(api.exportJob(ctx.pid, kind, newKey(), aspect, kar.enabled, ack), msg)
   const scenes = ctx.state.scenes
+  const [check, setCheck] = useState<ExportCheck | null>(null)
+  const [tempDlg, setTempDlg] = useState(false)
+  useEffect(() => {
+    api.exportCheck(ctx.pid).then(setCheck).catch(() => setCheck(null))
+  }, [ctx.state.project.rev, ctx.state.scenes.length, ctx.state.comments?.length])
+  const startFinal = () => {
+    if (check && check.counts.still_temp > 0) setTempDlg(true)
+    else start('final', 'Đang xuất MV…', [])
+  }
   return (
     <div className="step-export">
+      {check && <CheckPanel check={check} />}
+      {tempDlg && check && <TempStillDialog items={check.groups.still_temp} onClose={() => setTempDlg(false)}
+        onGo={(ack) => { setTempDlg(false); start('final', 'Đang xuất MV…', ack) }} />}
       <section className="card">
         <h3>Xuất MV</h3>
         <p className="muted small">
@@ -50,8 +62,8 @@ export default function StepExport() {
           </div>
         )}
         <div className="gen-row">
-          <button className="primary big" disabled={running.length > 0} onClick={() => start('final', 'Đang xuất MV…')}>Xuất MV {plan?.size ? `${plan.size[0]}×${plan.size[1]}` : ''}</button>
-          <button disabled={running.length > 0} onClick={() => start('draft', 'Đang xuất bản nháp…')}>Xuất bản nháp (ảnh tĩnh, 720p)</button>
+          <button className="primary big" disabled={running.length > 0} onClick={startFinal}>Xuất bản chính {plan?.size ? `${plan.size[0]}×${plan.size[1]}` : ''}</button>
+          <button disabled={running.length > 0} onClick={() => start('draft', 'Đang xuất bản nháp…')} title="Luôn xuất được, kể cả khi còn thiếu clip">Xuất nháp (ảnh tĩnh, 720p)</button>
           <button disabled={running.length > 0} onClick={() => start('premiere', 'Đang gom bộ dựng Premiere…')}
             title="Media từng cảnh + nhạc gốc + XML timeline; kèm ảnh gốc đã duyệt (anh_goc/) và chỉ dẫn chuyển động (chuyen_dong.csv)">Xuất bộ dựng Premiere</button>
         </div>
@@ -108,6 +120,95 @@ export default function StepExport() {
         {ctx.state.exports.map((e) => <ExportCard key={e.id} e={e} />)}
       </section>
     </div>
+  )
+}
+
+const GROUPS: { key: keyof ExportCheck['counts']; label: string; hint: string; cls: string }[] = [
+  { key: 'clip', label: 'Dùng clip', hint: 'Cảnh đã có clip được chọn', cls: 'ok' },
+  { key: 'still_intent', label: 'Ảnh tĩnh chủ đích', hint: 'Người dựng chọn giữ ảnh tĩnh', cls: '' },
+  { key: 'still_temp', label: 'Ảnh tạm (thiếu clip)', hint: 'Chưa có clip — đang dùng ảnh tĩnh tạm', cls: 'amber' },
+  { key: 'recheck', label: 'Cần duyệt lại', hint: 'Đổi sau lần duyệt, còn ghi chú cần sửa, clip từ ảnh cũ, clip hát ngắn…', cls: 'red' },
+]
+
+/** Bốn nhóm cảnh trước khi xuất; bấm số lượng để mở đúng danh sách. */
+function CheckPanel({ check }: { check: ExportCheck }) {
+  const ctx = useProject()
+  const [open, setOpen] = useState<keyof ExportCheck['counts'] | null>(null)
+  const list: CheckItem[] = open ? check.groups[open] : []
+  const go = (sid: string, area: string) => {
+    ctx.select(sid)
+    window.location.hash = `#/p/${ctx.pid}/${area}`
+  }
+  return (
+    <section className="card check-panel">
+      <h3>Kiểm tra trước khi xuất</h3>
+      <div className="check-tiles">
+        {GROUPS.map((g) => (
+          <button key={g.key} className={`tile ${g.cls} ${open === g.key ? 'on' : ''}`} onClick={() => setOpen(open === g.key ? null : g.key)} title={g.hint}>
+            <b>{check.counts[g.key]}</b><span>{g.label}</span>
+          </button>
+        ))}
+        {check.counts.black > 0 && (
+          <button className={`tile red ${open === 'black' ? 'on' : ''}`} onClick={() => setOpen(open === 'black' ? null : 'black')}><b>{check.counts.black}</b><span>Chưa có ảnh (màn đen)</span></button>
+        )}
+      </div>
+      {open && (
+        <table className="table small">
+          <thead><tr><th>Cảnh</th><th>Thời gian</th><th>Đang dùng</th><th>{open === 'recheck' ? 'Lý do' : ''}</th><th /></tr></thead>
+          <tbody>
+            {list.length === 0 && <tr><td colSpan={5} className="muted">Không có cảnh nào.</td></tr>}
+            {list.map((x) => (
+              <tr key={x.scene_id}>
+                <td><b>{x.number}</b> {x.label}</td>
+                <td>{fmt(x.start)} – {fmt(x.end)}</td>
+                <td>{x.clip_version ? `clip v${x.clip_version}` : x.image_version ? `ảnh v${x.image_version}` : '—'}</td>
+                <td>{x.reasons.map((r) => r.text).join(' · ')}</td>
+                <td>
+                  <button className="small ghost" onClick={() => go(x.scene_id, open === 'still_temp' ? 'giao-viec' : 'duyet')}>
+                    {open === 'still_temp' ? 'Giao / nhập clip' : 'Mở cảnh'}
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p className="muted small">
+        {check.review.state === 'da_duyet' ? '✓ Đã duyệt toàn bài, không cảnh nào đổi sau đó.' : check.review.state === 'chua_duyet' ? 'Chưa duyệt toàn bài (khu vực 3).' : 'Có thay đổi / ghi chú sau lần duyệt toàn bài — xem nhóm "Cần duyệt lại".'}
+        {' '}Bản nháp luôn xuất được kể cả khi còn thiếu clip.
+      </p>
+    </section>
+  )
+}
+
+/** Xuất bản chính khi còn ảnh tạm: hiện danh sách để người dựng quyết định từng cảnh. */
+function TempStillDialog({ items, onClose, onGo }: { items: CheckItem[]; onClose: () => void; onGo: (ack: string[]) => void }) {
+  const ctx = useProject()
+  const [keep, setKeep] = useState<string[]>([])
+  const go = async () => {
+    for (const sid of keep) await ctx.run(api.patchScene(ctx.pid, sid, { data: { hold_still: true } }))
+    onGo(items.filter((x) => !keep.includes(x.scene_id)).map((x) => x.scene_id))
+  }
+  return (
+    <Modal title={`Còn ${items.length} cảnh dùng ảnh tạm (thiếu clip)`} onClose={onClose}>
+      <p className="small">Với mỗi cảnh: tích <b>Giữ ảnh tĩnh chủ đích</b> nếu cảnh này nên là ảnh tĩnh; để trống nếu chỉ tạm dùng ảnh và sẽ thay clip sau. Danh sách được ghi vào báo cáo bản xuất.</p>
+      <table className="table small">
+        <tbody>
+          {items.map((x) => (
+            <tr key={x.scene_id}>
+              <td><b>{x.number}</b> {x.label}</td>
+              <td>{fmt(x.start)} – {fmt(x.end)}</td>
+              <td><label className="inline"><input type="checkbox" checked={keep.includes(x.scene_id)}
+                onChange={(e) => setKeep(e.target.checked ? [...keep, x.scene_id] : keep.filter((k) => k !== x.scene_id))} /> Giữ ảnh tĩnh chủ đích</label></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="row-end">
+        <button className="ghost" onClick={() => { onClose(); window.location.hash = `#/p/${ctx.pid}/giao-viec` }}>Quay lại giao / nhập clip</button>
+        <button className="primary" onClick={go}>Xuất bản chính{items.length - keep.length ? ` với ${items.length - keep.length} ảnh tạm` : ''}</button>
+      </div>
+    </Modal>
   )
 }
 
@@ -257,6 +358,13 @@ function ExportCard({ e }: { e: ExportItem }) {
               </p>
             )}
             {(r.warnings || []).length > 0 && <ul className="warn small">{r.warnings.map((w: string) => <li key={w}>{w}</li>)}</ul>}
+            {r.counts && (
+              <p className="small">
+                {r.counts.clip} cảnh clip · {r.counts.still - r.counts.temp} ảnh tĩnh chủ đích ·{' '}
+                <span className={r.counts.temp ? 'warn' : ''}>{r.counts.temp} ảnh tạm</span>
+                {r.temp_ack?.by ? <span className="muted"> (đồng ý xuất: {r.temp_ack.by}, {new Date(r.temp_ack.at).toLocaleString('vi-VN')})</span> : null}
+              </p>
+            )}
           </div>
         </div>
       ) : (

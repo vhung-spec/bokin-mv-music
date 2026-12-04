@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { sceneAt, useProject } from '../project'
-import type { Crop, LyricLine, Scene, SceneData } from '../types'
+import type { ClipVersion, Crop, ImageVersion, LyricLine, Scene, SceneData } from '../types'
 import { fmt, usePlayback } from '../util'
 
 export const ASPECTS: { key: string; label: string; css: string }[] = [
@@ -30,7 +30,16 @@ export function cropStyle(crop: Crop | null, srcW: number, srcH: number, boxW: n
   return { position: 'absolute', width: dispW, height: dispH, left: -crop.x * dispW, top: -crop.y * dispH, maxWidth: 'none', objectFit: 'fill' }
 }
 
-export default function Player({ preferClips }: { preferClips: boolean }) {
+export default function Player({ preferClips, pick, zoomable, extra, clipFor }: {
+  preferClips: boolean
+  /** clip hiển thị cho cảnh (duyệt clip nộp về: clip của lượt thay cho clip đã chọn) */
+  clipFor?: (s: Scene) => ClipVersion | null
+  /** ảnh hiển thị cho cảnh (duyệt toàn bài: phiên bản đang xem thử thay cho ảnh đã duyệt) */
+  pick?: (s: Scene) => ImageVersion | null
+  /** cho phóng vùng mặt để kiểm tra môi / mắt */
+  zoomable?: boolean
+  extra?: React.ReactNode
+}) {
   const ctx = useProject()
   const pb = usePlayback()
   const scenes = ctx.state.scenes
@@ -40,6 +49,7 @@ export default function Player({ preferClips }: { preferClips: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const video = useRef<HTMLVideoElement>(null)
   const [boxW, setBoxW] = useState(640)
+  const [zoom, setZoom] = useState<{ x: number; y: number } | null>(null)
   useEffect(() => setMode(preferClips ? 'clip' : 'still'), [preferClips])
   useEffect(() => {
     const el = box.current
@@ -51,8 +61,8 @@ export default function Player({ preferClips }: { preferClips: boolean }) {
 
   // chưa có nhạc: hiển thị cảnh đang chọn; có nhạc: cảnh tại đầu phát
   const cur: Scene | null = ctx.state.project.audio ? sceneAt(scenes, pb.time) : ctx.scene ?? scenes[0] ?? null
-  const clip = cur && mode === 'clip' && !cur.data.hold_still ? cur.approved_clip : null
-  const img = cur?.current_image ?? null
+  const clip = cur && mode === 'clip' && !cur.data.hold_still ? (clipFor ? clipFor(cur) : null) ?? cur.approved_clip : null
+  const img = cur ? (pick ? pick(cur) : null) ?? cur.current_image : null
   const crop = cur ? cropFor(cur.data, aspect) : null
   const karaokeOn = !!(ctx.state.project.settings as any)?.karaoke?.enabled
 
@@ -88,7 +98,13 @@ export default function Player({ preferClips }: { preferClips: boolean }) {
 
   return (
     <div className="player">
-      <div className={`screen aspect-${aspect.replace(':', '-')}`} ref={box} style={{ aspectRatio: ASPECTS.find((a) => a.key === aspect)?.css }}>
+      <div className={`screen aspect-${aspect.replace(':', '-')} ${zoom ? 'zoomed' : ''}`} ref={box} style={{ aspectRatio: ASPECTS.find((a) => a.key === aspect)?.css }}
+        onClick={(e) => {
+          if (!zoomable || !zoom) return
+          const r = e.currentTarget.getBoundingClientRect()
+          setZoom({ x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 })
+        }}>
+        <div className="zoom-layer" style={zoom ? { transform: 'scale(2.6)', transformOrigin: `${zoom.x}% ${zoom.y}%` } : undefined}>
         {clip ? (
           <video
             key={clip.id}
@@ -104,6 +120,8 @@ export default function Player({ preferClips }: { preferClips: boolean }) {
         ) : (
           <div className="screen-empty">{cur ? 'Cảnh chưa có ảnh' : 'Chưa có cảnh'}</div>
         )}
+        </div>
+        {zoom && <div className="zoom-hint">Phóng ×2.6 — bấm vào vùng cần xem (mặt / môi)</div>}
         {cur && (
           <div className="screen-badges">
             <span className="b">Cảnh {cur.number}</span>
@@ -123,6 +141,11 @@ export default function Player({ preferClips }: { preferClips: boolean }) {
           <button className={mode === 'clip' ? 'on' : ''} onClick={() => setMode('clip')}>Clip đã chọn</button>
         </div>
         <label className="small inline"><input type="checkbox" checked={loopScene} onChange={(e) => setLoopScene(e.target.checked)} /> Lặp cảnh</label>
+        {zoomable && (
+          <button className={`small ${zoom ? 'on' : ''}`} title="Phóng vùng mặt để kiểm tra môi, mắt, tay (bấm vào ảnh để chọn vùng)"
+            onClick={() => setZoom(zoom ? null : { x: 50, y: 35 })}>{zoom ? 'Bỏ phóng' : '🔍 Phóng mặt'}</button>
+        )}
+        {extra}
         <select className="aspect-select" value={aspect} title="Xem thử theo tỷ lệ khung khi xuất"
           onChange={(e) => { setAspect(e.target.value); sessionStorage.setItem('aspect', e.target.value) }}>
           {ASPECTS.map((a) => <option key={a.key} value={a.key}>{a.label}</option>)}

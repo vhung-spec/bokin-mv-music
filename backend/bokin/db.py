@@ -21,6 +21,10 @@ JSON_COLS = {
     "refs": set(),
     "jobs": {"request", "result"},
     "exports": {"report", "snapshot"},
+    "comments": {"context"},
+    "reviews": {"snapshot", "summary"},
+    "assignments": {"source", "ticket", "history"},
+    "tool_presets": {"data"},
 }
 
 SCHEMA = """
@@ -142,6 +146,63 @@ CREATE TABLE IF NOT EXISTS exports (
   job_id TEXT,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS comments (
+  id TEXT PRIMARY KEY, project_id TEXT NOT NULL, scene_id TEXT, t REAL, text TEXT NOT NULL,
+  user_id TEXT, username TEXT, status TEXT NOT NULL DEFAULT 'open', created_at TEXT NOT NULL,
+  resolved_by TEXT, resolved_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_comments_project ON comments(project_id, created_at);
+-- 1.4: quyết định duyệt toàn bài (gắn với ảnh + điểm cắt + nhạc đã xem)
+CREATE TABLE IF NOT EXISTS reviews (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  decision TEXT NOT NULL,
+  user_id TEXT,
+  username TEXT,
+  note TEXT,
+  snapshot TEXT,
+  summary TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_reviews_project ON reviews(project_id, created_at);
+-- 1.4: giao cảnh / nhận clip / trả sửa — mỗi dòng là một lượt, lưu nguồn (ảnh, mốc, nhạc, chỉ dẫn) tại lúc giao
+CREATE TABLE IF NOT EXISTS assignments (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL,
+  scene_id TEXT NOT NULL,
+  round INTEGER NOT NULL,
+  code TEXT NOT NULL,
+  take INTEGER,
+  status TEXT NOT NULL,
+  kind TEXT,
+  assignee_id TEXT,
+  assignee TEXT,
+  due TEXT,
+  tool TEXT,
+  source TEXT,
+  ticket TEXT,
+  clip_id TEXT,
+  parent_id TEXT,
+  batch_id TEXT,
+  return_reason TEXT,
+  return_note TEXT,
+  return_t REAL,
+  rev INTEGER NOT NULL DEFAULT 1,
+  history TEXT,
+  created_by TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  submitted_at TEXT,
+  submitted_by TEXT,
+  reviewed_at TEXT,
+  reviewed_by TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_assign_scene ON assignments(project_id, scene_id, round);
+CREATE INDEX IF NOT EXISTS ix_assign_code ON assignments(code);
+CREATE TABLE IF NOT EXISTS tool_presets (
+  id TEXT PRIMARY KEY, tool TEXT NOT NULL, name TEXT NOT NULL, data TEXT, updated_at TEXT, updated_by TEXT
+);
 """
 
 # Cột thêm sau (CSDL cũ được nâng cấp lúc khởi động bằng ALTER TABLE ... ADD COLUMN).
@@ -155,6 +216,13 @@ MIGRATIONS: dict[str, dict[str, str]] = {
         "worker_id": "TEXT",
         "claimed_at": "TEXT",
         "cancel_requested": "INTEGER NOT NULL DEFAULT 0",
+    },
+    # 1.4: ghi chú "Cần sửa" khi duyệt toàn bài — loại, nhóm lỗi, ngữ cảnh lúc ghi (ảnh/clip/điểm cắt)
+    "comments": {
+        "kind": "TEXT NOT NULL DEFAULT 'note'",
+        "tag": "TEXT",
+        "context": "TEXT",
+        "resolved_note": "TEXT",
     },
 }
 POST_MIGRATION_SQL = """

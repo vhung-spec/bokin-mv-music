@@ -77,8 +77,7 @@ export default function SingerPanel() {
                   : <span className="muted">Chưa có stem giọng chính — sẽ dùng bản phối, cho nghe duyệt kỹ từng câu.</span>}
               </p>
               <div className="gen-row">
-                {a.vocal_filename && <button onClick={() => ctx.run(api.vocalCheck(ctx.pid), 'Đã kiểm tra stem')}>Kiểm tra stem khớp bản phối</button>}
-                {chk && !chk.ok && <button onClick={() => ctx.run(api.vocalFix(ctx.pid), 'Đã căn stem theo bản phối')}>Căn stem tự động (dịch {chk.offset_ms.toFixed(0)} ms)</button>}
+                <span className="muted small">Tải / kiểm tra / căn stem: mục Nhạc → <b>Căn stem giọng</b>.</span>
                 <span className="small">Môi sẽ bám theo: <b>{a.vocal_filename && chk?.ok ? 'stem giọng chính' : 'bản phối'}</b></span>
               </div>
               <div className="gen-row">

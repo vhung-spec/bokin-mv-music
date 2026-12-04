@@ -9,6 +9,7 @@ import LipsyncReview from '../components/LipsyncReview'
 import { useProject } from '../project'
 import { ProviderSelect, usePlayback } from '../util'
 import Inspector from './Inspector'
+import ViewToggle, { useView } from '../components/ViewToggle'
 
 type Mode = 'canh' | 'anh' | 'xem-thu' | 'chuyen-dong'
 
@@ -18,6 +19,7 @@ export default function Editor({ mode }: { mode: Mode }) {
   const { state } = ctx
   const [checked, setChecked] = useState<string[]>([])
   const [motionFor, setMotionFor] = useState<string[] | null>(null)
+  const [view, setView] = useView(ctx.pid, mode, mode === 'canh' ? 'timeline' : 'bang')
 
   useEffect(() => {
     if (!ctx.selected && state.scenes.length) ctx.select(state.scenes[0].id, false)
@@ -38,7 +40,7 @@ export default function Editor({ mode }: { mode: Mode }) {
 
   const noScenes = state.scenes.length === 0
   return (
-    <div className={`editor mode-${mode}`}>
+    <div className={`editor mode-${mode} view-${view}`}>
       <div className="ed-toolbar">
         {mode === 'canh' && <SceneToolbar />}
         {mode === 'anh' && <ImageToolbar />}
@@ -65,8 +67,9 @@ export default function Editor({ mode }: { mode: Mode }) {
         </div>
       )}
       <div className="ed-bottom">
-        <Timeline mode="scenes" />
-        <SceneStrip mode={mode} checked={checked} setChecked={setChecked} />
+        <div className="ed-bottom-head"><ViewToggle view={view} setView={setView} /></div>
+        {view === 'timeline' && <Timeline mode="scenes" />}
+        <SceneStrip mode={mode} checked={checked} setChecked={setChecked} board={view === 'bang'} />
       </div>
       {motionFor && <MotionDialog sceneIds={motionFor} onClose={() => setMotionFor(null)} />}
     </div>
@@ -117,7 +120,7 @@ function SceneToolbar() {
   )
 }
 
-function ImageToolbar() {
+export function ImageToolbar() {
   const ctx = useProject()
   const providers = ctx.settings?.providers.image ?? []
   const [prov, setProv] = useState('')
@@ -218,7 +221,7 @@ function MotionToolbar({ checked, setChecked, onGenerate }: { checked: string[];
   )
 }
 
-function QaButton() {
+export function QaButton() {
   const ctx = useProject()
   const busy = ctx.jobsFor(null, ['qa']).some((j) => ['queued', 'running'].includes(j.status))
   const n = ctx.state.scenes.reduce((t, s) => t + (s.data.qa?.warnings?.length ?? 0), 0)

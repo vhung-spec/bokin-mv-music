@@ -21,7 +21,7 @@ export default function App() {
   const hash = useHash()
   const parts = hash.replace(/^#\/?/, '').split('/')
   let page: React.ReactNode
-  if (parts[0] === 'p' && parts[1]) page = <ProjectPage key={parts[1]} pid={parts[1]} step={parts[2] || 'bai-hat'} />
+  if (parts[0] === 'p' && parts[1]) page = <ProjectPage key={parts[1]} pid={parts[1]} step={parts[2] || 'bai-hat'} sub={parts[3] || ''} />
   else if (parts[0] === 'cai-dat') page = <SettingsPage />
   else if (parts[0] === 'thong-ke') page = <MetricsPage />
   else if (parts[0] === 'tai-khoan') page = <UsersPage />

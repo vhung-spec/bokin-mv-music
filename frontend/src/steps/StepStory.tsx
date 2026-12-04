@@ -82,7 +82,7 @@ export default function StepStory() {
         <BibleEditor />
       </section>
       <div className="row-end">
-        <a className="btn primary big" href={`#/p/${ctx.pid}/canh`}>Tiếp: Chọn cảnh →</a>
+        <a className="btn primary big" href={`#/p/${ctx.pid}/kich-ban/canh`}>Tiếp: Chia cảnh →</a>
       </div>
     </div>
   )

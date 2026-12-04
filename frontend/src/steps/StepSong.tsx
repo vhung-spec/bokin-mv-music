@@ -147,13 +147,39 @@ export default function StepSong() {
             <div className="gen-row">
               <button className="primary" onClick={pb.toggle}>{pb.playing ? '❚❚ Dừng' : '▶ Phát'}</button>
               <span className="time">{fmt(pb.time)}</span>
-              <span className="sep" />
-              <button className="small" onClick={() => setBeat({ tempo_factor: Math.min(2, factor * 2) })} disabled={factor >= 2} title="Máy nhận nhịp chậm gấp đôi thực tế">Nhịp ×2</button>
-              <button className="small" onClick={() => setBeat({ tempo_factor: Math.max(0.5, factor / 2) })} disabled={factor <= 0.5} title="Máy nhận nhịp nhanh gấp đôi thực tế">Nhịp ÷2</button>
-              <button className="small" onClick={() => setBeat({ downbeat_anchor: Math.round(pb.time * 1000) / 1000 })} title="Nghe tới phách mạnh (đầu ô nhịp) rồi bấm">Phách mạnh tại đầu phát</button>
-              {(factor !== 1 || st.downbeat_anchor != null) && <button className="small ghost" onClick={() => setBeat({ tempo_factor: 1, downbeat_anchor: null })}>Bỏ chỉnh nhịp</button>}
-              <span className="sep" />
-              <button className="small" onClick={() => vocalRef.current?.click()} title="Stem giọng chính của CHÍNH bản thu này (cùng độ dài, cùng mốc). App kiểm tra khớp trước khi dùng điều khiển môi.">Tải stem giọng chính…</button>
+            </div>
+            <div className="tool-groups">
+              <details className="tool-group" open={factor !== 1 || st.downbeat_anchor != null}>
+                <summary>♩ Chỉnh nhịp {factor !== 1 || st.downbeat_anchor != null ? <span className="tag">đã chỉnh</span> : null}</summary>
+                <div className="gen-row">
+                  <button className="small" onClick={() => setBeat({ tempo_factor: Math.min(2, factor * 2) })} disabled={factor >= 2} title="Máy nhận nhịp chậm gấp đôi thực tế">Nhịp ×2</button>
+                  <button className="small" onClick={() => setBeat({ tempo_factor: Math.max(0.5, factor / 2) })} disabled={factor <= 0.5} title="Máy nhận nhịp nhanh gấp đôi thực tế">Nhịp ÷2</button>
+                  <button className="small" onClick={() => setBeat({ downbeat_anchor: Math.round(pb.time * 1000) / 1000 })} title="Nghe tới phách mạnh (đầu ô nhịp) rồi bấm">Phách mạnh tại đầu phát</button>
+                  {(factor !== 1 || st.downbeat_anchor != null) && <button className="small ghost" onClick={() => setBeat({ tempo_factor: 1, downbeat_anchor: null })}>Bỏ chỉnh nhịp</button>}
+                </div>
+              </details>
+              <details className="tool-group" open={!!p.audio.vocal_filename && !p.audio.vocal_check?.ok}>
+                <summary>🎤 Căn stem giọng {p.audio.vocal_filename ? (p.audio.vocal_check?.ok ? <span className="tag green">khớp</span> : <span className="tag amber">cần kiểm tra</span>) : <span className="muted small">chưa có</span>}</summary>
+                <div className="gen-row">
+                  <button className="small" onClick={() => vocalRef.current?.click()} title="Stem giọng chính của CHÍNH bản thu này (cùng độ dài, cùng mốc). App kiểm tra khớp trước khi dùng điều khiển môi.">{p.audio.vocal_filename ? 'Đổi stem giọng…' : 'Tải stem giọng chính…'}</button>
+                  {p.audio.vocal_filename && <button className="small" onClick={() => ctx.run(api.vocalCheck(ctx.pid), 'Đã kiểm tra stem')}>Kiểm tra stem khớp bản phối</button>}
+                  {p.audio.vocal_check && !p.audio.vocal_check.ok && <button className="small" onClick={() => ctx.run(api.vocalFix(ctx.pid), 'Đã căn stem theo bản phối')}>Căn stem tự động (dịch {p.audio.vocal_check.offset_ms.toFixed(0)} ms)</button>}
+                  {p.audio.vocal_check && <span className={`small ${p.audio.vocal_check.ok ? 'ok' : 'warn'}`}>{p.audio.vocal_check.message}</span>}
+                </div>
+              </details>
+              <details className="tool-group">
+                <summary>Aa Căn từng chữ <span className="muted small">(karaoke, hát nhép)</span></summary>
+                <div className="gen-row">
+                  {lines.length > 0 && <button className="small" onClick={() => startWordTap(0)} title="Chạm Enter đúng lúc từng chữ bắt đầu">Chạm nhịp từng chữ từ câu đầu</button>}
+                  {lines.length > 0 && (
+                    <button className="small ghost" title="Dùng ElevenLabs căn lời tới từng chữ (tính phí, cần quyền trên khóa API)"
+                      onClick={() => confirm('Căn lời tự động bằng ElevenLabs sẽ tính phí theo thời lượng bài. Tiếp tục?') && ctx.run(api.alignLyrics(ctx.pid, newKey()), 'Đang căn lời tự động…')}>
+                      Căn từng chữ tự động (ElevenLabs, tính phí)
+                    </button>
+                  )}
+                  <span className="muted small">Mỗi câu cũng có nút "từng chữ" trong bảng lời.</span>
+                </div>
+              </details>
               <input ref={vocalRef} type="file" accept="audio/*" hidden onChange={(e) => e.target.files?.[0] && ctx.run(api.uploadVocal(ctx.pid, e.target.files[0]), 'Đã thêm giọng hát tách')} />
             </div>
             <Timeline mode="lyrics" onLineDrag={(id, t) => setLineTime(id, t)} />
@@ -163,6 +189,8 @@ export default function StepSong() {
       </section>
 
       <SingerPanel />
+
+      {lines.length > 0 && p.audio && <LinesToCheck onTap={(i) => setTap(i)} onWords={startWordTap} />}
 
       <section className="card">
         <h3>Lời bài hát</h3>
@@ -180,12 +208,6 @@ export default function StepSong() {
                 if (st) setRaw(st.project.lyrics.raw)
               }} />
               {lines.length > 0 && <a className="btn ghost" href={`/api/projects/${ctx.pid}/lyrics.lrc`}>Tải LRC</a>}
-              {lines.length > 0 && p.audio && (
-                <button className="ghost" title="Dùng ElevenLabs căn lời tới từng chữ (tính phí, cần quyền trên khóa API)"
-                  onClick={() => confirm('Căn lời tự động bằng ElevenLabs sẽ tính phí theo thời lượng bài. Tiếp tục?') && ctx.run(api.alignLyrics(ctx.pid, newKey()), 'Đang căn lời tự động…')}>
-                  Căn lời từng chữ tự động (ElevenLabs)
-                </button>
-              )}
             </div>
           </div>
           <div>
@@ -237,7 +259,7 @@ export default function StepSong() {
         </div>
       </section>
       <div className="row-end">
-        <a className="btn primary big" href={`#/p/${ctx.pid}/cach-ke`}>Tiếp: Chọn cách kể →</a>
+        <a className="btn primary big" href={`#/p/${ctx.pid}/kich-ban/cach-ke`}>Tiếp: Kịch bản & phân cảnh →</a>
       </div>
     </div>
   )
@@ -257,5 +279,58 @@ function TimeInput({ value, onSave }: { value: number | null; onSave: (t: number
       }}
       onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
     />
+  )
+}
+
+/** Câu hát còn cần kiểm tra bằng tai: mốc nháp, thiếu mốc, mốc lệch thứ tự, không trùng giọng hát, quá ngắn / dài, chưa căn từng chữ. */
+function LinesToCheck({ onTap, onWords }: { onTap: (i: number) => void; onWords: (i: number) => void }) {
+  const ctx = useProject()
+  const pb = usePlayback()
+  const p = ctx.state.project
+  const lines = p.lyrics.lines
+  const voice = p.audio?.voice
+  const karaoke = !!((p.settings as any)?.karaoke?.enabled)
+  const near = (t: number) => !voice || voice.regions.some((r) => t >= r.start - 0.35 && t <= r.end + 0.35)
+  const rows: { i: number; why: string[] }[] = []
+  lines.forEach((l, i) => {
+    const why: string[] = []
+    if (l.start === null) why.push('chưa có mốc')
+    else {
+      if (l.draft) why.push('mốc nháp')
+      const prev = lines.slice(0, i).reverse().find((x) => x.start !== null)
+      if (prev && prev.start !== null && l.start <= prev.start) why.push('mốc trước câu trên')
+      if (voice && !near(l.start)) why.push('mốc không trùng giọng hát')
+      const len = (l.end ?? l.start) - l.start
+      if (l.end !== null && len < 0.6) why.push(`quá ngắn (${len.toFixed(1)}s)`)
+      if (l.end !== null && len > 15) why.push(`quá dài (${len.toFixed(0)}s)`)
+      if ((l as any).late) why.push('ca sĩ vào chậm hơn mốc lời')
+      if (karaoke && !l.words_manual) why.push('chưa căn từng chữ')
+    }
+    if (why.length) rows.push({ i, why })
+  })
+  return (
+    <section className="card lines-check">
+      <h3>Câu hát cần kiểm tra {rows.length ? <span className="tag amber">{rows.length}</span> : <span className="tag green">0</span>}</h3>
+      {rows.length === 0 && <p className="ok small">✓ Mọi câu đã có mốc chính thức, đúng thứ tự{voice ? ' và trùng giọng hát' : ''}.</p>}
+      <table className="table small">
+        <tbody>
+          {rows.slice(0, 40).map(({ i, why }) => {
+            const l = lines[i]
+            return (
+              <tr key={l.id}>
+                <td>{fmt(l.start)}</td>
+                <td>{l.text}</td>
+                <td className="warn">{why.join(' · ')}</td>
+                <td>
+                  <button className="small ghost" disabled={l.start === null} onClick={() => { pb.seek(Math.max(0, (l.start ?? 0) - 1)); pb.play() }}>▶ Nghe</button>
+                  <button className="small ghost" onClick={() => onTap(i)}>chạm từ đây</button>
+                  {karaoke && <button className="small ghost" onClick={() => onWords(i)}>từng chữ</button>}
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </section>
   )
 }

@@ -1696,6 +1696,9 @@ def handle_script_job(ctx: JobContext) -> dict:
         D().update("projects", pid, {"story": story})
         touch(pid)
         return {"count": len(opts), "message": f"Đã gợi ý {len(opts)} cách kể"}
+    if kind == "translate":
+        from . import assignments
+        return assignments.handle_translate(ctx, prov)
     if kind == "bible":
         chosen = (p["story"] or {}).get("chosen")
         if not chosen:
@@ -1891,7 +1894,8 @@ def build_export_plan(pid: str, kind: str, aspect: str = "16:9") -> tuple[list[r
     return specs, snapshot, rows, {"cfg": cfg, "duration": dur, "warnings": warnings, "aspect": aspect}
 
 
-def request_export(pid: str, kind: str, idem: str, aspect: str = "16:9", karaoke: bool | None = None) -> dict:
+def request_export(pid: str, kind: str, idem: str, aspect: str = "16:9", karaoke: bool | None = None,
+                   temp_ack: list[str] | None = None, by: str | None = None) -> dict:
     if kind not in ("draft", "final", "premiere"):
         raise BadRequest("Loại xuất không hợp lệ")
     if aspect not in ASPECTS:
@@ -1899,8 +1903,11 @@ def request_export(pid: str, kind: str, idem: str, aspect: str = "16:9", karaoke
     p = get_project(pid)
     if karaoke is None:
         karaoke = bool(((p.get("settings") or {}).get("karaoke") or {}).get("enabled"))
+    req = {"kind": kind, "aspect": aspect, "karaoke": karaoke}
+    if temp_ack is not None:
+        req["temp_ack"] = {"scenes": list(temp_ack), "by": by, "at": now()}
     job, _ = get_manager().create(kind="export", idempotency_key=idem, project_id=pid, provider="ffmpeg",
-                                  request={"kind": kind, "aspect": aspect, "karaoke": karaoke}, message="Đang chờ dựng")
+                                  request=req, message="Đang chờ dựng")
     return job
 
 
@@ -1953,8 +1960,14 @@ def handle_export_job(ctx: JobContext) -> dict:
     timing = render.export_video(specs, audio_path, out, pdir / "cache" / "segments", meta["cfg"],
                                  progress=lambda pr, m: ctx.progress(pr, m), title=p["name"], subtitles_ass=ass)
     report = render.verify_export(out, (p.get("audio") or {}).get("duration") if audio_path else None, meta["cfg"])
+    scenes_now = {x["id"]: x for x in alive_scenes(pid)}
+    temp = [r["scene_id"] for r in snapshot if r["kind"] == "image"
+            and not ((scenes_now.get(r["scene_id"]) or {}).get("data") or {}).get("hold_still")]
     report.update({"timing": timing, "warnings": meta["warnings"], "size_mb": round(out.stat().st_size / 1e6, 2),
                    "aspect": aspect, "karaoke": karaoke,
+                   "temp_stills": temp if kind == "final" else [], "temp_ack": job["request"].get("temp_ack"),
+                   "counts": {"clip": sum(1 for r in snapshot if r["kind"] == "clip"),
+                              "still": sum(1 for r in snapshot if r["kind"] == "image"), "temp": len(temp)},
                    "srt": storage.rel(out.with_suffix(".srt")) if out.with_suffix(".srt").exists() else None})
     D().insert("exports", {"id": eid, "project_id": pid, "kind": kind, "path": storage.rel(out),
                            "status": "ok" if report["ok"] else "warning", "report": report, "snapshot": snapshot,
@@ -2018,10 +2031,12 @@ def project_state(pid: str) -> dict:
         comments = D().all("comments", "project_id=?", (pid,), order="created_at")
     except Exception:  # noqa: BLE001 (bảng chưa tạo trong công cụ dòng lệnh)
         comments = []
+    from . import review as review_mod
+    review = review_mod.review_status(pid, p, scenes)
     audio = p.get("audio")
     if audio:
         audio = {**audio, "url": storage.media_url(audio["path"])}
     return {"project": {**{k: p[k] for k in ("id", "name", "brief", "lyrics", "story", "bible", "settings",
                                             "created_at", "updated_at", "rev")}, "audio": audio},
             "scenes": out_scenes, "refs": refs, "exports": exports, "jobs": jobs, "comments": comments,
-            "budget": budget_status(pid)}
+            "review": review, "budget": budget_status(pid)}

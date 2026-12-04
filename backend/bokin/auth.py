@@ -186,7 +186,9 @@ def login(username: str, password: str) -> dict | None:
 # ---------------------------------------------------------------- phân quyền & nhật ký
 
 OPEN_PATHS = ("/api/health", "/api/auth/", "/api/flow-agent/")  # trình chạy Flow xác thực bằng mã riêng
-REVIEWER_WRITE = (re.compile(r"^/api/projects/[^/]+/comments$"), re.compile(r"^/api/comments/[^/]+$"))
+REVIEWER_WRITE = (re.compile(r"^/api/projects/[^/]+/comments$"), re.compile(r"^/api/comments/[^/]+$"),
+                  re.compile(r"^/api/projects/[^/]+/review$"),
+                  re.compile(r"^/api/assignments/[^/]+/(approve|return)$"))
 ADMIN_ONLY = (re.compile(r"^/api/users"),)
 
 ACTIONS = [
@@ -203,7 +205,11 @@ ACTIONS = [
     (r"/script/bible$", "Lập hồ sơ hình ảnh"), (r"/script/scenes$", "Gợi ý cảnh"), (r"/choose$", "Chọn phương án cảnh"),
     (r"/cut$", "Dời điểm cắt"), (r"/split$", "Tách cảnh"), (r"/merge-next$", "Gộp cảnh"), (r"/scenes/reorder$", "Đổi thứ tự cảnh"),
     (r"/scenes/segment$", "Chia cảnh theo nhạc"), (r"/audio$", "Tải nhạc"), (r"/lyrics", "Sửa lời"),
-    (r"/comments$", "Góp ý"), (r"^/api/comments/", "Cập nhật góp ý"), (r"/qa$", "Kiểm tra chất lượng"),
+    (r"^/api/assignments/[^/]+/approve$", "Duyệt clip (lượt giao)"), (r"^/api/assignments/[^/]+/return$", "Trả sửa clip"),
+    (r"^/api/assignments/[^/]+/cancel$", "Hủy lượt giao"), (r"^/api/assignments/[^/]+$", "Đổi người / hạn lượt giao"),
+    (r"/assignments$", "Giao cảnh"), (r"/translate$", "Dịch chỉ dẫn chuyển động"), (r"/motion-en$", "Sửa bản dịch chỉ dẫn"),
+    (r"^/api/tool-presets", "Sửa preset công cụ"),
+    (r"/review$", "Quyết định duyệt toàn bài"), (r"/comments$", "Góp ý"), (r"^/api/comments/", "Cập nhật góp ý"), (r"/qa$", "Kiểm tra chất lượng"),
     (r"/scenes/[^/]+$", "Sửa cảnh"), (r"^/api/projects$", "Tạo dự án"), (r"^/api/projects/[^/]+$", "Sửa dự án"),
     (r"^/api/users", "Quản lý tài khoản"), (r"^/api/jobs/[^/]+/(cancel|retry|check)$", "Xử lý tác vụ"),
 ]
@@ -222,6 +228,9 @@ def audit(user: dict | None, method: str, path: str, status: int, detail: dict |
     cm = re.match(r"^/api/comments/([^/]+)", path)
     if cm and (c := get_db().get("comments", cm.group(1))):
         pid, sid = c["project_id"], c.get("scene_id")
+    am = re.match(r"^/api/assignments/([^/]+)", path)
+    if am and (a := get_db().get("assignments", am.group(1))):
+        pid, sid = a["project_id"], a.get("scene_id")
     get_db().insert("audit", {"id": new_id("au"), "at": now(), "user_id": user["id"] if user else None,
                               "username": user["username"] if user else None, "action": action_name(method, path),
                               "method": method, "path": path, "project_id": pid,

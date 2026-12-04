@@ -304,6 +304,7 @@ export interface ProjectState {
   exports: ExportItem[]
   jobs: Job[]
   comments: Comment[]
+  review?: ReviewStatus
   budget: Budget
 }
 
@@ -329,7 +330,34 @@ export interface Comment {
   created_at: string
   resolved_by: string | null
   resolved_at: string | null
+  /** 'fix' = "Cần sửa" bấm lúc nghe cả bài; 'note' = góp ý thường (dữ liệu cũ) */
+  kind?: 'note' | 'fix'
+  tag?: string | null
+  /** ảnh / clip / điểm cắt của cảnh lúc ghi chú */
+  context?: { image_id?: string | null; image_version?: number | null; clip_id?: string | null; clip_version?: number | null; start?: number; end?: number; area?: string } | null
+  resolved_note?: string | null
 }
+
+export interface ReviewReason { code: string; text: string }
+export interface ReviewPub { id: string; decision: 'approved' | 'needs_fix'; at: string; by: string | null; note: string; scenes: number; open_fixes: number }
+export interface ReviewStatus {
+  state: 'chua_duyet' | 'da_duyet' | 'da_duyet_co_thay_doi' | 'can_sua'
+  last: ReviewPub | null
+  approved: ReviewPub | null
+  scenes: Record<string, ReviewReason[]>
+  removed: { scene_id: string; number: string; label: string }[]
+  audio_changed: boolean
+  history: ReviewPub[]
+}
+
+export interface CheckItem { scene_id: string; number: string; label: string; start: number; end: number; image_version: number | null; clip_version: number | null; reasons: ReviewReason[] }
+export interface ExportCheck {
+  groups: Record<'clip' | 'still_intent' | 'still_temp' | 'black' | 'recheck', CheckItem[]>
+  counts: Record<'clip' | 'still_intent' | 'still_temp' | 'black' | 'recheck', number>
+  review: ReviewStatus
+}
+
+export interface InboxItem { project_id: string; project_name: string; kind: string; title: string; detail: string; count: number; href: string; priority: number; for: string; updated_at: string }
 
 export interface User {
   id: string
@@ -464,3 +492,144 @@ export interface FlowRow {
 }
 
 export interface FlowBoardData { mode: 'image' | 'video'; rows: FlowRow[]; flow_url: string; refs: FlowRef[] }
+
+// ------------------------------------------------------------------ 1.4 Đợt 2: giao cảnh – nhận clip – trả sửa
+
+export interface RoundSource {
+  number: number
+  image_id: string
+  image_version: number
+  start: number
+  end: number
+  seconds: number
+  fps: number
+  frame_start: number
+  frame_end: number
+  frames: number
+  audio: { path: string | null; file: string | null; duration: number | null; lipsync_source: string | null; vocal_path: string | null }
+  lipsync: boolean
+  motion_vi: MotionVi
+  end_frame: string | null
+  ref_clip: string | null
+  tool: string | null
+  preset: string | null
+}
+
+export interface MotionVi { subject: string; environment: string; camera: string; action: string; keep: string }
+
+export interface Ticket {
+  can_tao: string
+  do_dai: string
+  giu: string[]
+  prompt_en: string | null
+  translation: { status: string; text: string; error: string | null }
+  lyrics_vi: string
+  motion_vi: MotionVi
+  preset: ToolPreset | null
+  optional: { end_frame: boolean; ref_clip: boolean }
+  tra_sua?: { round: number; code: string; reason: string; note: string; t: number | null }
+}
+
+export interface RoundEvent { at: string; action: string; by: string; [k: string]: unknown }
+
+export interface Round {
+  id: string
+  scene_id: string
+  round: number
+  code: string
+  take: number
+  status: 'giao' | 'nop' | 'duyet' | 'tra' | 'huy'
+  status_text: string
+  kind: string
+  assignee_id: string | null
+  assignee: string | null
+  due: string | null
+  tool: string | null
+  clip_id: string | null
+  parent_id: string | null
+  batch_id: string | null
+  return_reason: string | null
+  return_reason_text: string
+  return_note: string | null
+  return_t: number | null
+  rev: number
+  created_by: string
+  created_at: string
+  submitted_at: string | null
+  submitted_by: string | null
+  reviewed_at: string | null
+  reviewed_by: string | null
+  source: RoundSource
+  ticket: Ticket
+  history: RoundEvent[]
+}
+
+export interface SourceChange { code: string; text: string }
+
+export interface AssignRow {
+  scene_id: string
+  number: number
+  code: string
+  label: string
+  start: number
+  end: number
+  seconds: number
+  kind: 'hat_nhep' | 'chuyen_dong'
+  kind_text: string
+  thumb: string | null
+  image_version: number | null
+  work: string
+  work_text: string
+  assignee: string | null
+  assignee_id: string | null
+  due: string | null
+  overdue: boolean
+  round: number | null
+  returns: number
+  source_changes: SourceChange[]
+  source_state: 'doi' | 'ok' | null
+  current: Round | null
+  rounds: Round[]
+  clip: { id: string; version: number; duration: number | null; url: string; image_id: string | null; image_version: number | null } | null
+  missing: { from: number; to: number; seconds: number; sung_seconds: number; while_singing: boolean } | null
+  approved_clip_id: string | null
+  legacy: boolean
+  translation: string
+  translation_status: string
+}
+
+export interface ToolPreset {
+  id: string
+  tool: string
+  name: string
+  max_seconds?: number
+  resolution?: string
+  fps?: number
+  prompt_prefix?: string
+  prompt_suffix?: string
+  end_frame?: boolean
+  ref_clip?: boolean
+  lipsync?: boolean
+  note?: string
+  updated_at?: string
+  updated_by?: string
+}
+
+export interface AssignBoard {
+  project_code: string
+  rows: AssignRow[]
+  me: string | null
+  statuses: Record<string, string>
+  reasons: Record<string, string>
+  presets: ToolPreset[]
+  tools: Record<string, string>
+}
+
+export interface SceneTicket {
+  ticket: Ticket
+  source: RoundSource
+  translation: { status: string; fields: Partial<MotionVi>; error: string | null; provider?: string; at?: string; by?: string }
+  motion_vi: MotionVi
+}
+
+export interface Person { id: string; display_name: string; role: string }

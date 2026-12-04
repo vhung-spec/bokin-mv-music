@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api'
-import type { ProjectSummary } from '../types'
+import type { InboxItem, ProjectSummary } from '../types'
 import { fmt, timeAgo, useToast } from '../util'
 import { UserMenu, useAuth } from '../auth'
 
@@ -22,7 +22,7 @@ export default function Home() {
     try {
       const st = await api.importProject(f)
       toast('Đã nhập dự án', 'ok')
-      window.location.hash = `#/p/${st.project.id}/canh`
+      window.location.hash = `#/p/${st.project.id}/duyet`
     } catch (e: any) {
       toast(e.message, 'error')
     } finally {
@@ -30,7 +30,11 @@ export default function Home() {
     }
   }
 
-  const load = () => api.projects().then(setList).catch((e) => toast(e.message, 'error'))
+  const [inbox, setInbox] = useState<InboxItem[] | null>(null)
+  const load = () => {
+    api.projects().then(setList).catch((e) => toast(e.message, 'error'))
+    api.inbox().then((r) => setInbox(r.items)).catch(() => setInbox([]))
+  }
   useEffect(() => {
     load()
   }, [])
@@ -63,6 +67,26 @@ export default function Home() {
         <UserMenu />
       </header>
       <main className="home-main">
+        <section className="card inbox">
+          <h2>Việc đang chờ {auth.user ? <span className="muted small">của {auth.user.display_name} ({auth.user.role_name})</span> : null}</h2>
+          {inbox === null && <p className="muted">Đang tải…</p>}
+          {inbox?.length === 0 && <p className="muted">Không có việc nào đang chờ.</p>}
+          <ul className="inbox-list">
+            {inbox?.slice(0, 14).map((i, k) => (
+              <li key={k} className={`inbox-item p${i.priority}`}>
+                <a href={i.href}>
+                  <b>{i.title}</b>
+                  <span className="muted small"> · {i.project_name}</span>
+                  {i.detail && <div className="small muted">{i.detail}</div>}
+                </a>
+                <span className={`tag ${i.for === 'duyet' ? 'blue' : ''}`}>{i.for === 'duyet' ? 'Người duyệt' : i.for === 'clip' ? 'Người làm clip' : 'Người dựng'}</span>
+              </li>
+            ))}
+          </ul>
+          {inbox && inbox.length > 0 && (
+            <a className="btn primary" href={inbox[0].href}>Mở việc đầu tiên →</a>
+          )}
+        </section>
         {auth.canEdit && <section className="card new-project">
           <h2>Tạo dự án MV mới</h2>
           <p className="muted">Bắt đầu từ một ý tưởng ngắn. Có thể tải nhạc ngay hoặc để sau.</p>
@@ -86,7 +110,7 @@ export default function Home() {
           {list?.length === 0 && <p className="muted">Chưa có dự án nào.</p>}
           <div className="project-grid">
             {list?.map((p) => (
-              <a key={p.id} className="project-card" href={`#/p/${p.id}/${p.scene_count ? 'canh' : 'bai-hat'}`}>
+              <a key={p.id} className="project-card" href={`#/p/${p.id}/${p.scene_count ? (p.approved_images >= p.scene_count ? 'duyet' : 'kich-ban/canh') : 'bai-hat'}`}>
                 <div className="thumb">{p.thumb ? <img src={p.thumb} alt="" /> : <span>{p.brief.genre}</span>}</div>
                 <div className="pc-body">
                   <b>{p.name}</b>

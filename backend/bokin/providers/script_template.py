@@ -70,6 +70,11 @@ class TemplateScriptProvider(BaseProvider):
     is_ai = False
     description = "Sinh gợi ý theo khuôn mẫu có sẵn. Dùng khi chưa có model ngôn ngữ."
 
+    def translate_motion(self, items: list[dict]) -> list[dict]:
+        from .base import ProviderError
+        raise ProviderError("Dịch vụ viết kịch bản đang là mẫu offline (không có AI) nên không dịch được. "
+                            "Sửa bản tiếng Anh bằng tay, hoặc chọn Claude / OpenAI / LLM cục bộ trong Cài đặt rồi bấm Dịch lại.")
+
     def _rng(self, *parts) -> random.Random:
         h = hashlib.sha1("|".join(map(str, parts)).encode()).hexdigest()
         return random.Random(int(h[:8], 16))

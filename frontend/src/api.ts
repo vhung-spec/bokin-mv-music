@@ -1,4 +1,5 @@
-import type { ProjectState, ProjectSummary, Settings, MotionPlan, Job, User, AuditRow, CostReport, FlowBoardData } from './types'
+import type { ProjectState, ProjectSummary, Settings, MotionPlan, Job, User, AuditRow, CostReport, FlowBoardData, ExportCheck, InboxItem,
+  AssignBoard, SceneTicket, ToolPreset, Person, Round } from './types'
 
 export class ApiError extends Error {
   status = 0
@@ -138,8 +139,8 @@ export const api = {
   approveClip: (pid: string, sid: string, clip_id: string | null, expected?: string | null) =>
     req<ProjectState>('POST', `${P(pid)}/scenes/${sid}/clips/approve`, { clip_id, ...(expected !== undefined ? { expected: expected ?? '' } : {}) }),
   trimToClip: (pid: string, sid: string) => req<ProjectState>('POST', `${P(pid)}/scenes/${sid}/trim-to-clip`),
-  exportJob: (pid: string, kind: string, idempotency_key: string, aspect = '16:9', karaoke: boolean | null = null) =>
-    req<Job>('POST', `${P(pid)}/export`, { kind, idempotency_key, aspect, karaoke }),
+  exportJob: (pid: string, kind: string, idempotency_key: string, aspect = '16:9', karaoke: boolean | null = null, temp_ack?: string[]) =>
+    req<Job>('POST', `${P(pid)}/export`, { kind, idempotency_key, aspect, karaoke, ...(temp_ack ? { temp_ack } : {}) }),
   exportPlan: (pid: string, kind: string, aspect = '16:9') =>
     req<{ snapshot: any[]; warnings: string[]; duration: number; size: number[] }>('GET', `${P(pid)}/export/plan?kind=${kind}&aspect=${encodeURIComponent(aspect)}`),
   extendClip: (pid: string, sid: string, cid: string, provider: string, idempotency_key: string) =>
@@ -165,9 +166,14 @@ export const api = {
   createUser: (body: object) => req<User>('POST', '/api/users', body),
   patchUser: (uid: string, body: object) => req<User>('PATCH', `/api/users/${uid}`, body),
   audit: (pid: string) => req<AuditRow[]>('GET', `${P(pid)}/audit`),
-  addComment: (pid: string, text: string, scene_id: string | null, t: number | null) =>
-    req<ProjectState>('POST', `${P(pid)}/comments`, { text, scene_id, t }),
-  setComment: (cid: string, status: 'open' | 'resolved') => req<ProjectState>('PATCH', `/api/comments/${cid}`, { status }),
+  addComment: (pid: string, text: string, scene_id: string | null, t: number | null, extra: { kind?: 'note' | 'fix'; tag?: string | null; area?: string } = {}) =>
+    req<ProjectState>('POST', `${P(pid)}/comments`, { text, scene_id, t, ...extra }),
+  setComment: (cid: string, status: 'open' | 'resolved', resolved_note?: string) =>
+    req<ProjectState>('PATCH', `/api/comments/${cid}`, { status, ...(resolved_note !== undefined ? { resolved_note } : {}) }),
+  saveReview: (pid: string, decision: 'approved' | 'needs_fix', note: string, watched: object | null) =>
+    req<ProjectState>('POST', `${P(pid)}/review`, { decision, note, watched }),
+  exportCheck: (pid: string) => req<ExportCheck>('GET', `${P(pid)}/export/check`),
+  inbox: () => req<{ role: string | null; items: InboxItem[] }>('GET', '/api/inbox'),
   costReport: (month: string | null) => req<CostReport>('GET', `/api/reports/costs${month ? `?month=${month}` : ''}`),
   ytDefaults: (pid: string) =>
     req<{ configured: boolean; status: string; meta: { title: string; description: string; tags: string[]; privacy: string } }>('GET', `${P(pid)}/youtube/defaults`),
@@ -196,5 +202,23 @@ export const api = {
   cancelJob: (jid: string) => req<Job>('POST', `/api/jobs/${jid}/cancel`),
   checkJob: (jid: string) => req<{ job: Job; found: boolean | null; message: string }>('POST', `/api/jobs/${jid}/check`),
   attachJob: (jid: string, provider_job_id: string) => req<Job>('POST', `/api/jobs/${jid}/attach`, { provider_job_id }),
+  // 1.4 Đợt 2 — giao cảnh, nhận clip, trả sửa
+  people: () => req<Person[]>('GET', '/api/people'),
+  assignBoard: (pid: string) => req<AssignBoard>('GET', `${P(pid)}/assignments`),
+  assign: (pid: string, body: { scene_ids: string[]; assignee_id?: string | null; assignee?: string | null; due?: string | null; tool?: string | null; end_frame?: boolean; ref_clip?: boolean }) =>
+    req<{ batch_id: string; created: string[]; updated: string[]; skipped: { scene_id: string; reason: string }[]; board: AssignBoard }>('POST', `${P(pid)}/assignments`, body),
+  patchAssignment: (aid: string, body: object) => req<AssignBoard>('PATCH', `/api/assignments/${aid}`, body),
+  approveRound: (aid: string, expected_rev: number, accept_source_change = false) =>
+    req<AssignBoard>('POST', `/api/assignments/${aid}/approve`, { expected_rev, accept_source_change }),
+  returnRound: (aid: string, body: { expected_rev: number; reason: string; note: string; t: number | null; due?: string | null }) =>
+    req<{ next: Round | null; board: AssignBoard }>('POST', `/api/assignments/${aid}/return`, body),
+  cancelRound: (aid: string, expected_rev: number) => req<AssignBoard>('POST', `/api/assignments/${aid}/cancel`, { expected_rev }),
+  assignPackUrl: (pid: string, ids: string[]) => `${P(pid)}/assignments/pack?ids=${ids.join(',')}`,
+  sceneTicket: (pid: string, sid: string, tool?: string | null) => req<SceneTicket>('GET', `${P(pid)}/scenes/${sid}/ticket${tool ? `?tool=${tool}` : ''}`),
+  translate: (pid: string, scene_ids: string[], provider: string | null) =>
+    req<Job>('POST', `${P(pid)}/translate`, { scene_ids, provider, idempotency_key: newKey() }),
+  setMotionEn: (pid: string, sid: string, body: object) => req<SceneTicket>('PUT', `${P(pid)}/scenes/${sid}/motion-en`, body),
+  toolPresets: () => req<ToolPreset[]>('GET', '/api/tool-presets'),
+  saveToolPreset: (body: object) => req<ToolPreset[]>('PUT', '/api/tool-presets', body),
   retryJob: (jid: string, idempotency_key: string, confirm = false) => req<Job>('POST', `/api/jobs/${jid}/retry`, { idempotency_key, confirm }),
 }

@@ -28,7 +28,7 @@ def _register_handlers() -> None:
     m.register("image", S.handle_image_job)
     m.register("video", S.handle_video_job)
     m.register("export", S.handle_export_job)
-    for k in ("story", "bible", "scenes", "image_prompt"):
+    for k in ("story", "bible", "scenes", "image_prompt", "translate"):
         m.register(f"script_{k}", S.handle_script_job)
     m.register("lyrics_align", S.handle_align_job)
 
@@ -287,27 +287,24 @@ def project_audit(pid: str, limit: int = 200):
 
 
 class CommentIn(BaseModel):
-    text: str
+    text: str = ""
     scene_id: str | None = None
     t: float | None = None
+    kind: str = "note"   # 'fix' = "Cần sửa" bấm lúc nghe cả bài
+    tag: str | None = None
+    area: str | None = None
 
 
 @app.post("/api/projects/{pid}/comments")
 def add_comment(pid: str, body: CommentIn, request: Request):
-    from . import auth
-    from .db import new_id, now
-    S.get_project(pid)
-    if not body.text.strip():
-        raise HTTPException(400, "Góp ý trống")
-    u = auth.current_user(request)
-    get_db().insert("comments", {"id": new_id("cm"), "project_id": pid, "scene_id": body.scene_id, "t": body.t,
-                                 "text": body.text.strip()[:2000], "user_id": u["id"] if u else None,
-                                 "username": (u["display_name"] if u else "khách"), "status": "open", "created_at": now()})
+    from . import auth, review
+    review.add_note(pid, body.text, body.scene_id, body.t, body.kind, body.tag, auth.current_user(request), body.area)
     return S.project_state(pid)
 
 
 class CommentPatch(BaseModel):
     status: str
+    resolved_note: str | None = None
 
 
 @app.patch("/api/comments/{cid}")
@@ -321,8 +318,187 @@ def update_comment(cid: str, body: CommentPatch, request: Request):
     vals = {"status": "resolved" if body.status == "resolved" else "open"}
     if vals["status"] == "resolved":
         vals.update(resolved_by=(u["display_name"] if u else None), resolved_at=now())
+        if body.resolved_note is not None:
+            vals["resolved_note"] = body.resolved_note.strip()[:1000]
+    else:
+        vals.update(resolved_by=None, resolved_at=None)
     get_db().update("comments", cid, vals)
     return S.project_state(c["project_id"])
+
+
+class ReviewIn(BaseModel):
+    decision: str            # 'approved' | 'needs_fix'
+    note: str = ""
+    watched: dict | None = None   # {from, to, seconds} — đoạn đã nghe trước khi quyết định
+
+
+@app.post("/api/projects/{pid}/review")
+def save_review(pid: str, body: ReviewIn, request: Request):
+    from . import auth, review
+    review.save_review(pid, body.decision, body.note, auth.current_user(request), body.watched)
+    return S.project_state(pid)
+
+
+@app.get("/api/projects/{pid}/review")
+def get_review(pid: str):
+    from . import review
+    S.get_project(pid)
+    return {"status": review.review_status(pid), "reviews": review.reviews(pid)[:20], "tags": review.FIX_TAGS}
+
+
+@app.get("/api/projects/{pid}/export/check")
+def export_check(pid: str):
+    from . import review
+    return review.export_check(pid)
+
+
+@app.get("/api/inbox")
+def inbox(request: Request):
+    """Việc đang chờ của người đang đăng nhập (trang chủ mở thẳng vào đây)."""
+    from . import auth, inbox as inbox_mod
+    return inbox_mod.inbox(auth.current_user(request))
+
+
+# ------------------------------------------------------------------ 1.4 Đợt 2: giao cảnh – nhận clip – trả sửa
+
+@app.get("/api/people")
+def people():
+    """Danh sách người đang hoạt động để chọn người phụ trách (không cần quyền quản trị)."""
+    return [{"id": u["id"], "display_name": u["display_name"], "role": u["role"]}
+            for u in get_db().all("users", "active=1", order="display_name")]
+
+
+@app.get("/api/projects/{pid}/assignments")
+def assignments_board(pid: str, request: Request):
+    from . import assignments, auth
+    return assignments.board(pid, auth.current_user(request))
+
+
+class AssignIn(BaseModel):
+    scene_ids: list[str]
+    assignee_id: str | None = None
+    assignee: str | None = None
+    due: str | None = None
+    tool: str | None = None
+    end_frame: bool = False
+    ref_clip: bool = False
+
+
+@app.post("/api/projects/{pid}/assignments")
+def assignments_assign(pid: str, body: AssignIn, request: Request):
+    from . import assignments, auth
+    res = assignments.assign(pid, body.scene_ids, body.assignee_id, body.assignee, body.due or None, body.tool,
+                             auth.current_user(request), body.end_frame, body.ref_clip)
+    return {**res, "board": assignments.board(pid, auth.current_user(request))}
+
+
+class AssignPatch(BaseModel):
+    expected_rev: int | None = None
+    assignee_id: str | None = None
+    assignee: str | None = None
+    due: str | None = None
+    tool: str | None = None
+
+
+@app.patch("/api/assignments/{aid}")
+def assignments_patch(aid: str, body: AssignPatch, request: Request):
+    from . import assignments, auth
+    a = assignments.update(aid, body.model_dump(exclude_unset=True), auth.current_user(request))
+    return assignments.board(a["project_id"], auth.current_user(request))
+
+
+class RevIn(BaseModel):
+    expected_rev: int
+    accept_source_change: bool = False
+
+
+@app.post("/api/assignments/{aid}/approve")
+def assignments_approve(aid: str, body: RevIn, request: Request):
+    from . import assignments, auth
+    a = assignments.approve(aid, body.expected_rev, auth.current_user(request), body.accept_source_change)
+    return assignments.board(a["project_id"], auth.current_user(request))
+
+
+class ReturnIn(BaseModel):
+    expected_rev: int
+    reason: str
+    note: str = ""
+    t: float | None = None
+    due: str | None = None
+
+
+@app.post("/api/assignments/{aid}/return")
+def assignments_return(aid: str, body: ReturnIn, request: Request):
+    from . import assignments, auth
+    res = assignments.return_round(aid, body.expected_rev, body.reason, body.note, body.t, body.due or None,
+                                   auth.current_user(request))
+    pid = res["returned"]["project_id"]
+    return {"next": res["next"], "board": assignments.board(pid, auth.current_user(request))}
+
+
+class CancelIn(BaseModel):
+    expected_rev: int | None = None
+
+
+@app.post("/api/assignments/{aid}/cancel")
+def assignments_cancel(aid: str, body: CancelIn, request: Request):
+    from . import assignments, auth
+    a = assignments.cancel(aid, body.expected_rev, auth.current_user(request))
+    return assignments.board(a["project_id"], auth.current_user(request))
+
+
+@app.get("/api/projects/{pid}/assignments/pack")
+def assignments_pack(pid: str, ids: str = ""):
+    """Gói làm chuyển động theo LƯỢT đang giao: mã lượt, ảnh + mốc đúng lúc giao, phiếu việc."""
+    from . import assignments, flow_pack
+    rounds = assignments.pack_overrides(pid, [x for x in ids.split(",") if x])
+    out = flow_pack.build_pack(pid, None, "video", rounds=rounds)
+    return FileResponse(out, filename=out.name, media_type="application/zip")
+
+
+@app.get("/api/projects/{pid}/scenes/{sid}/ticket")
+def scene_ticket(pid: str, sid: str, tool: str | None = None):
+    from . import assignments
+    return assignments.scene_ticket(pid, sid, tool)
+
+
+class TranslateIn(BaseModel):
+    scene_ids: list[str] = []
+    provider: str | None = None
+    idempotency_key: str = Field(min_length=8)
+
+
+@app.post("/api/projects/{pid}/translate")
+def translate_motion(pid: str, body: TranslateIn):
+    from . import assignments
+    return assignments.request_translate(pid, body.scene_ids, body.provider, body.idempotency_key)
+
+
+class MotionEnIn(BaseModel):
+    subject: str = ""
+    environment: str = ""
+    camera: str = ""
+    action: str = ""
+    keep: str = ""
+
+
+@app.put("/api/projects/{pid}/scenes/{sid}/motion-en")
+def set_motion_en(pid: str, sid: str, body: MotionEnIn, request: Request):
+    from . import assignments, auth
+    assignments.set_translation(pid, sid, body.model_dump(), auth.current_user(request))
+    return assignments.scene_ticket(pid, sid)
+
+
+@app.get("/api/tool-presets")
+def tool_presets():
+    from . import assignments
+    return assignments.presets()
+
+
+@app.put("/api/tool-presets")
+def tool_presets_save(body: dict[str, Any], request: Request):
+    from . import assignments, auth
+    return assignments.save_preset(body, auth.current_user(request))
 
 
 @app.get("/api/reports/costs")
@@ -905,11 +1081,15 @@ class ExportIn(BaseModel):
     idempotency_key: str
     aspect: str = "16:9"
     karaoke: bool | None = None
+    temp_ack: list[str] | None = None   # cảnh ảnh tạm (thiếu clip) người dựng đã đồng ý xuất bản chính
 
 
 @app.post("/api/projects/{pid}/export")
-def export(pid: str, body: ExportIn):
-    return S.request_export(pid, body.kind, body.idempotency_key, body.aspect, body.karaoke)
+def export(pid: str, body: ExportIn, request: Request):
+    from . import auth
+    u = auth.current_user(request)
+    return S.request_export(pid, body.kind, body.idempotency_key, body.aspect, body.karaoke, body.temp_ack,
+                            u["display_name"] if u else None)
 
 
 @app.get("/api/projects/{pid}/export/plan")

@@ -49,7 +49,7 @@ export default function LipsyncBox({ scene, onMotion }: { scene: Scene; onMotion
       <div className="gen-row">
         <button className="primary small" onClick={loop}>⟲ Nghe + xem lặp câu (1×)</button>
         {pb.loop && <button className="small ghost" onClick={() => { pb.setLoop(null); pb.pause() }}>Dừng lặp</button>}
-        <span className="small">Dịch khẩu hình:</span>
+        <span className="small"><b>Căn khẩu hình</b> (±1 khung, phát 1×):</span>
         <button className="small" onClick={() => setOff(off - 1)} title="Hình sớm lên 1 khung">−1</button>
         <b className="small">{off > 0 ? `+${off}` : off} khung</b>
         <button className="small" onClick={() => setOff(off + 1)} title="Hình chậm lại 1 khung">+1</button>

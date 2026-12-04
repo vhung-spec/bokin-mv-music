@@ -376,14 +376,14 @@ def _o_err(msg: str, param: str):
                                    "code": "unsupported_parameter"}}, status_code=400)
 
 
-def _fake(schema: dict, ids: list[str], depth: int = 0):
+def _fake(schema: dict, ids: list[str], depth: int = 0, text: str = "Mẹ đặt bát cơm lên bàn (giả lập)"):
     t = schema.get("type")
     if t == "object":
-        return {k: (ids.pop(0) if k == "scene_id" and ids else _fake(v, ids, depth + 1)) for k, v in schema["properties"].items()}
+        return {k: (ids.pop(0) if k == "scene_id" and ids else _fake(v, ids, depth + 1, text)) for k, v in schema["properties"].items()}
     if t == "array":
         n = len(ids) if ids and "scene_id" in json.dumps(schema["items"]) else 3
-        return [_fake(schema["items"], ids, depth + 1) for _ in range(n)]
-    return "Mẹ đặt bát cơm lên bàn (giả lập)"
+        return [_fake(schema["items"], ids, depth + 1, text) for _ in range(n)]
+    return text
 
 
 @app.get("/v1/models")
@@ -408,7 +408,9 @@ async def o_chat(request: Request):
                     "system_vi": "tiếng Việt" in body["messages"][0]["content"]})
     import re as _re
     ids = list(dict.fromkeys(_re.findall(r"sc_[0-9a-f]{6,}", user)))
-    content = json.dumps(_fake(js["schema"], ids), ensure_ascii=False) if js.get("schema") else "{}"
+    text = "Mother gently sets the rice bowl on the table (mock)" if js.get("name") == "translate_motion" else \
+        "Mẹ đặt bát cơm lên bàn (giả lập)"
+    content = json.dumps(_fake(js["schema"], ids, text=text), ensure_ascii=False) if js.get("schema") else "{}"
     return {"id": "chatcmpl-mock", "model": body.get("model"), "choices": [{"index": 0, "finish_reason": "stop",
             "message": {"role": "assistant", "content": content, "refusal": None}}],
             "usage": {"prompt_tokens": 900, "completion_tokens": 700, "total_tokens": 1600}}

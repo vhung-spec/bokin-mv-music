@@ -33,6 +33,22 @@ SCENE_OPTION = _obj({"title": S, "characters": S, "location": S, "action": S, "s
 SCENES_SCHEMA = _obj({"scenes": {"type": "array", "items": _obj({"scene_id": S, "options": {"type": "array",
                                                                                             "items": SCENE_OPTION}})}})
 PROMPT_SCHEMA = _obj({"image_prompt": S})
+# 1.4: dịch trọn chỉ dẫn chuyển động sang tiếng Anh cho công cụ làm clip (lời hát tiếng Việt để trường riêng)
+TRANSLATE_SCHEMA = _obj({"items": {"type": "array", "items": _obj({"scene_id": S, "subject": S, "environment": S,
+                                                                    "camera": S, "action": S, "keep": S})}})
+
+
+def translate_prompt(items: list[dict]) -> str:
+    rows = "\n".join(json.dumps(i, ensure_ascii=False) for i in items)
+    return (
+        "Translate these Vietnamese motion instructions for an image-to-video tool into clear, concise ENGLISH. "
+        "Translate EVERYTHING into English — no Vietnamese words may remain (proper names may stay, but describe "
+        "Vietnamese garments in English, e.g. 'ao ba ba (loose Southern Vietnamese blouse)'). Keep the meaning exactly; "
+        "do not add new actions. Fields: subject (what the subject does), environment (wind, smoke, water…), camera "
+        "(static, slow push-in…), action (what happens in the shot), keep (details that must not change). "
+        "Empty input field -> empty output field. Song lyrics are NOT included and must not be invented.\n"
+        "Return JSON {items:[{scene_id, subject, environment, camera, action, keep}]} in the same order.\n"
+        f"INPUT (one JSON object per line):\n{rows}")
 
 SYSTEM_VI = (
     "Bạn là đạo diễn MV nhạc Việt giàu kinh nghiệm của BOKIN Media. Bạn viết gợi ý bằng tiếng Việt có dấu, "

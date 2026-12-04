@@ -34,6 +34,7 @@ from PIL import Image
 from . import service as S
 from . import storage
 from .config import get_settings
+from .db import now
 from .providers.base import VideoRequest
 from .providers.google import GoogleVideoProvider
 
@@ -115,6 +116,11 @@ def scene_code(number: int) -> str:
 
 
 def flow_prompt(scene: dict) -> str:
+    """Prompt tiếng Anh cho công cụ làm clip: dựng từ bản dịch đầy đủ (1.4) nếu có; chưa dịch thì dùng khuôn cũ."""
+    from . import assignments
+    en = assignments.prompt_en(scene)
+    if en:
+        return en
     prov = GoogleVideoProvider(get_settings().section("video", "google"))
     d = scene.get("data") or {}
     return prov.compose_prompt(VideoRequest(image_path=Path("."), prompt=(d.get("desc") or {}).get("action", ""),
@@ -399,11 +405,14 @@ def board(pid: str, mode: str = "image") -> dict:
             "refs": [_ref_out(r) for r in S.D().all("refs", "project_id=?", (pid,), order="created_at")] if mode == "image" else []}
 
 
-def build_pack(pid: str, scene_ids: list[str] | None = None, mode: str = "video") -> Path:
+def build_pack(pid: str, scene_ids: list[str] | None = None, mode: str = "video", rounds: dict[str, dict] | None = None) -> Path:
+    """rounds (1.4): {scene_id: lượt giao} -> dùng mã lượt, ảnh + mốc ĐÚNG như lúc giao, kèm phiếu việc."""
     mode = _mode(mode)
     p = S.get_project(pid)
     pcode = project_code(pid)
     scenes = _numbered(pid)
+    if rounds:
+        scene_ids = list(rounds)
     if scene_ids:
         scenes = [s for s in scenes if s["id"] in scene_ids]
     if mode == "video":
@@ -441,39 +450,78 @@ def build_pack(pid: str, scene_ids: list[str] | None = None, mode: str = "video"
             z.writestr("HUONG_DAN.txt", GUIDE_IMAGE.format(name=p["name"], url=FLOW_URL, code=pcode, example=example))
         else:
             has_audio = bool((p.get("audio") or {}).get("path"))
+            from . import assignments as asg
             for s in scenes:
                 r = _video_row(p, s, pcode)
-                issued.append((_issue_key(s["number"], r["take_image_version"]), s["id"]))
-                im = S.D().get("images", s["approved_image_id"])
+                a = (rounds or {}).get(s["id"])
+                src = (a or {}).get("source") or {}
+                im = S.D().get("images", src.get("image_id") or s["approved_image_id"])
+                t0, t1 = (src["start"], src["end"]) if a else (s["start"], s["end"])
+                if a:  # đúng mã lượt + ảnh khung đầu + mốc lúc giao (kể cả khi cảnh đã đổi sau đó)
+                    ext = Path(im["path"]).suffix.lower()
+                    r.update(take_code=a["code"], take=a["take"], suggested_filename=a["code"] + ".mp4",
+                             frame_filename=a["code"] + ext, image_id=im["id"], image_version=im["version"],
+                             seconds=src["seconds"], frames=src["frames"], frame_start=src["frame_start"])
+                    issued.append((_issue_key(src.get("number") or s["number"], im["version"]), s["id"]))
+                else:
+                    issued.append((_issue_key(s["number"], r["take_image_version"]), s["id"]))
+                tk = (a or {}).get("ticket") or asg.ticket(p, s, asg.source_snapshot(p, s, s["number"], im, None), None)
+                prompt = tk.get("prompt_en") or r["prompt"]
                 fname = f"frames/{r['frame_filename']}"
                 z.write(storage.abs_path(im["path"]), fname)
                 base = r["take_code"] or f"{r['code']}_{s['id']}"
-                a_mix = a_voc = ""
+                a_mix = a_voc = end_img = ref_clip = ""
                 if has_audio:
                     a_mix = f"audio/{base}_nhac.wav"
-                    z.write(audio_slice(pid, s["start"], s["end"], "mix"), a_mix)
+                    z.write(audio_slice(pid, t0, t1, "mix"), a_mix)
                     if r["audio_vocal"]:
                         a_voc = f"audio/{base}_giong.wav"
-                        z.write(audio_slice(pid, s["start"], s["end"], "vocal"), a_voc)
+                        z.write(audio_slice(pid, t0, t1, "vocal"), a_voc)
+                if src.get("end_frame") and (ei := S.D().get("images", src["end_frame"])):
+                    end_img = f"frames/{base}_anh_cuoi{Path(ei['path']).suffix.lower()}"
+                    z.write(storage.abs_path(ei["path"]), end_img)
+                if src.get("ref_clip") and (rc := S.D().get("clips", src["ref_clip"])):
+                    ref_clip = f"tham_chieu/{base}_clip_tham_chieu.mp4"
+                    z.write(storage.abs_path(rc["path"]), ref_clip)
                 mv = r["motion_vi"]
-                rows.append([r["code"], r["suggested_filename"], s["id"], r["label"], f"{s['start']:.3f}", f"{s['end']:.3f}",
+                rows.append([r["code"], r["suggested_filename"], s["id"], r["label"], f"{t0:.3f}", f"{t1:.3f}",
                              r["seconds"], r["frames"], "co" if r["lipsync"] else "", a_voc or a_mix, a_mix, fname,
-                             mv["subject"], mv["environment"], mv["camera"], mv["action"], r["prompt"], r["lyrics"],
-                             "Extend" if r["needs_extend"] else ""])
-                txt.append(f"=== {r['code']} · {r['label']} · {s['start']:.2f}s–{s['end']:.2f}s · cần {r['seconds']:.2f}s"
-                           f" ({r['frames']} khung @{_fps()}fps){' · HÁT NHÉP' if r['lipsync'] else ''}\n"
-                           f"Khung đầu: {fname}\n"
+                             mv["subject"], mv["environment"], mv["camera"], mv["action"], prompt, r["lyrics"],
+                             "Extend" if r["needs_extend"] else "", (a or {}).get("round") or "",
+                             (a or {}).get("assignee") or "", (a or {}).get("due") or "", tk.get("can_tao", ""),
+                             tk.get("do_dai", ""), " | ".join(tk.get("giu") or []),
+                             (tk.get("translation") or {}).get("text", ""), end_img, ref_clip])
+                tra = tk.get("tra_sua")
+                txt.append(f"=== {r['code']} · {r['label']} · {t0:.2f}s–{t1:.2f}s · cần {r['seconds']:.2f}s"
+                           f" ({r['frames']} khung @{_fps()}fps){' · HÁT NHÉP' if r['lipsync'] else ''}"
+                           + (f" · LƯỢT {a['round']} · {a.get('assignee') or ''}{' · hạn ' + a['due'] if a.get('due') else ''}" if a else "")
+                           + "\n"
+                           + (f"TRẢ SỬA lượt {tra['round']}: {tra['reason']} — {tra['note']}"
+                              f"{' (mốc ' + format(tra['t'], '.2f') + 's)' if tra.get('t') is not None else ''}\n" if tra else "")
+                           + f"CẦN TẠO: {tk.get('can_tao', '')}\nDÀI: {tk.get('do_dai', '')}\n"
+                           + f"GIỮ NGUYÊN: {'; '.join(tk.get('giu') or [])}\n"
+                           + f"Khung đầu: {fname}\n"
+                           + (f"Ảnh cuối (tùy chọn, để nối động tác): {end_img}\n" if end_img else "")
+                           + (f"Clip tham chiếu nhịp (tùy chọn): {ref_clip}\n" if ref_clip else "")
                            + (f"Audio hát nhép: {a_voc or a_mix}\n" if r["lipsync"] and (a_voc or a_mix) else "")
-                           + f"Tên tệp khi xong: {r['suggested_filename']}  (bản tiếp theo: tăng số take)\n"
-                           f"{('Lời: ' + r['lyrics'] + chr(10)) if r['lyrics'] else ''}"
-                           f"Chủ thể: {mv['subject'] or '—'}\nMôi trường: {mv['environment'] or '—'}\nMáy quay: {mv['camera'] or '—'}\n"
-                           f"PROMPT (tiếng Anh, dán vào công cụ):\n{r['prompt']}\n")
+                           + f"Tên tệp khi xong: {r['suggested_filename']}  (GIỮ NGUYÊN tên này)\n"
+                           f"{('Lời (tiếng Việt, KHÔNG dán vào prompt): ' + r['lyrics'] + chr(10)) if r['lyrics'] else ''}"
+                           f"PROMPT (tiếng Anh, dán vào công cụ){'' if tk.get('prompt_en') else ' — CHƯA DỊCH ĐỦ, xem phiếu việc'}:\n{prompt}\n")
                 manifest.append({**{k: r[k] for k in ("code", "scene_id", "image_id", "image_version", "seconds", "frames",
                                                       "frame_start", "lipsync", "take_code", "take")},
-                                 "start": s["start"], "end": s["end"], "audio_mix": a_mix or None, "audio_vocal": a_voc or None})
+                                 "start": t0, "end": t1, "frame_end": r["frame_start"] + r["frames"], "fps": _fps(),
+                                 "audio_mix": a_mix or None, "audio_vocal": a_voc or None,
+                                 "audio_source": "vocal" if a_voc else ("mix" if a_mix else None),
+                                 "audio_file": (p.get("audio") or {}).get("filename"),
+                                 "end_frame": end_img or None, "ref_clip": ref_clip or None,
+                                 "prompt_en": prompt, "lyrics_vi": r["lyrics"], "issued_at": now(),
+                                 **({"assignment": {"id": a["id"], "round": a["round"], "code": a["code"],
+                                                    "assignee": a.get("assignee"), "due": a.get("due"), "tool": a.get("tool"),
+                                                    "source": src}} if a else {})})
             header = ["ma_canh", "ten_tep_tai_ve", "scene_id", "nhan", "bat_dau_giay", "ket_thuc_giay", "can_giay",
                       "so_khung", "hat_nhep", "audio_hat_nhep", "audio_nhac", "anh_khung_dau", "chu_the", "moi_truong",
-                      "may_quay", "noi_dung_canh", "prompt_tieng_anh", "loi_hat", "keo_dai_flow"]
+                      "may_quay", "noi_dung_canh", "prompt_tieng_anh", "loi_hat", "keo_dai_flow", "luot",
+                      "nguoi_phu_trach", "han", "can_tao", "do_dai", "giu_nguyen", "ban_dich", "anh_cuoi", "clip_tham_chieu"]
             example = rows[0][1].rsplit(".", 1)[0]
             z.writestr("HUONG_DAN.txt", GUIDE_VIDEO.format(name=p["name"], url=FLOW_URL, code=pcode, example=example))
         buf = io.StringIO()
@@ -800,7 +848,8 @@ def rank(pid: str, frame: Path, scene_ids: list[str] | None = None, max_versions
 # =================================================================== nhập tệp
 
 def import_take(pid: str, src: Path, filename: str, scene_id: str, mode: str, image_id: str | None = None,
-                code: str | None = None, tool: str | None = None, lipsync: bool | None = None) -> dict:
+                code: str | None = None, tool: str | None = None, lipsync: bool | None = None,
+                user: dict | None = None) -> dict:
     """Nhập một tệp nhân viên làm (ảnh từ Flow, hoặc clip làm bằng Flow / Kling / Runway…) vào cảnh, ghi mã take vào
     params.flow_take. Clip của cảnh hát nhép (mặc định theo cảnh) được ghi lượt hát nhép: công cụ, ảnh khung đầu,
     đúng đoạn audio tuyệt đối của cảnh -> khi xuất phát 1x từ đầu cảnh, dịch khung được, kiểm tra khẩu hình được."""
@@ -851,6 +900,11 @@ def import_take(pid: str, src: Path, filename: str, scene_id: str, mode: str, im
         records = db.all(table, "scene_id=?", (s["id"],))
         taken = {int(t.get("take") or 0) for t in _takes(records) if int(t.get("image_version") or 0) == ver}
         wanted = parts["take"] if parts and parts["take"] and parts["image_version"] in (None, ver) else None
+        if not wanted and mode == "video":  # tên tệp không có mã: nhận mã của lượt đang giao cảnh này (nếu còn trống)
+            from . import assignments
+            rt = assignments.open_round_take(s["id"], ver)
+            if rt and rt not in taken:
+                take = wanted = rt
         if wanted and wanted not in taken:
             take = wanted
         else:
@@ -885,6 +939,17 @@ def import_take(pid: str, src: Path, filename: str, scene_id: str, mode: str, im
         if not (sc.get("data") or {}).get("needs_update"):  # bản service cũ chưa nhận khóa này
             db.update("scenes", s["id"], {"data": {**sc["data"], "needs_update": True}})
             S.touch(pid)
+    round_info = None
+    if mode == "video":  # 1.4: gắn clip vào đúng lượt giao (theo mã lượt; tên sai -> lượt đang mở của cảnh đã chọn)
+        from . import assignments
+        a = assignments.on_clip_imported(pid, s["id"], rec["id"], tcode, code or filename, user)
+        if a:
+            round_info = {"id": a["id"], "round": a["round"], "code": a["code"], "match": a["match"],
+                          "source_changes": [c["text"] for c in a["late"]]}
+            if a["late"]:
+                warnings.append(f"Clip gắn vào lượt {a['round']} ({a['code']}); nguồn đã đổi sau khi giao: "
+                                + "; ".join(c["text"] for c in a["late"]))
     return {"kind": "clip" if mode == "video" else "image", "record_id": rec["id"], "version": rec["version"],
             "scene_id": s["id"], "image_id": im["id"] if im else None, "image_version": ver, "take": take,
-            "take_code": tcode, "file_name": filename, "needs_update": needs_update, "warnings": warnings}
+            "take_code": tcode, "file_name": filename, "needs_update": needs_update, "warnings": warnings,
+            "assignment": round_info}

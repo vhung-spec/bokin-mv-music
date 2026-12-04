@@ -80,6 +80,19 @@ class LLMScriptProvider(BaseProvider):
                 on_chunk({s["scene_id"]: out[s["scene_id"]] for s in part})
         return out
 
+    def translate_motion(self, items: list[dict]) -> list[dict]:
+        """VI -> EN cho chỉ dẫn chuyển động (subject/environment/camera/action/keep), giữ nguyên thứ tự."""
+        data = self._call(prompts.translate_prompt(items), prompts.TRANSLATE_SCHEMA, "translate_motion",
+                          max_tokens=300 + 260 * len(items))
+        got = {x.get("scene_id"): x for x in data.get("items") or []}
+        out = []
+        for k, it in enumerate(items):
+            r = got.get(it["scene_id"]) or ((data.get("items") or [])[k] if k < len(data.get("items") or []) else None)
+            if not r:
+                raise ProviderError(f"Model không trả bản dịch cho cảnh {it['scene_id']}")
+            out.append({f: (r.get(f) or "").strip() if it.get(f) else "" for f in ("subject", "environment", "camera", "action", "keep")})
+        return out
+
     def image_prompt(self, bible, desc, brief) -> str:
         bible_small = {k: v for k, v in (bible or {}).items() if not k.startswith("_")}
         return self._call(prompts.rewrite_image_prompt(bible_small, desc, brief), prompts.PROMPT_SCHEMA,

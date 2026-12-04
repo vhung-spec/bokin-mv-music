@@ -1,16 +1,27 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { sceneAt, sceneStatus, useProject } from '../project'
 import { fmt, usePlayback } from '../util'
 
-export default function SceneStrip({ mode, checked, setChecked }: { mode: string; checked: string[]; setChecked: (x: string[]) => void }) {
+export default function SceneStrip({ mode, checked, setChecked, board, pick }: {
+  mode: string; checked: string[]; setChecked: (x: string[]) => void
+  /** "Bảng cảnh": lưới thẻ lớn (duyệt ảnh) thay cho dải ngang dưới timeline */
+  board?: boolean
+  pick?: (s: any) => any
+}) {
   const ctx = useProject()
   const pb = usePlayback()
   const scenes = ctx.state.scenes
   const [dragId, setDragId] = useState<string | null>(null)
   const [over, setOver] = useState<string | null>(null)
   const playing = sceneAt(scenes, pb.time)
-  const big = mode === 'anh' || mode === 'xem-thu'
+  const big = board || mode === 'anh' || mode === 'xem-thu'
+  const changed = ctx.state.review?.scenes ?? {}
+  const fixes: Record<string, number> = {}
+  for (const c of ctx.state.comments ?? []) if (c.status === 'open' && c.kind === 'fix' && c.scene_id) fixes[c.scene_id] = (fixes[c.scene_id] ?? 0) + 1
+  useEffect(() => {
+    document.querySelector('.card-scene.sel')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [board])
 
   const drop = (targetId: string) => {
     if (!dragId || dragId === targetId) return
@@ -23,10 +34,10 @@ export default function SceneStrip({ mode, checked, setChecked }: { mode: string
   }
 
   return (
-    <div className={`strip ${big ? 'big' : ''}`}>
+    <div className={`strip ${big ? 'big' : ''} ${board ? 'board' : ''}`}>
       {scenes.map((s) => {
         const st = sceneStatus(s)
-        const img = s.current_image
+        const img = (pick && pick(s)) || s.current_image
         return (
           <div
             key={s.id}
@@ -50,6 +61,8 @@ export default function SceneStrip({ mode, checked, setChecked }: { mode: string
               {s.approved_clip && !s.data.hold_still && <span className="cs-clip">▶ v{s.approved_clip.version}</span>}
               {!!s.data.qa?.warnings?.length && <span className="qa-badge" title={s.data.qa.warnings.join('\n')}>⚠ {s.data.qa.warnings.length}</span>}
               {s.data.needs_update && <span className="upd-badge" title="Ảnh duyệt đã đổi sau khi tạo clip — cần cập nhật clip">↻ cần cập nhật</span>}
+              {changed[s.id] && <span className="rv-badge" title={changed[s.id].map((r) => r.text).join('\n')}>↻ duyệt lại</span>}
+              {fixes[s.id] && <span className="fix-badge" title="Ghi chú cần sửa đang mở">⚑ {fixes[s.id]}</span>}
               {s.data.section === 'hat' && <span className={`lip-badge ${lipClass(s)}`} title={lipTitle(s)}>♪{s.data.lipsync ? ' hát nhép' : ''}</span>}
               {mode === 'chuyen-dong' && (
                 <input
