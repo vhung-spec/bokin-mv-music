@@ -229,10 +229,14 @@ def project_ops(pid: str, idle_minutes: float = 15.0) -> dict:
         include.append("tiền công cụ ngoài đã ghi theo lô")
     if converted:
         include.append("credit công cụ ngoài đã quy đổi theo đơn giá")
-    exclude = ["giờ công người dựng / nhân viên", "thuê bao tháng của công cụ (nếu không ghi vào lô)"]
+    clip_on = bool(get_settings().get("app", "clip_workflow", default=False))
+    exclude = ["giờ công người dựng / nhân viên",
+               "thuê bao tháng của công cụ (nếu không ghi vào lô)" if clip_on else "thuê bao tháng của công cụ"]
     if unconverted:
         exclude.append("credit chưa có đơn giá: " + ", ".join(f"{k} {v:g}" for k, v in unconverted.items()))
-    if unrecorded:
+    if not clip_on:  # 1.5: app chỉ lên ý tưởng + tạo ảnh — phần làm clip / dựng diễn ra ngoài app
+        exclude.append("chi phí làm chuyển động và dựng MV ngoài app (app không theo dõi)")
+    elif unrecorded:
         exclude.append(f"{len(unrecorded)} clip làm ngoài chưa ghi chi phí")
     if b["flow"]["credits_used"] and "flow" not in by_tool:
         exclude.append(f"credit Google Flow ước tính {b['flow']['credits_used']:g} theo số lượt (chưa ghi lô Flow nào)")

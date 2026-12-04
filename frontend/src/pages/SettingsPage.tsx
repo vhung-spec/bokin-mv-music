@@ -42,6 +42,17 @@ export default function SettingsPage() {
               Cấu hình đọc từ <code>{s.config_file}</code> {s.config_exists ? '' : '(chưa có — đang dùng mặc định)'}. Khóa API đặt trong biến
               môi trường ở máy chủ, không bao giờ gửi về trình duyệt. Dữ liệu dự án: <code>{s.data_dir}</code>
             </p>
+            <section className="card">
+              <h3>Phạm vi app</h3>
+              {s.clip_workflow ? (
+                <p className="small">Đang bật <b>cách làm cũ (bản 1.4)</b>: hát nhép, giao / nhận / duyệt clip và xuất MV có clip
+                  (<code>[app] clip_workflow = true</code>).</p>
+              ) : (
+                <p className="small">App <b>chỉ lên ý tưởng và tạo ảnh</b> (mặc định từ bản 1.5): không hát nhép, không giao / nhận / duyệt clip,
+                  không xuất MV hoàn chỉnh. Khu cuối của mỗi dự án là <b>Bàn giao</b>: gói ảnh + prompt + nhạc từng cảnh và bộ Premiere ảnh tĩnh.
+                  Quản trị bật lại cách làm cũ bằng <code>[app] clip_workflow = true</code> trong <code>{s.config_file}</code> rồi khởi động lại web + worker.</p>
+              )}
+            </section>
             <FlowAgentCard />
             <section className="card">
               <h3>Kiểm tra máy chủ ComfyUI (GPU)</h3>
@@ -62,7 +73,7 @@ export default function SettingsPage() {
             {(['script', 'image', 'video'] as const).map((svc) => (
               <section key={svc} className="card">
                 <h3>{SERVICE_NAMES[svc]}</h3>
-                {svc === 'video' && !s.video_generation && (
+                {svc === 'video' && !s.video_generation && s.clip_workflow && (
                   <p className="muted small">
                     App <b>không tự tạo video</b> (mặc định): nhân viên làm chuyển động bằng công cụ của mình theo gói làm chuyển động ở bước 6,
                     rồi nhập clip về hoặc dựng thẳng trong Premiere. Quản trị bật lại bằng <code>[video] app_generation = true</code> trong

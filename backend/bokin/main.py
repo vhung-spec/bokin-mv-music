@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -104,6 +104,11 @@ async def _nf(_: Request, e: S.NotFound):
     return JSONResponse({"detail": str(e)}, status_code=404)
 
 
+def _clip_only() -> None:
+    """1.5: hát nhép, giao / nhận / duyệt clip chỉ chạy khi quản trị bật [app] clip_workflow = true."""
+    S.require_clip_workflow()
+
+
 @app.exception_handler(S.BadRequest)
 async def _br(_: Request, e: S.BadRequest):
     return JSONResponse({"detail": str(e)}, status_code=400)
@@ -147,7 +152,7 @@ def settings():
     return {"providers": {svc: list_providers(svc) for svc in ("script", "image", "video")},
             "pricing": s.get("pricing"), "export": s.get("export"), "config_file": str(s.path),
             "config_exists": s.path.exists(), "data_dir": str(s.data_dir),
-            "video_generation": S.app_video_generation()}
+            "video_generation": S.app_video_generation(), "clip_workflow": S.clip_workflow()}
 
 
 @app.get("/api/settings/models")
@@ -368,7 +373,7 @@ def people():
             for u in get_db().all("users", "active=1", order="display_name")]
 
 
-@app.get("/api/projects/{pid}/assignments")
+@app.get("/api/projects/{pid}/assignments", dependencies=[Depends(_clip_only)])
 def assignments_board(pid: str, request: Request):
     from . import assignments, auth
     return assignments.board(pid, auth.current_user(request))
@@ -384,7 +389,7 @@ class AssignIn(BaseModel):
     ref_clip: bool = False
 
 
-@app.post("/api/projects/{pid}/assignments")
+@app.post("/api/projects/{pid}/assignments", dependencies=[Depends(_clip_only)])
 def assignments_assign(pid: str, body: AssignIn, request: Request):
     from . import assignments, auth
     res = assignments.assign(pid, body.scene_ids, body.assignee_id, body.assignee, body.due or None, body.tool,
@@ -400,7 +405,7 @@ class AssignPatch(BaseModel):
     tool: str | None = None
 
 
-@app.patch("/api/assignments/{aid}")
+@app.patch("/api/assignments/{aid}", dependencies=[Depends(_clip_only)])
 def assignments_patch(aid: str, body: AssignPatch, request: Request):
     from . import assignments, auth
     a = assignments.update(aid, body.model_dump(exclude_unset=True), auth.current_user(request))
@@ -412,7 +417,7 @@ class RevIn(BaseModel):
     accept_source_change: bool = False
 
 
-@app.post("/api/assignments/{aid}/approve")
+@app.post("/api/assignments/{aid}/approve", dependencies=[Depends(_clip_only)])
 def assignments_approve(aid: str, body: RevIn, request: Request):
     from . import assignments, auth
     a = assignments.approve(aid, body.expected_rev, auth.current_user(request), body.accept_source_change)
@@ -427,7 +432,7 @@ class ReturnIn(BaseModel):
     due: str | None = None
 
 
-@app.post("/api/assignments/{aid}/return")
+@app.post("/api/assignments/{aid}/return", dependencies=[Depends(_clip_only)])
 def assignments_return(aid: str, body: ReturnIn, request: Request):
     from . import assignments, auth
     res = assignments.return_round(aid, body.expected_rev, body.reason, body.note, body.t, body.due or None,
@@ -440,14 +445,14 @@ class CancelIn(BaseModel):
     expected_rev: int | None = None
 
 
-@app.post("/api/assignments/{aid}/cancel")
+@app.post("/api/assignments/{aid}/cancel", dependencies=[Depends(_clip_only)])
 def assignments_cancel(aid: str, body: CancelIn, request: Request):
     from . import assignments, auth
     a = assignments.cancel(aid, body.expected_rev, auth.current_user(request))
     return assignments.board(a["project_id"], auth.current_user(request))
 
 
-@app.get("/api/projects/{pid}/assignments/pack")
+@app.get("/api/projects/{pid}/assignments/pack", dependencies=[Depends(_clip_only)])
 def assignments_pack(pid: str, ids: str = ""):
     """Gói làm chuyển động theo LƯỢT đang giao: mã lượt, ảnh + mốc đúng lúc giao, phiếu việc."""
     from . import assignments, flow_pack
@@ -456,7 +461,7 @@ def assignments_pack(pid: str, ids: str = ""):
     return FileResponse(out, filename=out.name, media_type="application/zip")
 
 
-@app.get("/api/projects/{pid}/scenes/{sid}/ticket")
+@app.get("/api/projects/{pid}/scenes/{sid}/ticket", dependencies=[Depends(_clip_only)])
 def scene_ticket(pid: str, sid: str, tool: str | None = None):
     from . import assignments
     return assignments.scene_ticket(pid, sid, tool)
@@ -521,7 +526,7 @@ class CostIn(BaseModel):
     note: str = ""
 
 
-@app.post("/api/projects/{pid}/cost-entries")
+@app.post("/api/projects/{pid}/cost-entries", dependencies=[Depends(_clip_only)])
 def add_cost_entry(pid: str, body: CostIn, request: Request):
     from . import auth, ops
     return ops.add_cost_entry(pid, body.model_dump(), auth.current_user(request))
@@ -1049,7 +1054,7 @@ def motion_generate(pid: str, body: MotionIn):
     return {"jobs": jobs}
 
 
-@app.post("/api/projects/{pid}/scenes/{sid}/clips/upload")
+@app.post("/api/projects/{pid}/scenes/{sid}/clips/upload", dependencies=[Depends(_clip_only)])
 def upload_clip(pid: str, sid: str, file: UploadFile = File(...), image_id: str | None = Form(None),
                 origin: str | None = Form(None)):
     tmp = _tmp_upload(file, 2000)
@@ -1062,7 +1067,7 @@ class ApproveClipIn(BaseModel):
     expected: str | None = None   # clip đang được chọn mà người dùng thấy ('' = chưa có)
 
 
-@app.post("/api/projects/{pid}/scenes/{sid}/clips/approve")
+@app.post("/api/projects/{pid}/scenes/{sid}/clips/approve", dependencies=[Depends(_clip_only)])
 def approve_clip(pid: str, sid: str, body: ApproveClipIn):
     S.approve_clip(pid, sid, body.clip_id, body.expected)
     return S.project_state(pid)
@@ -1082,13 +1087,13 @@ def singer(pid: str, body: SingerIn):
     return S.project_state(pid)
 
 
-@app.post("/api/projects/{pid}/audio/vocal/check")
+@app.post("/api/projects/{pid}/audio/vocal/check", dependencies=[Depends(_clip_only)])
 def vocal_check(pid: str):
     S.vocal_check(pid)
     return S.project_state(pid)
 
 
-@app.post("/api/projects/{pid}/audio/vocal/fix")
+@app.post("/api/projects/{pid}/audio/vocal/fix", dependencies=[Depends(_clip_only)])
 def vocal_fix(pid: str):
     S.vocal_fix(pid)
     return S.project_state(pid)
@@ -1121,7 +1126,7 @@ class ClipLipsyncIn(BaseModel):
     idempotency_key: str
 
 
-@app.post("/api/projects/{pid}/scenes/{sid}/clips/{cid}/lipsync")
+@app.post("/api/projects/{pid}/scenes/{sid}/clips/{cid}/lipsync", dependencies=[Depends(_clip_only)])
 def clip_lipsync(pid: str, sid: str, cid: str, body: ClipLipsyncIn):
     return S.request_lipsync_on_clip(pid, sid, cid, body.provider, body.idempotency_key)
 
@@ -1130,23 +1135,23 @@ class KeyIn(BaseModel):
     idempotency_key: str
 
 
-@app.post("/api/projects/{pid}/scenes/{sid}/lipsync/check")
+@app.post("/api/projects/{pid}/scenes/{sid}/lipsync/check", dependencies=[Depends(_clip_only)])
 def lipsync_check_scene(pid: str, sid: str, body: KeyIn):
     return S.request_lipsync_check(pid, sid, body.idempotency_key)
 
 
-@app.post("/api/projects/{pid}/lipsync/drift")
+@app.post("/api/projects/{pid}/lipsync/drift", dependencies=[Depends(_clip_only)])
 def lipsync_drift(pid: str, body: KeyIn):
     return S.request_lipsync_drift(pid, body.idempotency_key)
 
 
-@app.post("/api/projects/{pid}/scenes/{sid}/split-pause")
+@app.post("/api/projects/{pid}/scenes/{sid}/split-pause", dependencies=[Depends(_clip_only)])
 def split_pause(pid: str, sid: str, body: SplitPauseIn):
     S.split_at_pause(pid, sid, body.max_len)
     return S.project_state(pid)
 
 
-@app.post("/api/projects/{pid}/scenes/{sid}/trim-to-clip")
+@app.post("/api/projects/{pid}/scenes/{sid}/trim-to-clip", dependencies=[Depends(_clip_only)])
 def trim_to_clip(pid: str, sid: str):
     S.trim_scene_to_clip(pid, sid)
     return S.project_state(pid)
@@ -1181,12 +1186,12 @@ class ExtendIn(BaseModel):
     idempotency_key: str
 
 
-@app.post("/api/projects/{pid}/scenes/{sid}/clips/{cid}/extend")
+@app.post("/api/projects/{pid}/scenes/{sid}/clips/{cid}/extend", dependencies=[Depends(_clip_only)])
 def extend_clip(pid: str, sid: str, cid: str, body: ExtendIn):
     return S.request_extension(pid, sid, cid, body.provider, body.idempotency_key)
 
 
-@app.post("/api/projects/{pid}/audio/vocal")
+@app.post("/api/projects/{pid}/audio/vocal", dependencies=[Depends(_clip_only)])
 def upload_vocal(pid: str, file: UploadFile = File(...)):
     tmp = _tmp_upload(file)
     try:

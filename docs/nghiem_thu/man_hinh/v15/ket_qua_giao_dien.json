@@ -1,0 +1,180 @@
+{
+  "kiem": [
+    {
+      "kiem": "Trang chủ: loại MV mặc định \"Một ca sĩ\", không còn \"hát nhép\"",
+      "dat": true,
+      "chi_tiet": {
+        "value": "Một ca sĩ",
+        "opts": [
+          "Một ca sĩ",
+          "Kể chuyện",
+          "Phong cảnh"
+        ]
+      }
+    },
+    {
+      "kiem": "Cài đặt: thẻ \"Phạm vi app\" báo chỉ lên ý tưởng + tạo ảnh",
+      "dat": true
+    },
+    {
+      "kiem": "Thanh khu vực còn 4 khu, khu cuối là Bàn giao",
+      "dat": true,
+      "chi_tiet": [
+        "Bài hát & ca sĩ",
+        "Kịch bản & phân cảnh",
+        "Ảnh & duyệt toàn bài",
+        "Bàn giao (gói ảnh & Premiere)"
+      ]
+    },
+    {
+      "kiem": "Đường dẫn cũ #/…/giao-viec mở khu Bàn giao",
+      "dat": true,
+      "chi_tiet": "Bàn giao (gói ảnh & Premiere)"
+    },
+    {
+      "kiem": "Đường dẫn cũ #/…/xuat mở khu Bàn giao",
+      "dat": true,
+      "chi_tiet": "Bàn giao (gói ảnh & Premiere)"
+    },
+    {
+      "kiem": "Đường dẫn cũ #/…/chuyen-dong mở khu Bàn giao",
+      "dat": true,
+      "chi_tiet": "Bàn giao (gói ảnh & Premiere)"
+    },
+    {
+      "kiem": "Bài hát: không còn \"Căn stem giọng\" / \"Giọng hát điều khiển môi\"",
+      "dat": true
+    },
+    {
+      "kiem": "Bài hát: chế độ \"Một ca sĩ (mặc định)\"",
+      "dat": true
+    },
+    {
+      "kiem": "Bài hát: loại MV của dự án cũ hiện \"Một ca sĩ\"",
+      "dat": true,
+      "chi_tiet": "Một ca sĩ"
+    },
+    {
+      "kiem": "Kịch bản: tab \"Chỉ dẫn chuyển động\" (không đếm clip)",
+      "dat": true
+    },
+    {
+      "kiem": "Tab chuyển động: còn chỉ dẫn cho người làm, không còn \"Nhập clip\" / \"Cảnh hát nhép\" / phiên bản clip",
+      "dat": true
+    },
+    {
+      "kiem": "Dự án 1.4 có clip: thẻ cảnh hiện theo ảnh, không \"Đã chọn clip\"",
+      "dat": true
+    },
+    {
+      "kiem": "Dải cảnh: không còn nhãn hát nhép / clip",
+      "dat": true
+    },
+    {
+      "kiem": "Duyệt ảnh: không có nút \"Clip đã chọn\"",
+      "dat": true
+    },
+    {
+      "kiem": "Ghi chú cần sửa: không còn nhóm lỗi \"Khẩu hình\"",
+      "dat": true,
+      "chi_tiet": [
+        "Sai trang phục",
+        "Lặp góc máy",
+        "Điểm cắt chưa đẹp",
+        "Sai mặt / nhân vật",
+        "Ảnh chưa đạt",
+        "Khác"
+      ]
+    },
+    {
+      "kiem": "Bàn giao: bảng từng cảnh có dòng",
+      "dat": true,
+      "chi_tiet": 22
+    },
+    {
+      "kiem": "Bàn giao: không còn \"Xuất bản chính\" / \"Giao clip\"",
+      "dat": true
+    },
+    {
+      "kiem": "Bàn giao: có nút bộ Premiere ảnh tĩnh + bản xem thử",
+      "dat": true
+    },
+    {
+      "kiem": "Gói bàn giao tải được (.zip, tên _ban_giao)",
+      "dat": true,
+      "chi_tiet": {
+        "status": 200,
+        "cd": "attachment; filename=\"MV001_me-oi-con-ve-roi-thi-diem-hat-nhep_ban_giao.zip\""
+      }
+    },
+    {
+      "kiem": "Gói bàn giao: không có giọng tách (_giong.wav)",
+      "dat": true
+    },
+    {
+      "kiem": "Prompt tiếng Anh không đòi khớp môi",
+      "dat": true,
+      "chi_tiet": "Animate this exact first frame as one continuous shot. Subject motion: không hát, ánh mắt nhìn xa, bước chậm. Environmen"
+    },
+    {
+      "kiem": "Bàn giao 1366x768: không tràn ngang",
+      "dat": true
+    },
+    {
+      "kiem": "Bàn giao 1536x864: không tràn ngang",
+      "dat": true
+    },
+    {
+      "kiem": "Bàn giao 1920x1080: không tràn ngang",
+      "dat": true
+    },
+    {
+      "kiem": "Bấm xuất bộ Premiere -> có bản \"Bộ dựng Premiere (ảnh tĩnh)\"",
+      "dat": true,
+      "chi_tiet": "Bộ dựng Premiere (ảnh tĩnh)\n17:01 04-12\nTải về\nprojects/pj_edd1499934/exports/me-oi-con-ve-roi-thi-diem-hat-nhep_premier"
+    },
+    {
+      "kiem": "Bộ Premiere dựng bằng ảnh đã duyệt (không lấy clip cũ .mp4 của dự án 1.4)",
+      "dat": true
+    },
+    {
+      "kiem": "Khu Bàn giao đánh dấu xong (✓) khi có bộ Premiere",
+      "dat": true
+    },
+    {
+      "kiem": "Đo lường: chỉ giờ làm / giờ máy / lượt ảnh / tiền API (không còn clip trả sửa, ghi lô)",
+      "dat": true
+    },
+    {
+      "kiem": "API giao clip bị chặn (400, báo app chỉ ý tưởng + ảnh)",
+      "dat": true,
+      "chi_tiet": {
+        "s": 400,
+        "j1": {
+          "detail": "App chỉ dùng để lên ý tưởng và tạo ảnh: đã bỏ hát nhép, giao / nhận / duyệt clip và xuất MV có clip. Dùng gói bàn giao và bộ Premiere (ảnh tĩnh) ở khu Bàn giao. Quản trị bật lại cách làm cũ bằng [app] clip_workflow = true trong config.toml."
+        }
+      }
+    },
+    {
+      "kiem": "API xuất MV hoàn chỉnh bị chặn (400)",
+      "dat": true,
+      "chi_tiet": 400
+    },
+    {
+      "kiem": "Không có lỗi console",
+      "dat": true,
+      "chi_tiet": []
+    }
+  ],
+  "loi_console": [],
+  "anh": [
+    "01_cai_dat_pham_vi.jpg",
+    "02_bai_hat.jpg",
+    "03_kich_ban_chi_dan_chuyen_dong.jpg",
+    "04_duyet_can_sua.jpg",
+    "05_ban_giao_1366.jpg",
+    "05_ban_giao_1536.jpg",
+    "05_ban_giao_1920.jpg",
+    "06_ban_giao_da_xuat_premiere.jpg"
+  ]
+}

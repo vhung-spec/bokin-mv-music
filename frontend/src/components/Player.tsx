@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { sceneAt, useProject } from '../project'
+import { clipOn, sceneAt, useProject } from '../project'
 import type { ClipVersion, Crop, ImageVersion, LyricLine, Scene, SceneData } from '../types'
 import { fmt, usePlayback } from '../util'
 
@@ -41,6 +41,7 @@ export default function Player({ preferClips, pick, zoomable, extra, clipFor }: 
   extra?: React.ReactNode
 }) {
   const ctx = useProject()
+  const clipFlow = clipOn(ctx.settings)  // 1.5: tắt = chỉ xem ảnh tĩnh (app không nhận clip)
   const pb = usePlayback()
   const scenes = ctx.state.scenes
   const [mode, setMode] = useState<'clip' | 'still'>(preferClips ? 'clip' : 'still')
@@ -61,7 +62,7 @@ export default function Player({ preferClips, pick, zoomable, extra, clipFor }: 
 
   // chưa có nhạc: hiển thị cảnh đang chọn; có nhạc: cảnh tại đầu phát
   const cur: Scene | null = ctx.state.project.audio ? sceneAt(scenes, pb.time) : ctx.scene ?? scenes[0] ?? null
-  const clip = cur && mode === 'clip' && !cur.data.hold_still ? (clipFor ? clipFor(cur) : null) ?? cur.approved_clip : null
+  const clip = clipFlow && cur && mode === 'clip' && !cur.data.hold_still ? (clipFor ? clipFor(cur) : null) ?? cur.approved_clip : null
   const img = cur ? (pick ? pick(cur) : null) ?? cur.current_image : null
   const crop = cur ? cropFor(cur.data, aspect) : null
   const karaokeOn = !!(ctx.state.project.settings as any)?.karaoke?.enabled
@@ -136,13 +137,13 @@ export default function Player({ preferClips, pick, zoomable, extra, clipFor }: 
         <button className="play" onClick={pb.toggle} disabled={!ctx.state.project.audio}>{pb.playing ? '❚❚ Dừng' : '▶ Phát'}</button>
         <button className="icon" onClick={() => idx < scenes.length - 1 && ctx.select(scenes[idx + 1].id)} title="Cảnh sau">⏭</button>
         <span className="time">{fmt(pb.time)} / {fmt(ctx.duration)}</span>
-        <div className="seg">
+        {clipFlow && <div className="seg">
           <button className={mode === 'still' ? 'on' : ''} onClick={() => setMode('still')}>Ảnh tĩnh</button>
           <button className={mode === 'clip' ? 'on' : ''} onClick={() => setMode('clip')}>Clip đã chọn</button>
-        </div>
+        </div>}
         <label className="small inline"><input type="checkbox" checked={loopScene} onChange={(e) => setLoopScene(e.target.checked)} /> Lặp cảnh</label>
         {zoomable && (
-          <button className={`small ${zoom ? 'on' : ''}`} title="Phóng vùng mặt để kiểm tra môi, mắt, tay (bấm vào ảnh để chọn vùng)"
+          <button className={`small ${zoom ? 'on' : ''}`} title={clipFlow ? 'Phóng vùng mặt để kiểm tra môi, mắt, tay (bấm vào ảnh để chọn vùng)' : 'Phóng vùng mặt để kiểm tra mặt, mắt, tay (bấm vào ảnh để chọn vùng)'}
             onClick={() => setZoom(zoom ? null : { x: 50, y: 35 })}>{zoom ? 'Bỏ phóng' : '🔍 Phóng mặt'}</button>
         )}
         {extra}

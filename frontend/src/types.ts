@@ -432,6 +432,8 @@ export interface Settings {
   data_dir: string
   /** false (mặc định): app không tự tạo video — nhân viên tự làm chuyển động theo gói rồi nhập clip / dựng Premiere */
   video_generation?: boolean
+  /** 1.5: false (mặc định) = app chỉ lên ý tưởng + tạo ảnh; không hát nhép, không giao / nhận / duyệt clip, không xuất MV hoàn chỉnh */
+  clip_workflow?: boolean
 }
 
 export interface ProjectSummary {

@@ -76,13 +76,23 @@ SYSTEM_VI = (
 )
 
 
+def _mv_type(b: dict) -> str:
+    """1.5: app không hát nhép (mặc định) -> dự án cũ "Một ca sĩ hát nhép" gửi cho model là "Một ca sĩ"."""
+    t = b.get("mv_type", "Kể chuyện")
+    if t == "Một ca sĩ hát nhép":
+        from .config import get_settings
+        if not get_settings().get("app", "clip_workflow", default=False):
+            return "Một ca sĩ"
+    return t
+
+
 def brief_text(brief: dict, lyrics_lines: list[dict] | None = None) -> str:
     b = brief or {}
     parts = [
         f"Tên bài: {b.get('title') or b.get('name') or ''}",
         f"Ý tưởng: {b.get('idea', '')}",
         f"Thể loại nhạc: {b.get('genre', '')}",
-        f"Loại MV: {b.get('mv_type', 'Kể chuyện')}",
+        f"Loại MV: {_mv_type(b)}",
         f"Bối cảnh: {b.get('setting', '')}",
         f"Vùng miền: {b.get('region', '')}",
         f"Thời kỳ: {b.get('era', '')}",
@@ -137,7 +147,15 @@ def scenes_prompt(brief: dict, story: dict, bible: dict, segments: list[dict], n
             f"- {s['scene_id']} ({s.get('label', '')}, {s['start']:.0f}s): {s.get('current') or s.get('lyrics', '')}"
             for s in all_segments) + "\n\n"
     singer = ""
-    if brief.get("_mode") == "singer":
+    if brief.get("_mode") == "singer" and not brief.get("_lipsync", True):
+        # 1.5: không hát nhép -> cảnh hát là cảnh biểu diễn, không buộc thấy rõ miệng / khẩu hình
+        singer = (
+            f"CHẾ ĐỘ MỘT CA SĨ: nhân vật chính là ca sĩ ({brief.get('_singer', 'ca sĩ')}, mã ca_si), CÙNG MỘT NGƯỜI "
+            "ở mọi cảnh theo ảnh tham chiếu đã khóa. Đoạn có 'section': 'hat' là cảnh BIỂU DIỄN: ca sĩ hát, cảm xúc theo "
+            "lời; đổi góc máy / cỡ cảnh / bối cảnh giữa các cảnh để không đơn điệu (cận mặt, trung cảnh, toàn cảnh, nhìn "
+            "nghiêng, bóng lưng đều được); image_prompt ghi rõ 'the lead singer'. Đoạn 'section': 'dao' (nhạc dạo) là ca "
+            "sĩ KHÔNG hát (nhìn xa, bước chậm, chạm tay vào vật) hoặc cảnh minh họa không người.\n\n")
+    elif brief.get("_mode") == "singer":
         singer = (
             f"CHẾ ĐỘ MỘT CA SĨ HÁT NHÉP: nhân vật chính là ca sĩ ({brief.get('_singer', 'ca sĩ')}, mã ca_si), CÙNG MỘT NGƯỜI "
             "ở mọi cảnh theo ảnh tham chiếu đã khóa. Đoạn có 'section': 'hat' là cảnh BIỂU DIỄN HÁT: ca sĩ hát nhìn gần "

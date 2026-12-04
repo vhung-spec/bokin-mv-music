@@ -172,3 +172,73 @@ function ClipCard({ c, scene }: { c: ClipVersion; scene: Scene }) {
   )
 }
 
+
+/** 1.5 (app chỉ ý tưởng + ảnh): tab Chuyển động chỉ còn chỉ dẫn cho người làm ngoài app — in vào gói bàn giao và bộ Premiere.
+ *  Không nhập / duyệt clip, không hát nhép. */
+export function MotionNotes({ scene }: { scene: Scene }) {
+  const ctx = useProject()
+  const pb = usePlayback()
+  const d = scene.data
+  const m = d.motion || { subject: '', environment: '', camera: '' }
+  const img = scene.images.find((i) => i.approved)
+  const p = ctx.state.project
+  const patch = (data: object) => ctx.run(api.patchScene(ctx.pid, scene.id, { data }))
+  const saveMotion = (k: string) => (v: string) => patch({ motion: { [k]: v } })
+  return (
+    <div className="motion">
+      <div className="input-image">
+        {img ? <img src={img.thumb} alt="" /> : <div className="placeholder small">Chưa duyệt ảnh</div>}
+        <div className="small">
+          <b>Ảnh bàn giao:</b> {img ? `v${img.version} (đã duyệt${scene.image_locked ? ', đã khóa' : ''})` : 'chưa có — hãy duyệt ảnh ở tab Ảnh'}
+          <div className="muted">Người làm dùng đúng ảnh này làm khung đầu khi tự làm chuyển động ngoài app, rồi dựng trong Premiere theo mốc cảnh.</div>
+        </div>
+      </div>
+      <label className="inline hold">
+        <input type="checkbox" checked={d.hold_still} onChange={(e) => patch({ hold_still: e.target.checked })} />
+        Giữ ảnh tĩnh có chủ đích (không cần làm chuyển động cho cảnh này)
+      </label>
+      {d.hold_still && (
+        <label className="inline small">
+          Hiệu ứng trong bộ Premiere / bản xem thử
+          <select value={d.still_motion} onChange={(e) => patch({ still_motion: e.target.value })}>
+            <option value="none">Tĩnh hoàn toàn</option>
+            <option value="zoom_in">Đẩy rất chậm vào</option>
+            <option value="zoom_out">Kéo rất chậm ra</option>
+          </select>
+        </label>
+      )}
+      <div className="gen-row">
+        <label className="inline small">Vào cảnh
+          <select value={d.transition_in ?? 'cut'} onChange={(e) => patch({ transition_in: e.target.value })}>
+            <option value="cut">Cắt thẳng</option><option value="fade">Mờ từ đen</option>
+          </select>
+        </label>
+        <label className="inline small">Ra cảnh
+          <select value={d.transition_out ?? 'cut'} onChange={(e) => patch({ transition_out: e.target.value })}>
+            <option value="cut">Cắt thẳng</option><option value="fade">Mờ về đen</option>
+          </select>
+        </label>
+      </div>
+      <h4>Chỉ dẫn chuyển động cho người làm</h4>
+      <p className="muted small" style={{ marginTop: 0 }}>In vào gói bàn giao (kèm prompt tiếng Anh) và bộ Premiere. Người làm tự chỉnh trong công cụ của mình tới khi ưng.</p>
+      <div className="desc-form">
+        <label>Chủ thể<AutoField value={m.subject} onSave={saveMotion('subject')} placeholder="người mẹ từ từ nhìn ra sân" /></label>
+        <label>Môi trường<AutoField value={m.environment} onSave={saveMotion('environment')} placeholder="rèm cửa lay nhẹ, gió nhẹ" /></label>
+        <label>Máy quay<AutoField value={m.camera} onSave={saveMotion('camera')} placeholder="máy cố định / đẩy chậm vào / lia trái" /></label>
+      </div>
+      {img && !d.hold_still && (
+        <div className="gen-row small">
+          <b>Bàn giao cảnh này:</b>
+          <a href={img.url} download title="Ảnh đã duyệt — dùng làm khung đầu">⤓ ảnh v{img.version}</a>
+          {p.audio?.path && <a href={flowApi.audioSliceUrl(ctx.pid, scene.id, 'mix')} download title="Đoạn nhạc đúng mốc cảnh (WAV 48 kHz)">⤓ nhạc cảnh</a>}
+          <a href={api.flowPackUrl(ctx.pid, [scene.id], 'video')} download>⤓ gói cảnh này (.zip)</a>
+          <span className="muted">cần {scene.duration.toFixed(2)}s ≈ {Math.round(scene.duration * 24)} khung</span>
+        </div>
+      )}
+      <div className="gen-row">
+        <button className="ghost" onClick={() => pb.playRange(scene.start, scene.end)}>▶ Nghe lại đoạn này</button>
+        <a className="btn ghost" href={`#/p/${ctx.pid}/ban-giao`}>Mở khu Bàn giao (cả bài)</a>
+      </div>
+    </div>
+  )
+}

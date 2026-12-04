@@ -51,6 +51,11 @@ def project_items(p: dict, user: dict | None) -> list[dict]:
         if mine:
             out.append(_item(p, "cho_sua", f"{len(mine)} ghi chú của bạn đang chờ sửa", "duyet/ghi-chu", len(mine),
                              prio=6, who="duyet"))
+    if not service.clip_workflow():  # 1.5: app dừng ở ảnh đã duyệt -> việc tiếp theo là tải gói bàn giao
+        if editor and rv["state"] == "da_duyet" and not unapproved and not no_img:
+            out.append(_item(p, "ban_giao", "Đã duyệt toàn bài — tải gói bàn giao", "ban-giao", len(scenes),
+                             "Ảnh + prompt + nhạc từng cảnh, bộ Premiere ảnh tĩnh", prio=5))
+        return out
     try:
         from . import assignments
         out.extend(assignments.inbox_items(p, scenes, user))

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
-import { sceneAt, sceneStatus, useProject } from '../project'
+import { clipOn, sceneAt, sceneStatus, useProject } from '../project'
 import { fmt, usePlayback } from '../util'
 
 export default function SceneStrip({ mode, checked, setChecked, board, pick }: {
@@ -10,6 +10,7 @@ export default function SceneStrip({ mode, checked, setChecked, board, pick }: {
   pick?: (s: any) => any
 }) {
   const ctx = useProject()
+  const clipFlow = clipOn(ctx.settings)  // 1.5: tắt = không hiện trạng thái clip / hát nhép
   const pb = usePlayback()
   const scenes = ctx.state.scenes
   const [dragId, setDragId] = useState<string | null>(null)
@@ -36,7 +37,7 @@ export default function SceneStrip({ mode, checked, setChecked, board, pick }: {
   return (
     <div className={`strip ${big ? 'big' : ''} ${board ? 'board' : ''}`}>
       {scenes.map((s) => {
-        const st = sceneStatus(s)
+        const st = sceneStatus(s, clipOn(ctx.settings))
         const img = (pick && pick(s)) || s.current_image
         return (
           <div
@@ -58,12 +59,12 @@ export default function SceneStrip({ mode, checked, setChecked, board, pick }: {
           >
             <div className="cs-thumb">
               {img ? <img src={img.thumb} alt="" draggable={false} /> : <span className="muted small">chưa có ảnh</span>}
-              {s.approved_clip && !s.data.hold_still && <span className="cs-clip">▶ v{s.approved_clip.version}</span>}
+              {clipFlow && s.approved_clip && !s.data.hold_still && <span className="cs-clip">▶ v{s.approved_clip.version}</span>}
               {!!s.data.qa?.warnings?.length && <span className="qa-badge" title={s.data.qa.warnings.join('\n')}>⚠ {s.data.qa.warnings.length}</span>}
-              {s.data.needs_update && <span className="upd-badge" title="Ảnh duyệt đã đổi sau khi tạo clip — cần cập nhật clip">↻ cần cập nhật</span>}
+              {clipFlow && s.data.needs_update && <span className="upd-badge" title="Ảnh duyệt đã đổi sau khi tạo clip — cần cập nhật clip">↻ cần cập nhật</span>}
               {changed[s.id] && <span className="rv-badge" title={changed[s.id].map((r) => r.text).join('\n')}>↻ duyệt lại</span>}
               {fixes[s.id] && <span className="fix-badge" title="Ghi chú cần sửa đang mở">⚑ {fixes[s.id]}</span>}
-              {s.data.section === 'hat' && <span className={`lip-badge ${lipClass(s)}`} title={lipTitle(s)}>♪{s.data.lipsync ? ' hát nhép' : ''}</span>}
+              {clipFlow && s.data.section === 'hat' && <span className={`lip-badge ${lipClass(s)}`} title={lipTitle(s)}>♪{s.data.lipsync ? ' hát nhép' : ''}</span>}
               {mode === 'chuyen-dong' && (
                 <input
                   type="checkbox"

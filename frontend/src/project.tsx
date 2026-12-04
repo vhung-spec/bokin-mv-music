@@ -24,8 +24,9 @@ export function sceneAt(scenes: Scene[], t: number): Scene | null {
   return scenes.length ? scenes[scenes.length - 1] : null
 }
 
-export function sceneStatus(s: Scene): { key: string; text: string } {
-  if (s.approved_clip_id && !s.data.hold_still) return { key: 'clip', text: 'Đã chọn clip' }
+/** clip = false (1.5, app chỉ ý tưởng + ảnh): clip cũ của dự án 1.4 không tính, cảnh hiện theo ảnh đã duyệt. */
+export function sceneStatus(s: Scene, clip = true): { key: string; text: string } {
+  if (clip && s.approved_clip_id && !s.data.hold_still) return { key: 'clip', text: 'Đã chọn clip' }
   if (s.approved_image_id) return { key: 'image', text: s.data.hold_still ? 'Ảnh tĩnh có chủ đích' : 'Đã duyệt ảnh' }
   if (s.images.length) return { key: 'draft', text: 'Ảnh chưa duyệt' }
   if (s.data.chosen_option_id || s.data.desc?.action) return { key: 'idea', text: 'Đã chọn ý tưởng' }
@@ -33,3 +34,6 @@ export function sceneStatus(s: Scene): { key: string; text: string } {
 }
 
 export const ACTIVE = ['queued', 'submitting', 'submitted', 'running', 'downloading']
+
+/** 1.5: true = cách làm cũ (hát nhép, giao / nhận / duyệt clip, xuất MV có clip). Mặc định (và khi chưa tải cấu hình): chỉ ý tưởng + ảnh. */
+export const clipOn = (settings: Settings | null | undefined) => settings?.clip_workflow === true

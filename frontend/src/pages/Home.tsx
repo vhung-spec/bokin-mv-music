@@ -8,11 +8,12 @@ export const GENRES = ['Bolero', 'Nhạc trữ tình', 'Nhạc quê hương', 'B
 export const REGIONS = ['Nam Bộ (miền Tây)', 'Nam Bộ (Sài Gòn)', 'Bắc Bộ (đồng bằng)', 'Hà Nội', 'Miền Trung', 'Huế', 'Tây Nguyên', 'Vùng cao phía Bắc', 'Không xác định']
 export const ERAS = ['Hiện đại (2020s)', 'Thập niên 2000', 'Thập niên 1990', 'Thời bao cấp (1975–1986)', 'Trước 1975', 'Đan xen hiện tại – quá khứ']
 export const STYLES = ['Điện ảnh chân thực, màu phim ấm', 'Phim nhựa hoài cổ, hạt nhiễu nhẹ', 'Tranh màu nước', 'Tươi sáng, nhiều nắng', 'Trầm, tông lạnh, nhiều sương']
-export const MV_TYPES = ['Một ca sĩ hát nhép', 'Kể chuyện', 'Phong cảnh']
+// 1.5: app không hát nhép nữa -> "Một ca sĩ" (dự án cũ "Một ca sĩ hát nhép" vẫn mở và vẫn là chế độ một ca sĩ)
+export const MV_TYPES = ['Một ca sĩ', 'Kể chuyện', 'Phong cảnh']
 
 export default function Home() {
   const [list, setList] = useState<ProjectSummary[] | null>(null)
-  const [form, setForm] = useState({ title: '', idea: '', genre: 'Bolero', mv_type: 'Một ca sĩ hát nhép', setting: '', region: REGIONS[0], era: ERAS[0], visual_style: STYLES[0] })
+  const [form, setForm] = useState({ title: '', idea: '', genre: 'Bolero', mv_type: 'Một ca sĩ', setting: '', region: REGIONS[0], era: ERAS[0], visual_style: STYLES[0] })
   const [busy, setBusy] = useState(false)
   const toast = useToast()
   const importRef = useRef<HTMLInputElement>(null)
@@ -116,7 +117,7 @@ export default function Home() {
                   <b>{p.name}</b>
                   <span className="muted small">{p.brief.idea}</span>
                   <span className="small">
-                    {p.duration ? fmt(p.duration, false) : 'chưa có nhạc'} · {p.scene_count} cảnh · {p.approved_images} ảnh duyệt · {p.approved_clips} clip
+                    {p.duration ? fmt(p.duration, false) : 'chưa có nhạc'} · {p.scene_count} cảnh · {p.approved_images} ảnh duyệt{p.approved_clips ? ` · ${p.approved_clips} clip` : ''}
                   </span>
                   <span className="muted small">Sửa lần cuối {timeAgo(p.updated_at)}</span>
                 </div>

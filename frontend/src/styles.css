@@ -587,3 +587,13 @@ code.copy { cursor: copy; }
 .cost-clip { display: grid; grid-template-columns: 22px 44px 1fr auto; gap: 8px; align-items: center; padding: 5px 8px; border-bottom: 1px solid var(--line); cursor: pointer; }
 .cost-clip:last-child { border-bottom: 0; }
 @media (max-width: 1100px) { .ops-kpis { grid-template-columns: repeat(2, 1fr); } .ops-buckets { grid-template-columns: 1fr; } }
+
+/* 1.5 — khu Bàn giao (app dừng ở ảnh) */
+.handoff-summary { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin: 6px 0 10px; font-size: 13px; }
+.handoff-table-wrap { overflow-x: auto; }
+.handoff-table td { vertical-align: top; }
+.handoff-table .ho-thumb img { width: 128px; aspect-ratio: 16/9; object-fit: cover; border-radius: 4px; display: block; }
+.handoff-table .ho-prompt { min-width: 260px; max-width: 520px; }
+.handoff-table .ho-prompt-text { max-height: 6.2em; overflow-y: auto; white-space: pre-wrap; margin-bottom: 4px; }
+.handoff-table .nowrap { white-space: nowrap; }
+.handoff-table .nowrap .btn { margin: 0 4px 4px 0; }

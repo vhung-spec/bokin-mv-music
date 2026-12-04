@@ -1,7 +1,25 @@
 # BOKIN MV Studio
 
-Ứng dụng nội bộ của BOKIN Media để sản xuất MV nhạc Việt, ngang 16:9 cho YouTube. Mặc định là **MV một ca sĩ hát nhép**
-(ca sĩ chính hát đúng lời, đúng tốc độ bản thu gốc); vẫn chọn được MV kể chuyện / phong cảnh như trước.
+Ứng dụng nội bộ của BOKIN Media để **lên ý tưởng và tạo ảnh** cho MV nhạc Việt (16:9 cho YouTube, có thêm dọc 9:16 / vuông 1:1).
+
+> **Bản 1.5 — app chỉ lên ý tưởng + tạo ảnh (mặc định).**
+> - Mỗi dự án có 4 khu vực: **Bài hát → Kịch bản → Duyệt ảnh → Bàn giao**.
+> - Khu **Bàn giao** có:
+>   - **gói bàn giao**: ảnh đã duyệt, prompt tiếng Anh + chỉ dẫn chuyển động tiếng Việt, nhạc cắt đúng mốc từng cảnh;
+>   - **bộ Premiere** dựng bằng ảnh đã duyệt;
+>   - **bản xem thử** ảnh tĩnh 720p.
+> - Chuyển động và dựng MV làm **ngoài app**.
+> - App **không** hát nhép, **không** giao / nhận / duyệt clip, **không** xuất MV hoàn chỉnh.
+> - Dự án cũ vẫn mở được, dữ liệu clip giữ nguyên.
+> - Quản trị bật lại cách làm 1.4 bằng `[app] clip_workflow = true` (`docs/VAN_HANH.md` mục 10.6).
+> - Tài liệu:
+>   - hướng dẫn nhân viên: [`docs/HUONG_DAN_NHAN_VIEN.md`](docs/HUONG_DAN_NHAN_VIEN.md);
+>   - báo cáo: [`docs/BAO_CAO_BAN_GIAO_1_5.md`](docs/BAO_CAO_BAN_GIAO_1_5.md).
+>
+> Các mục bên dưới mô tả lịch sử các bản 1.2–1.4. Phần hát nhép / giao clip chỉ áp dụng khi bật `clip_workflow = true`.
+
+Trước 1.5, mặc định là **MV một ca sĩ hát nhép** (ca sĩ chính hát đúng lời, đúng tốc độ bản thu gốc). Từ 1.5 loại này tên
+là **Một ca sĩ** (cảnh biểu diễn, không hát nhép); vẫn chọn được MV kể chuyện / phong cảnh như trước.
 
 **Luồng chính:** Ý tưởng + bài hát → Chọn cách kể → Chọn cảnh → Tạo và duyệt ảnh → **Xem bản dựng bằng ảnh tĩnh trên nền
 nhạc** → Làm chuyển động từ đúng ảnh đã duyệt → Chọn clip → Xuất MV (MP4 1920×1080, 24 fps, H.264/AAC) + bộ dựng Premiere.
@@ -34,7 +52,7 @@ Premiere** từ bộ dựng (cảnh chưa có clip là ảnh tĩnh, kèm ảnh g
   công cụ ngoài theo lô, chưa ghi) và chi phí / phút MV ghi rõ gồm gì.
 
 Tài liệu bản 1.4:
-- hướng dẫn cho người dựng, người làm clip, người duyệt: [`docs/HUONG_DAN_NHAN_VIEN.md`](docs/HUONG_DAN_NHAN_VIEN.md);
+- hướng dẫn cho người dựng, người làm clip, người duyệt (khi bật `clip_workflow = true`): [`docs/HUONG_DAN_NHAN_VIEN_1_4.md`](docs/HUONG_DAN_NHAN_VIEN_1_4.md);
 - báo cáo nghiệm thu: [`docs/BAO_CAO_BAN_GIAO_1_4.md`](docs/BAO_CAO_BAN_GIAO_1_4.md).
 
 - Báo cáo bàn giao và kết quả nghiệm thu: [`docs/BAO_CAO_BAN_GIAO.md`](docs/BAO_CAO_BAN_GIAO.md)
@@ -248,6 +266,7 @@ python tools/make_sample_song.py --variant short|long   # tạo lại nhạc m�
 python tools/project_fingerprint.py snapshot|diff ...    # dấu vân tay dự án: so trước / sau nâng cấp, đóng gói
 python tools/nghiem_thu_14.py ...                        # nghiệm thu 1.4 trên BẢN SAO dữ liệu (docs/VAN_HANH.md mục 10.5)
 node tools/nghiem_thu_14_giao_dien.js ...                # nghiệm thu giao diện 1.4 (Playwright)
+node tools/nghiem_thu_15_giao_dien.js ...                # kiểm tra giao diện 1.5: 4 khu, Bàn giao, không còn hát nhép
 cd backend && .venv/bin/python -m bokin.admin_cli danh-sach|tao|dat-lai-mat-khau|khoa|mo-khoa   # tài khoản từ máy chủ
 ```
 

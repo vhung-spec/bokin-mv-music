@@ -9,8 +9,9 @@ const h = (v: number | null | undefined) => (v === null || v === undefined ? '�
 const pct = (v: number | null) => (v === null || v === undefined ? '—' : `${Math.round(v * 100)}%`)
 const stat = (s: Stat) => (s.so ? `${h(s.trung_vi)} (tb ${h(s.tb)}, lâu nhất ${h(s.max)})` : 'chưa có')
 
-/** Đo lường sản xuất: giờ làm thật / giờ máy / chờ duyệt, lượt ảnh & trả sửa, chi phí ba nhóm tách riêng. */
-export default function OpsCard() {
+/** Đo lường sản xuất: giờ làm thật / giờ máy / chờ duyệt, lượt ảnh & trả sửa, chi phí ba nhóm tách riêng.
+ *  imagesOnly (1.5): app chỉ lên ý tưởng + tạo ảnh -> chỉ giờ làm, giờ máy, lượt ảnh và tiền API. */
+export default function OpsCard({ imagesOnly = false }: { imagesOnly?: boolean }) {
   const ctx = useProject()
   const auth = useAuth()
   const [o, setO] = useState<OpsReport | null>(null)
@@ -28,17 +29,17 @@ export default function OpsCard() {
         <h3 style={{ margin: 0 }}>Đo lường sản xuất</h3>
         <span className="muted small">{o.so_canh} cảnh · {(o.thoi_luong_giay / 60).toFixed(1)} phút nhạc</span>
         <span style={{ flex: 1 }} />
-        {auth.canEdit && <button className={c.chua_ghi.clip ? 'primary' : ''} onClick={() => setDlg(true)}>Ghi chi phí lô…</button>}
+        {auth.canEdit && !imagesOnly && <button className={c.chua_ghi.clip ? 'primary' : ''} onClick={() => setDlg(true)}>Ghi chi phí lô…</button>}
       </div>
 
       <h4>Thời gian</h4>
       <div className="kpis ops-kpis">
         <div><b>{h(t.gio_lam_that)}</b><span>giờ làm thật của người ({t.so_phien} phiên)</span></div>
         <div><b>{h(t.gio_may)}</b><span>giờ máy chạy tác vụ</span></div>
-        <div><b>{h(t.cho_duyet_gio.trung_vi)}</b><span>chờ duyệt clip (trung vị, {t.cho_duyet_gio.so} lượt)</span></div>
-        <div className={t.dang_cho_duyet.so ? 'amber' : ''}><b>{t.dang_cho_duyet.so}</b><span>clip đang chờ duyệt{t.dang_cho_duyet.so ? ` · lâu nhất ${h(t.dang_cho_duyet.lau_nhat_gio)}` : ''}</span></div>
+        {!imagesOnly && <div><b>{h(t.cho_duyet_gio.trung_vi)}</b><span>chờ duyệt clip (trung vị, {t.cho_duyet_gio.so} lượt)</span></div>}
+        {!imagesOnly && <div className={t.dang_cho_duyet.so ? 'amber' : ''}><b>{t.dang_cho_duyet.so}</b><span>clip đang chờ duyệt{t.dang_cho_duyet.so ? ` · lâu nhất ${h(t.dang_cho_duyet.lau_nhat_gio)}` : ''}</span></div>}
       </div>
-      <p className="muted small">Nhân viên làm clip (giao → nộp): {stat(t.lam_clip_gio)}. {Object.keys(t.theo_nguoi_phut).length > 0 &&
+      <p className="muted small">{!imagesOnly && <>Nhân viên làm clip (giao → nộp): {stat(t.lam_clip_gio)}. </>}{Object.keys(t.theo_nguoi_phut).length > 0 &&
         <>Theo người: {Object.entries(t.theo_nguoi_phut).map(([u, m]) => `${u} ${m} phút`).join(' · ')}. </>}</p>
       <details><summary className="small">Cách tính</summary><p className="muted small">{t.ghi_chu}</p></details>
 
@@ -46,27 +47,27 @@ export default function OpsCard() {
       <div className="kpis ops-kpis">
         <div><b>{l.anh_moi_canh_duyet ?? '—'}</b><span>ảnh tạo / cảnh đã duyệt ({l.anh_tao} ảnh · {l.canh_da_duyet_anh} cảnh)</span></div>
         <div><b>{l.canh_duyet_ngay_anh_dau}</b><span>cảnh duyệt ngay ảnh đầu</span></div>
-        <div className={(l.ty_le_tra_sua ?? 0) > 0.3 ? 'amber' : ''}><b>{pct(l.ty_le_tra_sua)}</b><span>clip trả sửa ({l.clip_tra_sua}/{l.clip_nop} clip nộp)</span></div>
-        <div><b>{l.canh_lam_lai_sau_giao.length}</b><span>cảnh làm lại sau khi giao</span></div>
+        {!imagesOnly && <div className={(l.ty_le_tra_sua ?? 0) > 0.3 ? 'amber' : ''}><b>{pct(l.ty_le_tra_sua)}</b><span>clip trả sửa ({l.clip_tra_sua}/{l.clip_nop} clip nộp)</span></div>}
+        {!imagesOnly && <div><b>{l.canh_lam_lai_sau_giao.length}</b><span>cảnh làm lại sau khi giao</span></div>}
       </div>
-      {l.ly_do_tra_sua.length > 0 && (
+      {!imagesOnly && l.ly_do_tra_sua.length > 0 && (
         <p className="small">Lý do trả sửa: {l.ly_do_tra_sua.map((r) => <span key={r.ma} className="tag">{r.ly_do} × {r.so}</span>)}</p>
       )}
-      {l.canh_lam_lai_sau_giao.length > 0 && (
+      {!imagesOnly && l.canh_lam_lai_sau_giao.length > 0 && (
         <p className="small muted">Làm lại: {l.canh_lam_lai_sau_giao.map((r) => {
           const n = ctx.state.scenes.findIndex((s) => s.id === r.scene_id) + 1
           return <span key={r.scene_id} className="tag">{n ? `C${String(n).padStart(2, '0')}` : 'cảnh đã xóa'} · {r.rounds} lượt · {r.ly_do}</span>
         })}</p>
       )}
 
-      <h4>Chi phí — ba nhóm tính riêng</h4>
+      <h4>{imagesOnly ? 'Chi phí trong app' : 'Chi phí — ba nhóm tính riêng'}</h4>
       <div className="ops-buckets">
         <div className="bucket">
           <span className="small muted">Tiền API trong app</span>
           <b>{money(c.tien_api.so_tien, cur)}</b>
           <span className="small muted">{c.tien_api.co_so}{c.tien_api.da_xac_minh ? ` · đã đối chiếu ${money(c.tien_api.da_xac_minh, cur)}` : ''}</span>
         </div>
-        <div className="bucket">
+        {!imagesOnly && <div className="bucket">
           <span className="small muted">Công cụ ngoài (ghi theo lô)</span>
           <b>{money(c.cong_cu_ngoai.tien + c.cong_cu_ngoai.quy_doi_tu_credit, cur)}</b>
           <span className="small muted">
@@ -74,19 +75,19 @@ export default function OpsCard() {
               `${c.cong_cu[x.tool] ?? x.tool}: ${x.lo} lô, ${x.take} take${x.credit ? `, ${x.credit} credit` : ''}${x.tien ? `, ${money(x.tien, cur)}` : ''}`).join(' · ')}
           </span>
           {unconverted.length > 0 && <span className="small warn">Credit chưa có đơn giá (không cộng vào tiền): {unconverted.map(([k, v]) => `${c.cong_cu[k] ?? k} ${v}`).join(', ')}</span>}
-        </div>
-        <div className={`bucket ${c.chua_ghi.clip ? 'amber' : ''}`}>
+        </div>}
+        {!imagesOnly && <div className={`bucket ${c.chua_ghi.clip ? 'amber' : ''}`}>
           <span className="small muted">Chưa ghi chi phí</span>
           <b>{c.chua_ghi.clip} clip</b>
           <span className="small muted">clip làm ngoài đã nộp nhưng chưa thuộc lô nào{c.credit_flow_uoc_tinh ? ` · credit Flow ước tính theo lượt: ${c.credit_flow_uoc_tinh}` : ''}</span>
-        </div>
+        </div>}
       </div>
       <div className="ops-perminute">
         <div><span className="small muted">Chi phí / phút MV (phần đã biết bằng tiền)</span> <b>{money(c.moi_phut_mv.so_tien, cur)}</b></div>
         <div className="small"><b className="ok">Gồm:</b> {c.moi_phut_mv.bao_gom.join('; ')}</div>
         <div className="small"><b className="warn">Không gồm:</b> {c.moi_phut_mv.khong_gom.join('; ')}</div>
       </div>
-      {c.lo.length > 0 && (
+      {!imagesOnly && c.lo.length > 0 && (
         <details>
           <summary className="small">Các lô đã ghi ({c.lo.length})</summary>
           <table className="table small">

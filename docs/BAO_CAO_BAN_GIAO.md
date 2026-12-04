@@ -456,7 +456,15 @@ dựng thẳng trong Premiere từ bộ dựng.
 
 Xem [`BAO_CAO_BAN_GIAO_1_4.md`](BAO_CAO_BAN_GIAO_1_4.md): thay đổi, kết quả nghiệm thu từng trường hợp trên bản sao
 "Mẹ Ơi Con Về Rồi" (dữ liệu 1.3), thông số xuất, phần thật / giả lập / còn chờ, lệnh chạy và sao lưu. Hướng dẫn thao tác:
-[`HUONG_DAN_NHAN_VIEN.md`](HUONG_DAN_NHAN_VIEN.md).
+[`HUONG_DAN_NHAN_VIEN_1_4.md`](HUONG_DAN_NHAN_VIEN_1_4.md).
 
 Từ 1.4, chi phí clip làm bằng công cụ ngoài **ghi được theo lô** (credit hoặc tiền, mã hóa đơn) trong hộp thoại **Ghi chi
 phí lô**; clip chưa ghi được báo riêng là "chưa ghi chi phí" (thay cho ghi chú ở mục 13.3).
+
+## 15. Bản 1.5 — app chỉ lên ý tưởng + tạo ảnh
+
+Xem [`BAO_CAO_BAN_GIAO_1_5.md`](BAO_CAO_BAN_GIAO_1_5.md). Mặc định từ 1.5 (`[app] clip_workflow = false`):
+- bỏ hát nhép, giao / nhận / duyệt clip và xuất MV hoàn chỉnh;
+- khu cuối của mỗi dự án là **Bàn giao**: gói ảnh + prompt + nhạc từng cảnh, bộ Premiere ảnh tĩnh, bản xem thử.
+
+Hướng dẫn thao tác: [`HUONG_DAN_NHAN_VIEN.md`](HUONG_DAN_NHAN_VIEN.md).

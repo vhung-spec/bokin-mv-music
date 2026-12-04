@@ -214,7 +214,7 @@ function TempStillDialog({ items, onClose, onGo }: { items: CheckItem[]; onClose
   )
 }
 
-function BudgetCard() {
+export function BudgetCard() {
   const ctx = useProject()
   const auth = useAuth()
   const b = ctx.state.budget
@@ -317,13 +317,14 @@ function YoutubeDialog({ e, onClose }: { e: ExportItem; onClose: () => void }) {
   )
 }
 
-function ExportCard({ e }: { e: ExportItem }) {
+export function ExportCard({ e }: { e: ExportItem }) {
   const ctx = useProject()
   const auth = useAuth()
   const [yt, setYt] = useState(false)
   const ytJobs = ctx.state.jobs.filter((j) => j.kind === 'youtube' && j.request?.export_id === e.id)
   const r = e.report || {}
-  const name = { draft: 'Bản nháp', final: 'MV hoàn chỉnh', premiere: 'Bộ dựng Premiere' }[e.kind]
+  const clipFlow = ctx.settings?.clip_workflow === true
+  const name = { draft: clipFlow ? 'Bản nháp' : 'Bản xem thử (ảnh tĩnh)', final: 'MV hoàn chỉnh', premiere: clipFlow ? 'Bộ dựng Premiere' : 'Bộ dựng Premiere (ảnh tĩnh)' }[e.kind]
   const dl = e.path ? `/download/${e.path}` : '#'
   return (
     <div className="export-card">

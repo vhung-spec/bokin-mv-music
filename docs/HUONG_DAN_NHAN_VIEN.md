@@ -1,27 +1,43 @@
-# Hướng dẫn nhân viên — BOKIN MV Studio 1.4
+# Hướng dẫn nhân viên — BOKIN MV Studio 1.5
+
+Từ bản 1.5, app **chỉ dùng để lên ý tưởng và tạo ảnh**:
+- App lo bài hát, kịch bản, chia cảnh, nhân vật, ảnh từng cảnh và duyệt toàn bài.
+- App **không** hát nhép, **không** giao / nhận / duyệt clip và **không** xuất MV hoàn chỉnh.
+- Việc làm chuyển động (ảnh → video) và dựng MV làm **ngoài app**: dùng **gói bàn giao** và **bộ Premiere ảnh tĩnh** tải ở
+  khu **Bàn giao**.
+
+> Quản trị có thể bật lại cách làm cũ (giao / nhận clip, hát nhép, xuất MV trong app). Khi đó dùng
+> [`HUONG_DAN_NHAN_VIEN_1_4.md`](HUONG_DAN_NHAN_VIEN_1_4.md).
 
 Mở app bằng Chrome hoặc Edge trên máy Windows trong mạng LAN, theo địa chỉ quản trị gửi (ví dụ `http://192.168.1.20:8000`).
 Đăng nhập bằng tài khoản được cấp. Quên mật khẩu thì báo quản trị: quản trị đặt lại trong trang **Tài khoản**, hoặc chạy
 lệnh `bokin.admin_cli` trên máy chủ (xem `docs/VAN_HANH.md` mục 10.5).
 
-Có ba vai trò:
+Có ba vai trò trong app:
 
 | Vai trò | Làm gì |
 |---|---|
-| **Người dựng** (editor) | Lên kịch bản, cảnh, ảnh; giao cảnh cho nhân viên làm clip; nhập clip nộp về; xuất MV |
-| **Người duyệt** (reviewer) | Nghe cả bài, ghi "Cần sửa"; duyệt ảnh; duyệt hoặc trả sửa clip. Không sửa nội dung |
+| **Người dựng** (editor) | Lên kịch bản, cảnh, ảnh; viết chỉ dẫn chuyển động; tải gói bàn giao và bộ Premiere |
+| **Người duyệt** (reviewer) | Nghe cả bài, ghi "Cần sửa", duyệt ảnh, chốt duyệt toàn bài. Không sửa nội dung |
 | **Quản trị** (admin) | Như người dựng, thêm tài khoản, cài đặt dịch vụ, ngân sách |
 
-Trang chủ hiện **việc đang chờ bạn**: cảnh chờ duyệt, ghi chú Cần sửa, clip trả về. Bấm vào một việc là app mở đúng khu vực.
+Người **làm chuyển động / dựng MV** làm việc ngoài app, chỉ cần gói bàn giao (mục 2).
 
-Mỗi dự án có 5 khu vực ở thanh trên: **Bài hát → Kịch bản → Duyệt ảnh → Giao clip → Xuất MV**.
+Trang chủ hiện **việc đang chờ bạn**: cảnh chưa có ảnh, ảnh chờ duyệt, ghi chú Cần sửa, chờ duyệt toàn bài, và khi đã duyệt
+xong: **"Đã duyệt toàn bài — tải gói bàn giao"**. Bấm vào một việc là app mở đúng khu vực.
+
+Mỗi dự án có 4 khu vực ở thanh trên: **Bài hát → Kịch bản → Duyệt ảnh → Bàn giao**. Đường dẫn cũ (Giao clip, Xuất MV) tự mở
+khu Bàn giao.
 
 ---
 
 ## 1. Người dựng
 
 ### 1.1 Bài hát
-- Tải bản thu (mix) và, nếu có, stem giọng ca sĩ. Dán lời có mốc (LRC) hoặc canh mốc trong app.
+- Tải bản thu (mix). Dán lời có mốc (LRC) hoặc canh mốc trong app.
+- **Cách dựng**: **Một ca sĩ** (mặc định) hoặc **Kể chuyện**.
+  - **Một ca sĩ**: cảnh có lời là cảnh ca sĩ biểu diễn (đổi góc máy, cỡ cảnh, bối cảnh). Không còn yêu cầu "thấy rõ miệng".
+  - **Phân tích giọng hát thật** / **Khớp câu theo giọng thật**: để mốc câu (và điểm cắt cảnh) rơi đúng lúc ca sĩ vào giọng.
 - **Bộ ảnh chuẩn ca sĩ**: chọn 1 ảnh **chính diện** và 1 ảnh **góc 3/4**. Hai ảnh này luôn đi đầu khi tạo ảnh cảnh có ca sĩ
   để giữ đúng mặt.
 - **Trang phục theo đoạn**: ghi trang phục cho từng đoạn (Intro, Phiên khúc, Điệp khúc…), thêm ảnh mẫu nếu có. Phần tiếng
@@ -29,6 +45,7 @@ Mỗi dự án có 5 khu vực ở thanh trên: **Bài hát → Kịch bản →
 - **Bối cảnh nền**: nơi ca sĩ đứng hát khi phương án cảnh không ghi địa điểm riêng.
 - Cảnh minh họa không người (bờ sông, căn bếp trống…) **không** bị gắn mặt ca sĩ. Bỏ ô **Cảnh có ca sĩ** trong mô tả cảnh nếu
   app đoán sai.
+- **Căn từng chữ (karaoke)**: chỉ cần khi muốn chữ karaoke trong bản xem thử.
 
 ### 1.2 Kịch bản — làm theo đúng thứ tự
 1. **① Cách kể**: chọn một trong các cách kể chuyện app gợi ý, hoặc tự viết.
@@ -49,73 +66,49 @@ Mỗi dự án có 5 khu vực ở thanh trên: **Bài hát → Kịch bản →
    - **✗ Chưa đạt** (kèm ghi chú): sửa bộ ảnh chuẩn / trang phục rồi thử lại.
 
    Chỉ bấm **Bỏ qua thử** khi đã chắc chắn.
+5. **Tab "Chỉ dẫn chuyển động"** của từng cảnh (bảng bên phải): ghi **Chủ thể / Môi trường / Máy quay** bằng tiếng Việt cho
+   người làm chuyển động. Phần này in vào gói bàn giao, kèm prompt tiếng Anh.
+   - **Giữ ảnh tĩnh có chủ đích**: cảnh không cần làm chuyển động (bộ Premiere giữ ảnh, có thể đẩy / kéo rất chậm).
+   - **Vào cảnh / Ra cảnh**: cắt thẳng hoặc mờ từ / về đen.
+   - Có nút tải riêng ảnh, đoạn nhạc và gói của **một cảnh**.
 
-### 1.3 Giao clip (nhân viên làm clip bằng công cụ ngoài)
-- Bảng có các bộ lọc:
-  - **Tất cả**
-  - **Việc của tôi**
-  - **Sẵn sàng giao**
-  - **Đã giao**
-  - **Chờ duyệt**
-  - **Cần sửa**
-  - **Nguồn đổi sau khi giao**
-- **Giao**:
-  1. Tích ô ☐ các cảnh đã duyệt ảnh, rồi bấm **Giao n cảnh…**.
-  2. Chọn người, hạn và công cụ (Flow, Kling, Hailuo, Hedra…).
-  3. Tùy chọn: kèm **ảnh cuối** (để nối động tác) hoặc **clip tham chiếu**.
+### 1.3 Bàn giao (khu vực 4)
+Làm sau khi người duyệt **chốt duyệt toàn bài**. Đầu trang hiện trạng thái duyệt, số cảnh đã duyệt ảnh và cảnh báo nếu còn
+cảnh chưa duyệt / ghi chú chưa sửa.
 
-  Mỗi lần giao là một **lượt**. Lượt giữ nguyên ảnh khung đầu, mốc, số khung và đoạn nhạc **tại lúc giao**.
-- **Dịch chỉ dẫn**: chuyển chỉ dẫn chuyển động tiếng Việt sang prompt tiếng Anh. Lời hát luôn để riêng, không dán vào prompt.
-  Bản dịch lỗi thì sửa tay ở tab **Phiếu việc & prompt**, hoặc bấm dịch lại.
-- **⇩ Tải gói**: gửi gói này cho nhân viên làm clip. Gói gồm ảnh khung đầu, nhạc / giọng đúng đoạn, phiếu việc, prompt
-  tiếng Anh và tên tệp cần đặt.
-- **⇪ Nhập clip nộp về**: kéo các tệp clip vào. App nhận ra lượt theo tên tệp (mã lượt). Tên tệp sai thì app so khung hình
-  đầu và để bạn chọn cảnh.
-- Nếu đổi ảnh hoặc dời điểm cắt **sau khi giao**, cảnh hiện ở bộ lọc **Nguồn đổi sau khi giao**. Clip nộp từ gói cũ vẫn gắn
-  đúng lượt cũ. Khi duyệt, app hỏi **Vẫn duyệt** hay trả sửa.
-- **Ghi chi phí lô**: mỗi lần nhận một lô clip, ghi công cụ, số take, số credit hoặc số tiền, kèm mã hóa đơn nếu có.
-  - Ghi lại cùng lô (cùng tệp, hoặc cùng mã hóa đơn) sẽ **không** bị cộng hai lần.
-  - Credit chỉ quy ra tiền khi có đơn giá.
-- **Timeline clip**: căn khẩu hình (dịch ±1 khung) và nối clip, như bản 1.3.
+- **⤓ Tải gói bàn giao (.zip)** — gửi cho người làm chuyển động. Gói gồm:
+  - `frames/`: ảnh đã duyệt của từng cảnh (khung đầu);
+  - `audio/`: đoạn nhạc cắt đúng mốc từng cảnh;
+  - `chuyen_dong.csv` (mở bằng Excel) và `prompts.txt`: mã cảnh, mốc trong bài, số giây, số khung @24 fps, chỉ dẫn tiếng
+    Việt, prompt tiếng Anh, lời hát;
+  - `HUONG_DAN.txt`.
 
-### 1.4 Xuất MV
-- **Kiểm tra trước khi xuất** nhóm theo việc cần làm:
-  - cảnh còn ảnh tạm;
-  - clip ngắn;
-  - ghi chú chưa sửa;
-  - …
-
-  Bản chính 1080p24 H.264/AAC. Có thêm:
-  - nháp 720p;
-  - dọc 9:16 và vuông 1:1;
-  - karaoke chữ chạy;
-  - phụ đề `.srt` cho YouTube;
-  - **bộ Premiere** (XML + media + `NOI_LAI_MEDIA.bat` để nối lại media trên Windows).
-- **Đo lường sản xuất** (cuối trang):
-  - **Thời gian**: giờ làm thật của người, giờ máy chạy, thời gian chờ duyệt clip.
-  - **Lượt làm**: số ảnh trên mỗi cảnh đã duyệt, tỷ lệ trả sửa và lý do, cảnh làm lại sau khi giao.
-  - **Chi phí**: ba nhóm tách riêng — tiền API, công cụ ngoài, clip chưa ghi chi phí.
-  - **Chi phí / phút MV**: ghi rõ **gồm** và **không gồm** những gì.
+  Gói chỉ gồm cảnh **đã duyệt ảnh** và không "giữ ảnh tĩnh".
+- **Xuất bộ dựng Premiere (ảnh tĩnh)**: XML timeline 24 fps đúng nhạc gốc, mỗi cảnh là ảnh đã duyệt đúng độ dài, kèm
+  `anh_goc/`, `chuyen_dong.csv` và `NOI_LAI_MEDIA.bat` (nối lại media trên Windows). Gửi cho người dựng MV.
+- **Xuất bản xem thử (ảnh tĩnh, 720p)**: MP4 dựng bằng ảnh theo đúng nhạc, để nghe / xem lại cả bài. **Không** phải MV
+  hoàn chỉnh. Có thể bật chữ karaoke.
+- **Tỷ lệ khung**: 16:9, 9:16 dọc hoặc 1:1 vuông, áp dụng cho bộ Premiere và bản xem thử.
+- **Bảng từng cảnh**: ảnh, mốc, số giây / số khung, chỉ dẫn chuyển động, prompt tiếng Anh (nút **Chép**), nút **⤓ Ảnh** và
+  **⤓ Nhạc** từng cảnh. Nút **Chép tất cả prompt** ở trên.
+- **Đo lường sản xuất** (cuối trang): giờ làm thật của người, giờ máy chạy, số ảnh trên mỗi cảnh đã duyệt, cảnh duyệt ngay
+  ảnh đầu, tiền API trong app. Chi phí làm chuyển động và dựng MV ngoài app **không** được tính (ghi rõ ở dòng "Không gồm").
 
 ---
 
-## 2. Người làm clip (nhân viên dùng Flow / Kling / Hailuo / Hedra…)
+## 2. Người làm chuyển động & dựng MV (ngoài app)
 
-1. Vào **Giao clip → Việc của tôi**. Nếu app chưa bật đăng nhập, chọn tên mình ở ô **Tôi là…**.
-2. Bấm **⇩ Tải gói**, giải nén. Với mỗi cảnh, đọc phần tương ứng trong `prompts.txt` (hoặc tab **Phiếu việc & prompt**):
-   - **CẦN TẠO**: cảnh cần gì; **HÁT NHÉP** nếu là cảnh hát.
-   - **DÀI**: số giây và số khung @24 fps. Clip hát phải dài **ít nhất** bằng số này, bắt đầu đúng đầu đoạn nhạc, tốc độ 1×.
-   - **GIỮ NGUYÊN**: mặt, trang phục, bối cảnh, ánh sáng.
-   - **Khung đầu**: `frames/<mã lượt>.png`.
-   - **Audio hát nhép**: `audio/<mã lượt>_giong.wav` (hoặc `_nhac.wav`).
-   - **PROMPT** (tiếng Anh): dán vào công cụ. Lời tiếng Việt chỉ để đối chiếu, **không** dán vào prompt.
-3. Làm xong, **đặt tên tệp đúng mã lượt** (`Tên tệp khi xong` trong `prompts.txt`, ví dụ `MV003_C07_imgV01_take01.mp4`)
-   rồi nộp lại cho người dựng, hoặc tự nhập ở **⇪ Nhập clip nộp về** nếu được cấp quyền.
-4. Bị **trả sửa**: cảnh hiện ở **Cần sửa**. Phiếu việc lượt mới có dòng **↩ Trả sửa lượt N: lý do — ghi chú (mốc mm:ss)**.
-   - Tải **gói mới**: mã lượt mới (take02…); mốc có thể đã đổi.
-   - Làm lại theo ghi chú và nộp bằng **tên tệp mới**.
-   - Clip làm từ gói cũ vẫn được nhận, nhưng sẽ bị báo "nguồn đã đổi".
-5. Ghi lại số credit / tiền đã dùng cho mỗi lô và gửi người dựng để ghi **chi phí lô**.
+1. Nhận **gói bàn giao** (.zip) từ người dựng, giải nén. Đọc `HUONG_DAN.txt`.
+2. Với mỗi cảnh (một dòng trong `chuyen_dong.csv` / một mục trong `prompts.txt`):
+   - dùng ảnh `frames/...` làm **khung đầu** (image-to-video) trong công cụ quen dùng (Google Flow, Kling, Runway, Hailuo…);
+   - dán **PROMPT** tiếng Anh. Lời tiếng Việt chỉ để đối chiếu, **không** dán vào prompt;
+   - làm **đủ số giây** ở cột `can_giay` (dài hơn cũng được, cắt khi dựng);
+   - nên đặt tên clip theo cột `ten_tep_tai_ve`, bản khác thì tăng số take.
+3. Mở **bộ Premiere** (người dựng xuất ở khu Bàn giao). Nếu Premiere báo thiếu media, chạy `NOI_LAI_MEDIA.bat` trong thư mục
+   bộ dựng rồi mở lại.
+4. Thay từng ảnh tĩnh bằng clip của mình (**Replace Footage**), đặt clip ở đúng đầu cảnh, giữ điểm vào / ra của cảnh.
+5. Luôn dùng **nhạc gốc** trên timeline. Bỏ âm thanh do công cụ làm clip tự sinh.
+6. Cần đổi ảnh / chỉ dẫn: báo người dựng sửa trong app rồi tải gói mới (gói luôn lấy ảnh và prompt hiện tại).
 
 ---
 
@@ -123,30 +116,17 @@ Mỗi dự án có 5 khu vực ở thanh trên: **Bài hát → Kịch bản →
 
 ### 3.1 Duyệt toàn bài (khu vực Duyệt ảnh)
 - Bấm **▶ Xem cả bài** (phát từ đầu đến cuối bằng ảnh tĩnh, khung bên phải đi theo cảnh đang phát). Thấy chỗ chưa ổn thì bấm **⚑ Cần sửa** (phím **C**). App chốt **đúng cảnh và mốc** lúc bấm.
-  - Chọn nhóm lỗi để lưu ngay, nhạc vẫn chạy: **Sai trang phục, Lặp góc máy, Điểm cắt chưa đẹp, Khẩu hình chưa khớp,
-    Sai mặt / nhân vật, Ảnh chưa đạt…**
+  - Chọn nhóm lỗi để lưu ngay, nhạc vẫn chạy: **Sai trang phục, Lặp góc máy, Điểm cắt chưa đẹp, Sai mặt / nhân vật, Ảnh
+    chưa đạt, Khác**.
   - Muốn ghi thêm thì gõ vào ô ghi chú rồi bấm **Lưu & phát tiếp**.
 - Tab **Duyệt cảnh**: so sánh các phiên bản, bấm **✓ Duyệt ảnh vN & sang cảnh sau**.
 - Tab **Cần sửa (n)**:
   - Bấm **▶ mm:ss** để nghe lại từ trước mốc 1,5 giây.
   - Người dựng bấm **Sửa cảnh này**: trình phát về đúng mốc, mở phần sửa.
   - Sửa xong bấm **✓ Đã sửa**. Tích **Hiện cả ghi chú đã sửa** để xem lại các ghi chú cũ.
-- Tab **Đổi sau duyệt**: cảnh đổi ảnh / điểm cắt sau khi bạn đã duyệt, cần xem lại.
-- Nghe hết bài rồi bấm **Chốt duyệt toàn bài…**: **Duyệt** hoặc **Cần sửa**.
-
-### 3.2 Duyệt clip (khu vực Giao clip → Chờ duyệt)
-1. Bấm vào một dòng để mở bảng bên phải, tab **Xem / duyệt clip**.
-2. Cảnh hát nhép: dùng **Nghe lặp (1×)** — **⟲ Đầu câu, ⟲ Cuối câu, ⟲ Chữ ngân, ⟲ Qua điểm nối, ⟲ Cả cảnh**. Luôn nghe ở
-   tốc độ 1×.
-3. Vạch **đỏ sọc** ngay trên khung xem kèm dòng "⚠ Clip ngắn hơn cảnh…": clip **ngắn hơn cảnh** (ghi số giây thiếu và
-   đoạn nào). Nếu phần thiếu rơi vào lúc đang hát, trả sửa với lý do **Clip thiếu đoạn hát**. Nút Duyệt / Trả sửa luôn nằm
-   ở đáy bảng, không cần cuộn (kể cả màn hình 1366×768).
-4. Quyết định:
-   - **✓ Duyệt clip lượt N**: clip thành clip đang dùng của cảnh.
-   - **↩ Trả sửa tại mm:ss…**: chọn lý do, ghi chú, hạn mới, rồi bấm **Trả sửa & giao lượt mới**. App ghi mốc đang xem và tự
-     mở lượt mới cho cùng người.
-5. Hai người cùng duyệt một clip: người bấm sau thấy thông báo **ai đã duyệt / trả sửa lúc nào**, và bảng tự tải lại. Không
-   có thao tác nào bị ghi đè.
+- Tab **Đổi sau duyệt**: cảnh đổi ảnh / điểm cắt sau khi bạn đã duyệt, cần xem lại trước khi bàn giao.
+- Nghe hết bài rồi bấm **Chốt duyệt toàn bài…**: **Duyệt** hoặc **Cần sửa**. Duyệt xong, người dựng thấy việc "tải gói
+  bàn giao" ở trang chủ.
 
 ---
 
@@ -154,5 +134,6 @@ Mỗi dự án có 5 khu vực ở thanh trên: **Bài hát → Kịch bản →
 - App tự lưu. Đóng tab giữa chừng không mất việc.
 - Các tác vụ tốn phí (tạo ảnh AI…) đều có **khóa chống trùng**: bấm lại hoặc mất mạng giữa chừng cũng không gửi hai lần.
   Tác vụ bị ngắt đúng lúc gửi chuyển sang **Chờ đối soát**; báo quản trị kiểm tra trước khi chạy lại.
-- Video AI trong app **tắt mặc định**: clip do nhân viên làm bằng công cụ ngoài.
+- Dự án làm ở bản 1.4 (đã có clip, có cảnh hát nhép) vẫn mở bình thường. Clip cũ vẫn lưu trong dự án nhưng app chỉ hiện ảnh;
+  gói `.bokin.zip` (nút **Đóng gói**) vẫn mang theo đủ dữ liệu cũ.
 - Cỡ màn hình đã thử: 1366×768, 1536×864, 1920×1080 (Chrome / Edge).

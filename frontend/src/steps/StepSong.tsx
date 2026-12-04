@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, newKey } from '../api'
 import Timeline from '../components/Timeline'
 import SingerPanel from '../components/SingerPanel'
-import { useProject } from '../project'
+import { clipOn, useProject } from '../project'
 import { ERAS, GENRES, MV_TYPES, REGIONS, STYLES } from '../pages/Home'
 import type { LyricLine } from '../types'
 import { AutoField, fmt, parseTime, usePlayback } from '../util'
@@ -19,6 +19,9 @@ export default function StepSong() {
   const [tap, setTap] = useState<number | null>(null) // chỉ số câu đang chờ chạm
   const [wtap, setWtap] = useState<{ line: number; word: number; times: number[] } | null>(null) // chạm nhịp từng chữ
   const vocalRef = useRef<HTMLInputElement>(null)
+  const clip = clipOn(ctx.settings)  // 1.5: tắt = không hát nhép -> ẩn công cụ stem giọng
+  // dự án cũ "Một ca sĩ hát nhép" hiện là "Một ca sĩ" (dữ liệu không đổi cho tới khi người dựng chọn lại)
+  const mvType = !clip && b.mv_type === 'Một ca sĩ hát nhép' ? 'Một ca sĩ' : b.mv_type
   const st = (p.settings || {}) as any
   const factor = st.tempo_factor ?? 1
   const setBeat = (patch: object) => ctx.run(api.patchProject(ctx.pid, { settings: patch }), 'Đã chỉnh nhịp')
@@ -107,7 +110,7 @@ export default function StepSong() {
         </div>
         <label>Ý tưởng<AutoField value={b.idea ?? ''} onSave={setBrief('idea')} multiline rows={2} /></label>
         <div className="grid3">
-          <label>Loại MV<select value={b.mv_type} onChange={(e) => setBrief('mv_type')(e.target.value)}>{MV_TYPES.map((g) => <option key={g}>{g}</option>)}</select></label>
+          <label>Loại MV<select value={mvType} onChange={(e) => setBrief('mv_type')(e.target.value)}>{[...MV_TYPES, ...(mvType && !MV_TYPES.includes(mvType) ? [mvType] : [])].map((g) => <option key={g}>{g}</option>)}</select></label>
           <label>Vùng miền<select value={b.region} onChange={(e) => setBrief('region')(e.target.value)}>{REGIONS.map((g) => <option key={g}>{g}</option>)}</select></label>
           <label>Thời kỳ<select value={b.era} onChange={(e) => setBrief('era')(e.target.value)}>{ERAS.map((g) => <option key={g}>{g}</option>)}</select></label>
         </div>
@@ -158,7 +161,7 @@ export default function StepSong() {
                   {(factor !== 1 || st.downbeat_anchor != null) && <button className="small ghost" onClick={() => setBeat({ tempo_factor: 1, downbeat_anchor: null })}>Bỏ chỉnh nhịp</button>}
                 </div>
               </details>
-              <details className="tool-group" open={!!p.audio.vocal_filename && !p.audio.vocal_check?.ok}>
+              {clip && <details className="tool-group" open={!!p.audio.vocal_filename && !p.audio.vocal_check?.ok}>
                 <summary>🎤 Căn stem giọng {p.audio.vocal_filename ? (p.audio.vocal_check?.ok ? <span className="tag green">khớp</span> : <span className="tag amber">cần kiểm tra</span>) : <span className="muted small">chưa có</span>}</summary>
                 <div className="gen-row">
                   <button className="small" onClick={() => vocalRef.current?.click()} title="Stem giọng chính của CHÍNH bản thu này (cùng độ dài, cùng mốc). App kiểm tra khớp trước khi dùng điều khiển môi.">{p.audio.vocal_filename ? 'Đổi stem giọng…' : 'Tải stem giọng chính…'}</button>
@@ -166,9 +169,9 @@ export default function StepSong() {
                   {p.audio.vocal_check && !p.audio.vocal_check.ok && <button className="small" onClick={() => ctx.run(api.vocalFix(ctx.pid), 'Đã căn stem theo bản phối')}>Căn stem tự động (dịch {p.audio.vocal_check.offset_ms.toFixed(0)} ms)</button>}
                   {p.audio.vocal_check && <span className={`small ${p.audio.vocal_check.ok ? 'ok' : 'warn'}`}>{p.audio.vocal_check.message}</span>}
                 </div>
-              </details>
+              </details>}
               <details className="tool-group">
-                <summary>Aa Căn từng chữ <span className="muted small">(karaoke, hát nhép)</span></summary>
+                <summary>Aa Căn từng chữ <span className="muted small">{clip ? '(karaoke, hát nhép)' : '(karaoke)'}</span></summary>
                 <div className="gen-row">
                   {lines.length > 0 && <button className="small" onClick={() => startWordTap(0)} title="Chạm Enter đúng lúc từng chữ bắt đầu">Chạm nhịp từng chữ từ câu đầu</button>}
                   {lines.length > 0 && (
@@ -180,7 +183,7 @@ export default function StepSong() {
                   <span className="muted small">Mỗi câu cũng có nút "từng chữ" trong bảng lời.</span>
                 </div>
               </details>
-              <input ref={vocalRef} type="file" accept="audio/*" hidden onChange={(e) => e.target.files?.[0] && ctx.run(api.uploadVocal(ctx.pid, e.target.files[0]), 'Đã thêm giọng hát tách')} />
+              {clip && <input ref={vocalRef} type="file" accept="audio/*" hidden onChange={(e) => e.target.files?.[0] && ctx.run(api.uploadVocal(ctx.pid, e.target.files[0]), 'Đã thêm giọng hát tách')} />}
             </div>
             <Timeline mode="lyrics" onLineDrag={(id, t) => setLineTime(id, t)} />
             <p className="muted small">Kéo câu hát trên timeline để chỉnh mốc. Vạch dài là phách mạnh, vạch ngắn là phách.</p>

@@ -17,6 +17,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 DEFAULTS: dict[str, Any] = {
     "server": {"host": "0.0.0.0", "port": 8000, "data_dir": "data"},
+    # 1.5: app chỉ lên ý tưởng + tạo ảnh (mặc định). true = như bản 1.4: hát nhép, giao / nhận / duyệt clip, xuất MV có clip.
+    "app": {"clip_workflow": False},
     "export": {"width": 1920, "height": 1080, "fps": 24, "crf": 18, "preset": "medium", "audio_bitrate": "192k",
                "draft_width": 1280, "draft_height": 720, "draft_crf": 24, "draft_preset": "veryfast"},
     "script": {

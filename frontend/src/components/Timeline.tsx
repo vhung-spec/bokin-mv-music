@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
-import { sceneStatus, useProject } from '../project'
+import { clipOn, sceneStatus, useProject } from '../project'
 import type { LyricLine } from '../types'
 import { fmt, usePlayback } from '../util'
 
@@ -183,7 +183,7 @@ export default function Timeline({ mode, onLineDrag, height }: { mode: 'lyrics' 
               {scenes.map((s, i) => {
                 const start = drag?.kind === 'cut' && i > 0 && scenes[i - 1].id === drag.id ? drag.t : s.start
                 const end = drag?.kind === 'cut' && drag.id === s.id ? drag.t : s.end
-                const st = sceneStatus(s)
+                const st = sceneStatus(s, clipOn(ctx.settings))
                 return (
                   <div
                     key={s.id}

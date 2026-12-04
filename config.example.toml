@@ -4,6 +4,12 @@
 # khóa đặt trong biến môi trường (tên biến khai báo bằng api_key_env).
 # =====================================================================
 
+[app]
+# Bản 1.5: app chỉ dùng để LÊN Ý TƯỞNG + TẠO ẢNH (kịch bản, cảnh, nhân vật, ảnh, duyệt toàn bài) rồi tải GÓI BÀN GIAO
+# (ảnh đã duyệt + prompt + nhạc từng cảnh) và BỘ PREMIERE dựng bằng ảnh tĩnh. Đã bỏ hát nhép, giao / nhận / duyệt clip
+# và xuất MV có clip. Đặt true để bật lại cách làm của bản 1.4 (dữ liệu cũ vẫn còn nguyên); khởi động lại web + worker.
+clip_workflow = false
+
 [server]
 host = "0.0.0.0"        # 0.0.0.0 để máy Windows trong mạng LAN mở được
 port = 8000

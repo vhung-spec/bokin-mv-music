@@ -454,6 +454,16 @@ Sau nâng cấp: mở trang **Cài đặt dịch vụ** xem trạng thái ba d�
 - `config.example.toml` có thêm `[pricing.credit_unit_price]` (tùy chọn).
 - Nên chạy nghiệm thu trên bản sao trước (mục 10.5).
 
+**Lên 1.5 từ 1.4:**
+- Không đổi CSDL, không cần bước chuyển đổi. Dữ liệu 1.4 (lượt giao, clip, chi phí lô, cờ hát nhép) giữ nguyên.
+- Mặc định app **chỉ lên ý tưởng + tạo ảnh** (`[app] clip_workflow = false`): khu Giao clip / Xuất MV thay bằng khu
+  **Bàn giao**. Muốn giữ cách làm 1.4, thêm vào `config.toml` rồi khởi động lại web + worker:
+  ```toml
+  [app]
+  clip_workflow = true
+  ```
+- Chi tiết: mục 10.6.
+
 **Quay lui**: tắt app → `git checkout <commit-cũ>` (cũng ghi trong `BACKUP_INFO.json` của bản sao lưu) → cài lại
 requirements → nếu bản mới đã đổi CSDL hoặc có lỗi dữ liệu, khôi phục bản sao lưu vừa tạo ở bước 1 → bật app. Docker:
 `git checkout <commit-cũ> && docker compose up -d --build`.
@@ -678,7 +688,7 @@ công cụ của mình và tự điều chỉnh.
 
 ### 10.5 Bản 1.4: giao clip theo lượt, tài khoản, chi phí lô, nghiệm thu trên bản sao
 
-Hướng dẫn thao tác cho từng vai trò: `docs/HUONG_DAN_NHAN_VIEN.md`. Báo cáo nghiệm thu: `docs/BAO_CAO_BAN_GIAO_1_4.md`.
+Hướng dẫn thao tác cho từng vai trò (cách làm 1.4): `docs/HUONG_DAN_NHAN_VIEN_1_4.md`. Báo cáo nghiệm thu: `docs/BAO_CAO_BAN_GIAO_1_4.md`.
 
 **Dữ liệu mới:**
 - Bảng `assignments` (lượt giao) và `tool_presets` (preset công cụ).
@@ -733,6 +743,47 @@ node tools/nghiem_thu_14_giao_dien.js http://127.0.0.1:8041 chuan_bi.json <thư 
 ```
 Kịch bản tạo 3 tài khoản thử: `lan` (làm clip), `duyet1`, `duyet2` (người duyệt). Kết quả ghi JSON từng trường hợp; phần
 giả lập được đánh dấu `gia_lap`.
+
+### 10.6 Bản 1.5: app chỉ lên ý tưởng + tạo ảnh (`[app] clip_workflow`)
+
+Từ 1.5, mặc định app dừng ở **ảnh đã duyệt**. Hướng dẫn nhân viên: `docs/HUONG_DAN_NHAN_VIEN.md`. Báo cáo:
+`docs/BAO_CAO_BAN_GIAO_1_5.md`.
+
+```toml
+[app]
+clip_workflow = false   # mặc định 1.5: chỉ ý tưởng + ảnh. true = cách làm 1.4 (hát nhép, giao / nhận / duyệt clip, xuất MV)
+```
+Đổi giá trị xong thì khởi động lại **cả web và worker**. Trang **Cài đặt dịch vụ** có thẻ **Phạm vi app** cho biết đang ở
+chế độ nào.
+
+**Khi `false` (mặc định):**
+- Mỗi dự án có 4 khu: Bài hát → Kịch bản → Duyệt ảnh → **Bàn giao**. Đường dẫn cũ `…/giao-viec`, `…/xuat`, `…/chuyen-dong`
+  mở khu Bàn giao.
+- Khu Bàn giao có:
+  - **gói bàn giao** `<mã>_<tên>_ban_giao.zip`: ảnh đã duyệt, nhạc cắt đúng mốc từng cảnh, `chuyen_dong.csv`, `prompts.txt`,
+    `HUONG_DAN.txt`. Không còn giọng tách, cột hát nhép, mã lượt / người phụ trách / hạn;
+  - **bộ Premiere** dựng bằng **ảnh đã duyệt** (kể cả dự án 1.4 đã có clip: clip cũ không đưa vào bộ dựng);
+  - **bản xem thử** 720p bằng ảnh tĩnh (có thể kèm karaoke);
+  - đo lường: giờ làm, giờ máy, lượt ảnh, tiền API.
+- Máy chủ **từ chối (400)**, không tạo tác vụ nào, với:
+  - giao / nhận / duyệt / trả sửa clip, phiếu việc, gói lượt giao, ghi chi phí lô;
+  - tải / kiểm tra / căn stem giọng; nhập clip (kể cả nhập từ Flow chế độ video), tải clip, duyệt clip;
+  - mọi thao tác hát nhép (kiểm tra, dịch khung, tách ở chỗ nghỉ, cắt theo clip, nối tiếp clip);
+  - xuất **MV hoàn chỉnh** (`kind = final`).
+- Chia đoạn không còn đánh dấu cảnh hát nhép. Gợi ý cảnh "Một ca sĩ" không còn buộc thấy rõ miệng / khẩu hình.
+- Loại MV mới tên **"Một ca sĩ"**. Dự án cũ "Một ca sĩ hát nhép" vẫn là chế độ một ca sĩ; khi gửi cho model viết kịch bản,
+  app gọi là "Một ca sĩ".
+
+**Dự án cũ (1.4):** mở bình thường. Clip, lượt giao, đánh giá khẩu hình, chi phí lô vẫn nằm trong CSDL và trong gói
+`.bokin.zip`, chỉ không hiện trên giao diện. Bật lại `clip_workflow = true` là thấy đủ như cũ.
+
+**Kiểm tra giao diện sau khi nâng cấp** (Playwright + Chromium, chạy trên bản sao dữ liệu, tắt đăng nhập):
+```bash
+node tools/nghiem_thu_15_giao_dien.js http://127.0.0.1:8051 pj_xxx <thư mục ảnh> ket_qua.json
+```
+Bấm **Xuất bộ dựng Premiere** một lần (ghi thêm một bản xuất vào dự án), nên chỉ chạy trên bản sao.
+
+---
 
 ## 11. Xử lý sự cố
 

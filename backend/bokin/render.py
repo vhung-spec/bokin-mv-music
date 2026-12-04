@@ -354,6 +354,8 @@ def premiere_package(rows: list[dict], audio_path: Path | None, out_dir: Path, f
                         f"{r['tl_out'] - r['tl_in']:.3f}", r.get("fit", ""), r.get("lyrics", ""),
                         r.get("lipsync_offset", "")])
     (out_dir / "timeline_premiere.xml").write_text(_xmeml(rows, audio_path, out_dir, fps, title), encoding="utf-8")
+    from .config import get_settings
+    lip = bool(get_settings().get("app", "clip_workflow", default=False))  # 1.5 mặc định: không còn hát nhép
     (out_dir / "HUONG_DAN.txt").write_text(
         "BỘ DỰNG TIẾP TRONG PREMIERE PRO\n"
         "================================\n"
@@ -362,17 +364,25 @@ def premiere_package(rows: list[dict], audio_path: Path | None, out_dir: Path, f
         "   chọn Link Media và trỏ tới thư mục này).\n"
         "   Hoặc import toàn bộ file media và đặt theo cột timeline_vao_tc/timeline_ra_tc trong timeline.csv.\n"
         f"3. Thông số: {fps} fps, 1920x1080. Nhạc gốc là 00_nhac_goc.* đặt tại 00:00:00:00.\n"
-        "4. Clip đã bỏ tiếng do model tự sinh. Cột nguon_vao/nguon_ra là đoạn trích trong clip gốc;\n"
-        "   cột xu_ly_do_dai cho biết cảnh dùng 'giữ khung cuối' hay 'làm chậm' khi clip ngắn hơn cảnh.\n"
-        "5. Cảnh hát nhép: clip bắt đầu đúng mốc đầu cảnh, tốc độ 100%. Cột hat_nhep_dich_khung = số khung đã dịch\n"
-        "   (+ hình vào muộn, - bỏ khung đầu). Không đổi tốc độ clip hát nhép khi chỉnh trong Premiere.\n"
+        + ("4. Clip đã bỏ tiếng do model tự sinh. Cột nguon_vao/nguon_ra là đoạn trích trong clip gốc;\n"
+           "   cột xu_ly_do_dai cho biết cảnh dùng 'giữ khung cuối' hay 'làm chậm' khi clip ngắn hơn cảnh.\n" if lip else
+           "4. Mỗi cảnh là ẢNH ĐÃ DUYỆT, đúng độ dài cảnh (loai = image trong timeline.csv). App không nhận clip về:\n"
+           "   làm chuyển động bằng công cụ của bạn rồi thay ảnh như mục 7. Luôn dùng nhạc gốc, bỏ tiếng của clip.\n")
+        + ("5. Cảnh hát nhép: clip bắt đầu đúng mốc đầu cảnh, tốc độ 100%. Cột hat_nhep_dich_khung = số khung đã dịch\n"
+           "   (+ hình vào muộn, - bỏ khung đầu). Không đổi tốc độ clip hát nhép khi chỉnh trong Premiere.\n" if lip else
+           "5. Mỗi cảnh trên timeline đã đúng điểm vào / ra theo nhạc: thay clip thì giữ nguyên điểm vào / ra để không lệch\n"
+           "   nhạc (clip dài hơn thì cắt bớt đuôi).\n") +
         "6. Mở ở máy Windows khác: bấm đúp NOI_LAI_MEDIA.bat (trong thư mục đã giải nén) -> tạo\n"
         "   timeline_premiere_may_nay.xml trỏ tới media ngay trong thư mục này; import tệp đó thay cho timeline_premiere.xml.\n"
         "   Vẫn báo thiếu media: chọn Locate/Link Media, trỏ tới một tệp trong thư mục này, Premiere tự nối các tệp còn lại.\n"
-        "7. Tự làm chuyển động ngay trong Premiere: cảnh chưa có clip là ẢNH TĨNH (loai = image trong timeline.csv).\n"
-        "   Ảnh gốc đã duyệt của mọi cảnh nằm trong anh_goc/ (tên tệp = mã lượt), chỉ dẫn chuyển động + cảnh nào hát nhép\n"
-        "   trong chuyen_dong.csv. Làm clip bằng công cụ của bạn rồi thay ảnh tĩnh: chuột phải > Replace With Clip /\n"
-        "   Replace Footage; clip đặt ở đúng đầu cảnh, cảnh hát nhép để tốc độ 100%.\n",
+        + ("7. Tự làm chuyển động ngay trong Premiere: cảnh chưa có clip là ẢNH TĨNH (loai = image trong timeline.csv).\n" if lip
+           else "7. Thay ảnh bằng clip tự làm (gói bàn giao ở khu Bàn giao có khung đầu, đoạn nhạc và prompt từng cảnh).\n")
+        + ("   Ảnh gốc đã duyệt của mọi cảnh nằm trong anh_goc/ (tên tệp = mã lượt), chỉ dẫn chuyển động + cảnh nào hát nhép\n"
+           "   trong chuyen_dong.csv. Làm clip bằng công cụ của bạn rồi thay ảnh tĩnh: chuột phải > Replace With Clip /\n"
+           "   Replace Footage; clip đặt ở đúng đầu cảnh, cảnh hát nhép để tốc độ 100%.\n" if lip else
+           "   Ảnh gốc đã duyệt của mọi cảnh nằm trong anh_goc/, chỉ dẫn chuyển động + prompt tiếng Anh trong\n"
+           "   chuyen_dong.csv. Làm clip bằng công cụ của bạn rồi thay ảnh tĩnh: chuột phải > Replace With Clip /\n"
+           "   Replace Footage; clip đặt ở đúng đầu cảnh.\n"),
         encoding="utf-8")
     (out_dir / "noi_lai_media_windows.ps1").write_text(RELINK_PS1, encoding="ascii", newline="\r\n")
     (out_dir / "NOI_LAI_MEDIA.bat").write_text(RELINK_BAT, encoding="ascii", newline="\r\n")

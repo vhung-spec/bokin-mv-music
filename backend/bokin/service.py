@@ -50,6 +50,12 @@ class Conflict(Exception):
 # =================================================================== chế độ dựng
 
 SINGER_TYPE = "Một ca sĩ hát nhép"
+SINGER_TYPES = (SINGER_TYPE, "Một ca sĩ")  # 1.5: app không hát nhép -> loại MV mới tên "Một ca sĩ"; tên cũ vẫn nhận
+
+
+def singer_type() -> str:
+    """Tên loại MV một ca sĩ mặc định cho dự án mới (theo cấu hình [app] clip_workflow)."""
+    return SINGER_TYPE if clip_workflow() else SINGER_TYPES[1]
 SINGER_KEY = "ca_si"
 MODES = ("singer", "story")
 
@@ -59,7 +65,7 @@ def project_mode(p: dict) -> str:
     m = (p.get("settings") or {}).get("mode")
     if m in MODES:
         return m
-    return "singer" if (p.get("brief") or {}).get("mv_type") == SINGER_TYPE else "story"
+    return "singer" if (p.get("brief") or {}).get("mv_type") in SINGER_TYPES else "story"
 
 
 def singer_info(p: dict) -> dict:
@@ -75,10 +81,10 @@ def D():
 def create_project(name: str, brief: dict | None = None) -> dict:
     pid = new_id("pj")
     storage.project_dir(pid)
-    b = {"title": name, "idea": "", "genre": "Bolero", "mv_type": SINGER_TYPE, "setting": "", "region": "",
+    b = {"title": name, "idea": "", "genre": "Bolero", "mv_type": singer_type(), "setting": "", "region": "",
          "era": "", "visual_style": "Điện ảnh chân thực, màu phim ấm", "notes": ""}
     b.update({k: v for k, v in (brief or {}).items() if v is not None})
-    mode = "singer" if b.get("mv_type") == SINGER_TYPE else "story"
+    mode = "singer" if b.get("mv_type") in SINGER_TYPES else "story"
     D().insert("projects", {"id": pid, "name": name or b.get("title") or "MV mới", "brief": b, "audio": None,
                             "lyrics": {"lines": [], "format": None, "raw": ""}, "story": {"options": [], "chosen": None},
                             "bible": {}, "settings": {"fps": 24, "mode": mode}, "created_at": now(), "updated_at": now()})
@@ -131,7 +137,7 @@ def update_project(pid: str, patch: dict) -> dict:
         vals["settings"] = {**p["settings"], **(patch["settings"] or {})}
     if (patch.get("brief") or {}).get("mv_type") and not (patch.get("settings") or {}).get("mode"):
         vals["settings"] = {**vals.get("settings", p["settings"]),
-                            "mode": "singer" if patch["brief"]["mv_type"] == SINGER_TYPE else "story"}
+                            "mode": "singer" if patch["brief"]["mv_type"] in SINGER_TYPES else "story"}
     if vals:
         vals["updated_at"] = now()
         D().update("projects", pid, vals)
@@ -351,7 +357,7 @@ def classify_section(p: dict, start: float, end: float) -> str:
 def apply_sections(pid: str) -> list[dict]:
     """Đánh dấu cảnh hát / nhạc dạo (giữ lựa chọn người dựng đã sửa tay)."""
     p = get_project(pid)
-    singer = project_mode(p) == "singer"
+    singer = project_mode(p) == "singer" and clip_workflow()  # 1.5 mặc định: không đánh dấu hát nhép
     for s in alive_scenes(pid):
         d = dict(s["data"])
         if d.get("section_manual"):
@@ -986,6 +992,21 @@ def app_video_generation() -> bool:
 def _require_app_video() -> None:
     if not app_video_generation():
         raise BadRequest(APP_VIDEO_OFF_MSG)
+
+
+CLIP_OFF_MSG = ("App chỉ dùng để lên ý tưởng và tạo ảnh: đã bỏ hát nhép, giao / nhận / duyệt clip và xuất MV có clip. "
+                "Dùng gói bàn giao và bộ Premiere (ảnh tĩnh) ở khu Bàn giao. "
+                "Quản trị bật lại cách làm cũ bằng [app] clip_workflow = true trong config.toml.")
+
+
+def clip_workflow() -> bool:
+    """1.5: mặc định KHÔNG — app dừng ở ảnh đã duyệt + gói bàn giao. true = luồng clip / hát nhép như bản 1.4."""
+    return bool(get_settings().get("app", "clip_workflow", default=False))
+
+
+def require_clip_workflow() -> None:
+    if not clip_workflow():
+        raise BadRequest(CLIP_OFF_MSG)
 
 
 def request_images(pid: str, sid: str, provider: str | None, count: int, idem: str, prompt: str | None = None,
@@ -1761,7 +1782,8 @@ def handle_script_job(ctx: JobContext) -> dict:
 
         kw = dict(n=int(prm.get("n", 3)), feedback=prm.get("feedback", ""), seed=int(time.time()), all_segments=segs_all)
         if project_mode(p) == "singer":
-            p = {**p, "brief": {**p["brief"], "_mode": "singer", "_singer": singer_info(p).get("name") or "ca sĩ"}}
+            p = {**p, "brief": {**p["brief"], "_mode": "singer", "_singer": singer_info(p).get("name") or "ca sĩ",
+                                "_lipsync": clip_workflow()}}
         if hasattr(prov, "chunk"):
             kw["progress"] = ctx.progress
             kw["on_chunk"] = persist
@@ -1853,7 +1875,8 @@ def build_export_plan(pid: str, kind: str, aspect: str = "16:9") -> tuple[list[r
         entry = {"index": i, "scene_id": s["id"], "frames": n, "start_frame": f0, "end_frame": f1,
                  "image_id": im["id"] if im else None, "image_version": im["version"] if im else None,
                  "clip_id": None, "clip_version": None, "kind": "black"}
-        use_clip = kind == "final" and clip is not None and not data.get("hold_still")
+        # 1.5: app chỉ ý tưởng + ảnh -> bộ Premiere luôn dựng bằng ảnh đã duyệt (clip cũ của dự án 1.4 không dùng)
+        use_clip = kind == "final" and clip_workflow() and clip is not None and not data.get("hold_still")
         if use_clip:
             if im and clip.get("image_id") and clip["image_id"] != s.get("approved_image_id"):
                 warnings.append(f"Cảnh {i:02d}: clip v{clip['version']} thuộc ảnh trước")
@@ -1923,6 +1946,9 @@ def request_export(pid: str, kind: str, idem: str, aspect: str = "16:9", karaoke
                    temp_ack: list[str] | None = None, by: str | None = None) -> dict:
     if kind not in ("draft", "final", "premiere"):
         raise BadRequest("Loại xuất không hợp lệ")
+    if kind == "final" and not clip_workflow():
+        raise BadRequest("App không xuất MV hoàn chỉnh nữa: xuất bản xem thử (ảnh tĩnh) hoặc bộ Premiere để dựng MV. "
+                         "Quản trị bật lại cách làm cũ bằng [app] clip_workflow = true trong config.toml.")
     if aspect not in ASPECTS:
         raise BadRequest("Tỷ lệ khung không hỗ trợ")
     p = get_project(pid)

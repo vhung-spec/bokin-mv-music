@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { api, onSaveStatus, saveStatus } from '../api'
-import { ACTIVE, Ctx, type ProjectCtx } from '../project'
+import { ACTIVE, Ctx, clipOn, type ProjectCtx } from '../project'
 import type { ProjectState, Settings } from '../types'
 import { PlaybackProvider, usePlayback, useToast } from '../util'
 import StepSong from '../steps/StepSong'
@@ -10,24 +10,33 @@ import ReviewArea from '../editor/ReviewArea'
 import AssignArea from '../editor/AssignArea'
 import ArcPanel from '../editor/ArcPanel'
 import StepExport from '../steps/StepExport'
+import StepHandoff from '../steps/StepHandoff'
 import JobsPanel from '../components/JobsPanel'
 import CommentsPanel from '../components/CommentsPanel'
 import { UserMenu, useAuth } from '../auth'
 
 /** 1.4: 7 bước cũ gom thành 5 khu vực. Đường dẫn cũ (#/p/…/canh, /anh, /xem-thu, /chuyen-dong…) vẫn mở đúng chỗ. */
-export const AREAS = [
+export const AREAS_CLIP = [
   { key: 'bai-hat', n: 1, label: 'Bài hát & ca sĩ', short: 'Bài hát', old: 'B1' },
   { key: 'kich-ban', n: 2, label: 'Kịch bản & phân cảnh', short: 'Kịch bản', old: 'B2–B3' },
   { key: 'duyet', n: 3, label: 'Ảnh & duyệt toàn bài', short: 'Duyệt ảnh', old: 'B4–B5' },
   { key: 'giao-viec', n: 4, label: 'Giao việc & nhận clip', short: 'Giao clip', old: 'B6' },
   { key: 'xuat', n: 5, label: 'Kiểm tra & xuất MV', short: 'Xuất MV', old: 'B7' },
 ]
+/** 1.5 (mặc định): app chỉ lên ý tưởng + tạo ảnh -> 4 khu vực, khu cuối là Bàn giao (gói ảnh + prompt + nhạc, bộ Premiere ảnh tĩnh). */
+export const AREAS_IMAGES = [
+  ...AREAS_CLIP.slice(0, 3),
+  { key: 'ban-giao', n: 4, label: 'Bàn giao (gói ảnh & Premiere)', short: 'Bàn giao', old: 'B6–B7' },
+]
+export const areasFor = (clip: boolean) => (clip ? AREAS_CLIP : AREAS_IMAGES)
 export const LEGACY: Record<string, [string, string]> = {
   'cach-ke': ['kich-ban', 'cach-ke'], canh: ['kich-ban', 'canh'], anh: ['duyet', ''], 'xem-thu': ['duyet', 'ca-bai'], 'chuyen-dong': ['giao-viec', ''],
 }
-export function resolveArea(step: string, sub: string): [string, string] {
-  if (LEGACY[step]) return [LEGACY[step][0], sub || LEGACY[step][1]]
-  return [AREAS.some((a) => a.key === step) ? step : 'bai-hat', sub]
+export function resolveArea(step: string, sub: string, clip = false): [string, string] {
+  if (LEGACY[step]) [step, sub] = [LEGACY[step][0], sub || LEGACY[step][1]]
+  if (!clip && (step === 'giao-viec' || step === 'xuat')) return ['ban-giao', '']
+  if (clip && step === 'ban-giao') return ['xuat', '']
+  return [areasFor(clip).some((a) => a.key === step) ? step : 'bai-hat', sub]
 }
 
 function SaveIndicator() {
@@ -44,6 +53,7 @@ function SaveIndicator() {
 export default function ProjectPage({ pid, step, sub = '' }: { pid: string; step: string; sub?: string }) {
   const [state, setState] = useState<ProjectState | null>(null)
   const [settings, setSettings] = useState<Settings | null>(null)
+  const [settingsTried, setSettingsTried] = useState(false)  // chờ cấu hình để biết bố cục 4 hay 5 khu vực (1.5)
   const [err, setErr] = useState('')
   const toast = useToast()
 
@@ -57,11 +67,11 @@ export default function ProjectPage({ pid, step, sub = '' }: { pid: string; step
 
   useEffect(() => {
     refresh()
-    api.settings().then(setSettings).catch(() => {})
+    api.settings().then(setSettings).catch(() => {}).finally(() => setSettingsTried(true))
   }, [refresh])
 
   if (err) return <div className="center-msg error">{err} — <a href="#/">về trang chủ</a></div>
-  if (!state) return <div className="center-msg muted">Đang mở dự án…</div>
+  if (!state || !settingsTried) return <div className="center-msg muted">Đang mở dự án…</div>
   return (
     <PlaybackProvider src={state.project.audio?.url ?? null}>
       <ProjectInner state={state} setState={setState} settings={settings} refresh={refresh} step={step} sub={sub} toast={toast} />
@@ -79,7 +89,9 @@ function ProjectInner(props: {
   toast: ReturnType<typeof useToast>
 }) {
   const { state, settings, refresh, toast } = props
-  const [area, sub] = resolveArea(props.step, props.sub)
+  const clip = clipOn(settings)
+  const AREAS = areasFor(clip)
+  const [area, sub] = resolveArea(props.step, props.sub, clip)
   const setState = props.setState as (s: ProjectState) => void
   // chỉ cập nhật danh sách tác vụ, không ghi đè dữ liệu dự án mới hơn
   const setJobsOnly = (jobs: ProjectState['jobs']) => props.setState((prev) => (prev ? { ...prev, jobs } : prev))
@@ -176,6 +188,7 @@ function ProjectInner(props: {
     duyet: rv?.state === 'da_duyet',
     'giao-viec': sc.length > 0 && sc.every((s) => s.approved_clip_id || s.data.hold_still),
     xuat: state.exports.some((e) => e.kind === 'final'),
+    'ban-giao': state.exports.some((e) => e.kind === 'premiere'),
   }
   const badge: Record<string, string> = {
     duyet: rv?.state === 'da_duyet_co_thay_doi' ? `${Object.keys(rv.scenes).length} đổi` : rv?.state === 'can_sua' ? 'cần sửa' : '',
@@ -216,8 +229,9 @@ function ProjectInner(props: {
           {area === 'bai-hat' && <StepSong />}
           {area === 'kich-ban' && <ScriptArea sub={sub} />}
           {area === 'duyet' && <ReviewArea sub={sub} />}
-          {area === 'giao-viec' && <AssignArea sub={sub} />}
-          {area === 'xuat' && <StepExport />}
+          {clip && area === 'giao-viec' && <AssignArea sub={sub} />}
+          {clip && area === 'xuat' && <StepExport />}
+          {!clip && area === 'ban-giao' && <StepHandoff />}
         </div>
         {jobsOpen && <JobsPanel onClose={() => setJobsOpen(false)} />}
         {notesOpen && <CommentsPanel onClose={() => setNotesOpen(false)} />}

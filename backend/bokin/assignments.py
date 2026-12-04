@@ -195,7 +195,7 @@ def prompt_en(s: dict, preset: dict | None = None) -> str | None:
     if f.get("keep"):
         parts.append(f"Keep unchanged: {f['keep'].rstrip('.')}.")
     parts.append("Natural, subtle, realistic movement; cinematic music video. No text, no subtitles.")
-    if (s.get("data") or {}).get("lipsync") and (s.get("data") or {}).get("section", "hat") != "dao":
+    if _fp()._is_lipsync(s):
         parts.append("The singer sings along to the provided vocal audio with accurate lip sync, real-time speed.")
     pre = (preset or {}).get("prompt_prefix") or ""
     suf = (preset or {}).get("prompt_suffix") or ""

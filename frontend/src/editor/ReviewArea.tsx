@@ -5,7 +5,7 @@ import Player from '../components/Player'
 import SceneStrip from '../components/SceneStrip'
 import Timeline from '../components/Timeline'
 import ViewToggle, { useView } from '../components/ViewToggle'
-import { sceneAt, sceneStatus, useProject } from '../project'
+import { clipOn, sceneAt, sceneStatus, useProject } from '../project'
 import type { Comment, ImageVersion, Scene } from '../types'
 import { Modal, fmt, timeAgo, usePlayback, useToast } from '../util'
 import { ImageToolbar } from './Editor'
@@ -19,7 +19,7 @@ export const FIX_TAGS: [string, string][] = [
 ]
 export const tagText = (t?: string | null) => FIX_TAGS.find((x) => x[0] === t)?.[1] ?? ''
 
-const STATE_TEXT: Record<string, string> = {
+export const STATE_TEXT: Record<string, string> = {
   chua_duyet: 'Chưa duyệt toàn bài',
   da_duyet: 'Đã duyệt toàn bài',
   da_duyet_co_thay_doi: 'Đã duyệt — có cảnh đổi sau đó',
@@ -189,7 +189,7 @@ function SceneReview({ cand, setCand, onCompare, onFix, onEdit }: {
   const shown = (cand[s.id] && s.images.find((i) => i.id === cand[s.id])) || s.current_image
   const reasons = ctx.state.review?.scenes[s.id] ?? []
   const notes = (ctx.state.comments ?? []).filter((c) => c.status === 'open' && c.kind === 'fix' && c.scene_id === s.id)
-  const st = sceneStatus(s)
+  const st = sceneStatus(s, clipOn(ctx.settings))
   const next = () => {
     const n = scenes[idx + 1]
     if (n) ctx.select(n.id)
@@ -278,7 +278,7 @@ function FixPopover({ at, onClose }: { at: { t: number; sid: string | null }; on
         <button className="ghost small" onClick={onClose}>✕</button>
       </div>
       <div className="chips">
-        {FIX_TAGS.map(([k, l]) => (
+        {FIX_TAGS.filter(([k]) => k !== 'khau_hinh' || clipOn(ctx.settings)).map(([k, l]) => (
           <button key={k} className={`chip ${tag === k ? 'on' : ''}`} onClick={() => (text.trim() ? setTag(k) : save(k, ''))}>{l}</button>
         ))}
       </div>
@@ -359,7 +359,7 @@ function FixingBanner({ c, onDone }: { c: Comment; onDone: () => void }) {
   )
 }
 
-/** Cảnh đổi sau lần chốt duyệt (ảnh / điểm cắt / nhạc / cảnh mới) — duyệt lại trước khi giao clip. */
+/** Cảnh đổi sau lần chốt duyệt (ảnh / điểm cắt / nhạc / cảnh mới) — duyệt lại trước khi bàn giao. */
 function ChangedList() {
   const ctx = useProject()
   const pb = usePlayback()
@@ -418,7 +418,7 @@ function CompareModal({ scene, cand, onClose }: { scene: Scene; cand: ImageVersi
   return (
     <Modal title={`So sánh ảnh — cảnh ${scene.number}`} onClose={onClose} wide>
       <div className="cmp">{pane(l, setL)}{pane(r, setR)}</div>
-      <p className="muted small">Bấm vào ảnh để phóng vùng (mặt, môi, áo); bấm lần nữa để thu lại.</p>
+      <p className="muted small">Bấm vào ảnh để phóng vùng (mặt, mắt, tay, áo); bấm lần nữa để thu lại.</p>
     </Modal>
   )
 }

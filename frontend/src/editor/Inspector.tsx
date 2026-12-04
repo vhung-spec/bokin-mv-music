@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
-import { useProject } from '../project'
+import { clipOn, useProject } from '../project'
 import { AutoField, fmt, usePlayback } from '../util'
 import SceneIdea from './SceneIdea'
 import SceneImages from './SceneImages'
-import SceneMotion from './SceneMotion'
+import SceneMotion, { MotionNotes } from './SceneMotion'
 
 /** "Sửa điểm cắt": nghe qua điểm cắt, khóa, tách / gộp, đổi thứ tự, thêm / xóa — gom một chỗ. */
 export function CutTools({ open }: { open?: boolean }) {
@@ -89,18 +89,18 @@ export default function Inspector({ mode, onMotion }: { mode: string; onMotion: 
             <option value="" disabled>—</option><option value="hat">Có lời (hát)</option><option value="dao">Nhạc dạo</option>
           </select>
         </label>
-        {s.data.needs_update && <span className="warn small">⚠ Ảnh đã đổi sau khi tạo clip — cảnh cần cập nhật clip</span>}
+        {clipOn(ctx.settings) && s.data.needs_update && <span className="warn small">⚠ Ảnh đã đổi sau khi tạo clip — cảnh cần cập nhật clip</span>}
       </div>
       <CutTools />
       <div className="tabs">
         <button className={tab === 'idea' ? 'on' : ''} onClick={() => setTab('idea')}>Ý tưởng</button>
         <button className={tab === 'image' ? 'on' : ''} onClick={() => setTab('image')}>Ảnh ({s.images.length})</button>
-        <button className={tab === 'motion' ? 'on' : ''} onClick={() => setTab('motion')}>Chuyển động ({s.clips.length})</button>
+        <button className={tab === 'motion' ? 'on' : ''} onClick={() => setTab('motion')}>{clipOn(ctx.settings) ? `Chuyển động (${s.clips.length})` : 'Chỉ dẫn chuyển động'}</button>
       </div>
       <div className="tab-body">
         {tab === 'idea' && <SceneIdea scene={s} />}
         {tab === 'image' && <SceneImages scene={s} />}
-        {tab === 'motion' && <SceneMotion scene={s} onMotion={onMotion} />}
+        {tab === 'motion' && (clipOn(ctx.settings) ? <SceneMotion scene={s} onMotion={onMotion} /> : <MotionNotes scene={s} />)}
       </div>
     </div>
   )

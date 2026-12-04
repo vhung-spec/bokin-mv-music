@@ -72,6 +72,30 @@ MẸO GOOGLE FLOW (credit gói): "Frames to Video", 16:9, mỗi lượt 8 giây;
 "keo_dai_flow"); tải MP4 1080p. Âm thanh do công cụ tạo bị loại khi xuất, nhạc gốc luôn được dùng.
 """
 
+GUIDE_HANDOFF = """HƯỚNG DẪN GÓI BÀN GIAO — {name} (mã dự án {code})
+
+App đã lo ý tưởng, kịch bản, cảnh, nhân vật và ẢNH ĐÃ DUYỆT. Phần chuyển động (ảnh -> video) và dựng MV bạn TỰ LÀM
+bằng công cụ quen dùng (Google Flow, Kling, Runway, Hailuo…) và Premiere. App không nhận clip về, không hát nhép.
+
+TRONG GÓI
+- frames/      ảnh ĐÃ DUYỆT của từng cảnh (dùng làm khung đầu). Tên tệp là MÃ CẢNH + phiên bản ảnh.
+- audio/       đoạn nhạc đúng của từng cảnh (..._nhac.wav), bắt đầu đúng ở giây đầu cảnh trong bài.
+- chuyen_dong.csv (mở bằng Excel) + prompts.txt: mốc trong bài, thời lượng cần, chỉ dẫn chuyển động tiếng Việt
+               (chủ thể / môi trường / máy quay), prompt tiếng Anh dán được vào mọi công cụ, lời hát.
+
+LÀM TỪNG CẢNH
+1. Dùng ảnh frames/... làm khung đầu (image-to-video). Không đổi ảnh để giữ nhân vật, trang phục nhất quán.
+2. Làm đủ thời lượng ở cột "can_giay" (dài hơn cũng được, cắt bớt khi dựng).
+3. Nên đặt tên clip theo cột "ten_tep_tai_ve" (vd: {example}.mp4) để dễ tìm khi dựng; bản khác thì tăng số take.
+
+DỰNG MV
+Tải "Bộ Premiere" ở khu Bàn giao của app: timeline đúng nhạc, mỗi cảnh là ảnh tĩnh đúng độ dài. Thay từng cảnh bằng
+clip của bạn (Replace Footage), đặt clip ở đúng đầu cảnh. Âm thanh do công cụ tạo clip không dùng: luôn dùng nhạc gốc.
+
+MẸO GOOGLE FLOW (credit gói): "Frames to Video", 16:9, mỗi lượt 8 giây; cảnh dài hơn 8 giây dùng "Extend" (cột
+"keo_dai_flow"); tải MP4 1080p.
+"""
+
 GUIDE_IMAGE = """HƯỚNG DẪN LÀM ẢNH BẰNG GOOGLE FLOW — {name} (mã dự án {code})
 
 1. Mở {url} (tài khoản Google có gói AI Pro/Ultra).
@@ -92,6 +116,8 @@ Lưu ý: giữ cùng ingredient cho cùng nhân vật ở mọi cảnh để m�
 """
 
 MODES = ("image", "video")
+# 1.5: cột của gói / bộ Premiere chỉ có nghĩa khi còn hát nhép và giao lượt
+HANDOFF_DROP = {"hat_nhep", "audio_hat_nhep", "luot", "nguoi_phu_trach", "han", "da_co_clip"}
 
 # công cụ nhân viên dùng để làm chuyển động: khóa -> (mã dịch vụ ghi trên clip, tên hiển thị, có phải AI không)
 TOOLS: dict[str, tuple[str, str, bool]] = {
@@ -344,6 +370,8 @@ def _fps() -> int:
 
 
 def _is_lipsync(s: dict) -> bool:
+    if not S.clip_workflow():
+        return False  # 1.5: đã bỏ hát nhép -> gói / phiếu / prompt không còn yêu cầu khớp môi
     d = s.get("data") or {}
     return bool(d.get("lipsync")) and d.get("section", "hat") != "dao"
 
@@ -421,7 +449,9 @@ def build_pack(pid: str, scene_ids: list[str] | None = None, mode: str = "video"
             raise S.BadRequest("Chưa có cảnh nào đã duyệt ảnh để làm chuyển động.")
     elif not scenes:
         raise S.BadRequest("Chưa có cảnh nào.")
+    handoff = mode == "video" and not S.clip_workflow()  # 1.5: gói bàn giao (không giao lượt, không nhận clip về)
     out = storage.data_dir() / "tmp" / (f"{pcode}_{storage.slugify(p['name'])}_google_flow_anh.zip" if mode == "image"
+                                         else f"{pcode}_{storage.slugify(p['name'])}_ban_giao.zip" if handoff
                                          else f"{pcode}_{storage.slugify(p['name'])}_lam_chuyen_dong.zip")
     out.parent.mkdir(parents=True, exist_ok=True)
     rows, txt, manifest, issued = [], [], [], []
@@ -524,7 +554,12 @@ def build_pack(pid: str, scene_ids: list[str] | None = None, mode: str = "video"
                       "may_quay", "noi_dung_canh", "prompt_tieng_anh", "loi_hat", "keo_dai_flow", "luot",
                       "nguoi_phu_trach", "han", "can_tao", "do_dai", "giu_nguyen", "ban_dich", "anh_cuoi", "clip_tham_chieu"]
             example = rows[0][1].rsplit(".", 1)[0]
-            z.writestr("HUONG_DAN.txt", GUIDE_VIDEO.format(name=p["name"], url=FLOW_URL, code=pcode, example=example))
+            if handoff:  # bỏ các cột chỉ dùng cho hát nhép / giao lượt
+                keep = [i for i, h in enumerate(header) if h not in HANDOFF_DROP]
+                header = [header[i] for i in keep]
+                rows = [[r[i] for i in keep] for r in rows]
+            z.writestr("HUONG_DAN.txt", (GUIDE_HANDOFF if handoff else GUIDE_VIDEO).format(
+                name=p["name"], url=FLOW_URL, code=pcode, example=example))
         buf = io.StringIO()
         w = csv.writer(buf)
         w.writerow(header)
@@ -558,11 +593,16 @@ def write_motion_notes(pid: str, out_dir: Path) -> None:
                      "giu_anh_tinh" if r["hold_still"] else "", "co" if s.get("approved_clip_id") else "",
                      img, r["suggested_filename"] or "", mv["subject"], mv["environment"], mv["camera"], mv["action"],
                      r["prompt"], r["lyrics"]])
+    header = ["ma_canh", "scene_id", "nhan", "bat_dau_giay", "ket_thuc_giay", "bat_dau_tc", "ket_thuc_tc", "can_giay",
+              "so_khung", "hat_nhep", "ghi_chu", "da_co_clip", "anh_goc", "ten_tep_clip", "chu_the", "moi_truong",
+              "may_quay", "noi_dung_canh", "prompt_tieng_anh", "loi_hat"]
+    if not S.clip_workflow():
+        keep = [i for i, h in enumerate(header) if h not in HANDOFF_DROP]
+        header = [header[i] for i in keep]
+        rows = [[r[i] for i in keep] for r in rows]
     with open(out_dir / "chuyen_dong.csv", "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f)
-        w.writerow(["ma_canh", "scene_id", "nhan", "bat_dau_giay", "ket_thuc_giay", "bat_dau_tc", "ket_thuc_tc", "can_giay",
-                    "so_khung", "hat_nhep", "ghi_chu", "da_co_clip", "anh_goc", "ten_tep_clip", "chu_the", "moi_truong",
-                    "may_quay", "noi_dung_canh", "prompt_tieng_anh", "loi_hat"])
+        w.writerow(header)
         w.writerows(rows)
     _remember_issued(pid, issued)
 

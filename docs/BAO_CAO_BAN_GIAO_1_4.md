@@ -2,7 +2,7 @@
 
 Ngày 04/12/2026 · Nhánh `claude/bokin-mv-studio-v50vtl` · Repo `vhung-spec/bokin-mv-music`
 Báo cáo các bản trước (1.0 → 1.3): [`BAO_CAO_BAN_GIAO.md`](BAO_CAO_BAN_GIAO.md). Hướng dẫn thao tác cho nhân viên:
-[`HUONG_DAN_NHAN_VIEN.md`](HUONG_DAN_NHAN_VIEN.md). Vận hành máy chủ: [`VAN_HANH.md`](VAN_HANH.md) (mục 5, 6, 10.5).
+[`HUONG_DAN_NHAN_VIEN_1_4.md`](HUONG_DAN_NHAN_VIEN_1_4.md). Vận hành máy chủ: [`VAN_HANH.md`](VAN_HANH.md) (mục 5, 6, 10.5).
 
 ## 1. Tóm tắt
 
@@ -196,7 +196,7 @@ Chạy lại: `cd backend && .venv/bin/python -m pytest -q`, mất khoảng 6 ph
 | Ảnh sửa trong TH2, TH3 | **Giả lập** | Dịch vụ `sketch` (thẻ phác thảo, không tốn tiền). Luồng phiên bản / duyệt giống hệt dịch vụ AI. |
 | Dịch vụ ảnh trả phí trong TH5 | **Giả lập** | `tools/mock_services.py` cổng 8199, cùng giao thức ElevenLabs Flows, giá giả lập 0,04 USD/ảnh |
 | **Dịch vụ ảnh trả phí thật** | **Bị chặn** | Khóa ElevenLabs trả **401 (thiếu quyền tạo ảnh)**. Chưa có `OPENAI_API_KEY` / `GEMINI_API_KEY` trên máy chủ thử. Theo yêu cầu, app chỉ đọc khóa từ biến môi trường và không dùng dịch vụ ngoài ngân sách đã cấp. |
-| **Lượt clip làm bằng công cụ ngoài thật** | **Còn chờ** | Cần một nhân viên làm 1–2 clip hát nhép bằng Kling / Flow / Hedra từ gói lượt rồi nhập về (theo `HUONG_DAN_NHAN_VIEN.md`). Chỉ phần này mới đánh giá được chất lượng khẩu hình thật. |
+| **Lượt clip làm bằng công cụ ngoài thật** | **Còn chờ** | Cần một nhân viên làm 1–2 clip hát nhép bằng Kling / Flow / Hedra từ gói lượt rồi nhập về (theo `HUONG_DAN_NHAN_VIEN_1_4.md`). Chỉ phần này mới đánh giá được chất lượng khẩu hình thật. |
 | **Mở bộ Premiere trên Windows** | **Còn chờ** | Máy chủ thử là Linux, không có Premiere. Trên máy Windows: giải nén → chạy `NOI_LAI_MEDIA` → nhập XML → kiểm timeline 24 fps, thứ tự cảnh, phụ đề `.srt`. |
 
 **Để chạy thật phần còn chờ:**
@@ -263,7 +263,7 @@ cd backend && .venv/bin/python -m bokin.admin_cli dat-lai-mat-khau <tài khoản
 | Tệp | Nội dung |
 |---|---|
 | `docs/BAO_CAO_BAN_GIAO_1_4.md` | Báo cáo này |
-| `docs/HUONG_DAN_NHAN_VIEN.md` | Hướng dẫn cho người duyệt, người dựng, người làm clip, quản trị |
+| `docs/HUONG_DAN_NHAN_VIEN_1_4.md` | Hướng dẫn cho người duyệt, người dựng, người làm clip, quản trị |
 | `docs/VAN_HANH.md` | Mục 6 (lên 1.4 từ 1.3, khởi động lại worker), mục 10.5 (tài khoản, đơn giá credit, nghiệm thu trên bản sao) |
 | `docs/nghiem_thu/nghiem_thu_14.json` | Kết quả 5 trường hợp API, thông số xuất, số liệu đo lường |
 | `docs/nghiem_thu/man_hinh/v14/` | Ảnh màn hình và `ket_qua_giao_dien.json` |

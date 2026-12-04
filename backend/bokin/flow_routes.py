@@ -80,6 +80,8 @@ def flow_import(pid: str, request: Request, file: UploadFile = File(...), scene_
     """Nhập tệp tải từ Flow vào cảnh (nguồn Google Flow), gắn đúng ảnh khung đầu, ghi mã take.
     Trả trạng thái dự án (như các route tải lên khác) + "flow_import" (mã take, cảnh báo)."""
     S.get_scene(pid, scene_id)
+    if mode == "video":
+        S.require_clip_workflow()  # 1.5: không nhận clip về app nữa
     tmp = _save_upload(file, MAX_MB[mode])
     try:
         info = flow_pack.import_take(pid, tmp, file.filename or ("clip.mp4" if mode == "video" else "anh.png"),

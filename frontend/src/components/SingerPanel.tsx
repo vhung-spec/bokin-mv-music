@@ -1,18 +1,20 @@
 import { useRef } from 'react'
 import { api } from '../api'
-import { useProject } from '../project'
+import { clipOn, useProject } from '../project'
 import type { SingerInfo } from '../types'
 import { fmt } from '../util'
 import LookPanel from './LookPanel'
 
 const SINGER_TYPE = 'Một ca sĩ hát nhép'
+const SINGER_TYPES = [SINGER_TYPE, 'Một ca sĩ']  // 1.5: app không hát nhép -> "Một ca sĩ"; tên cũ vẫn nhận
 
 /** Bước 1 — chế độ dựng, ca sĩ chính (khóa cấp dự án), stem giọng chính và phân tích giọng hát thật. */
 export default function SingerPanel() {
   const ctx = useProject()
   const p = ctx.state.project
   const st = (p.settings || {}) as Record<string, any>
-  const mode: 'singer' | 'story' = st.mode ?? (p.brief.mv_type === SINGER_TYPE ? 'singer' : 'story')
+  const lip = clipOn(ctx.settings)
+  const mode: 'singer' | 'story' = st.mode ?? (SINGER_TYPES.includes(p.brief.mv_type ?? '') ? 'singer' : 'story')
   const singer: SingerInfo = { name: '', locked: false, master_ref_id: null, ...(st.singer || {}) }
   const refs = ctx.state.refs.filter((r) => r.entity_key === 'ca_si')
   const fileRef = useRef<HTMLInputElement>(null)
@@ -20,22 +22,22 @@ export default function SingerPanel() {
   const chk = a?.vocal_check
   const voice = a?.voice
   const setMode = (m: string) =>
-    ctx.run(api.patchProject(ctx.pid, { settings: { mode: m }, brief: { mv_type: m === 'singer' ? SINGER_TYPE : 'Kể chuyện' } }))
+    ctx.run(api.patchProject(ctx.pid, { settings: { mode: m }, brief: { mv_type: m === 'singer' ? (lip ? SINGER_TYPE : 'Một ca sĩ') : 'Kể chuyện' } }))
 
   return (
     <section className="card singer-panel">
       <h3>Cách dựng</h3>
       <div className="seg">
-        <button className={mode === 'singer' ? 'on' : ''} onClick={() => setMode('singer')}>Một ca sĩ hát nhép (mặc định)</button>
+        <button className={mode === 'singer' ? 'on' : ''} onClick={() => setMode('singer')}>{lip ? 'Một ca sĩ hát nhép' : 'Một ca sĩ'} (mặc định)</button>
         <button className={mode === 'story' ? 'on' : ''} onClick={() => setMode('story')}>Kể chuyện</button>
       </div>
-      {mode === 'story' && <p className="muted small">Chế độ kể chuyện: nhân vật theo hồ sơ hình ảnh ở bước 2, không bắt buộc hát nhép.</p>}
+      {mode === 'story' && <p className="muted small">Chế độ kể chuyện: nhân vật theo hồ sơ hình ảnh ở bước 2{lip ? ', không bắt buộc hát nhép' : ''}.</p>}
 
       {mode === 'singer' && (
         <>
           <h4>1. Ca sĩ chính {singer.locked ? <span className="tag ok">🔒 đã khóa</span> : <span className="tag amber">chưa khóa</span>}</h4>
           <p className="muted small">
-            Ảnh ca sĩ dùng cho MỌI cảnh (cùng gương mặt). Được đổi góc máy, cỡ cảnh, bối cảnh giữa các cảnh; đoạn có lời ưu tiên thấy rõ miệng.
+            Ảnh ca sĩ dùng cho MỌI cảnh (cùng gương mặt). Được đổi góc máy, cỡ cảnh, bối cảnh giữa các cảnh{lip ? '; đoạn có lời ưu tiên thấy rõ miệng' : '; đoạn có lời là cảnh ca sĩ biểu diễn'}.
           </p>
           <div className="singer-refs">
             {refs.map((r) => (
@@ -67,11 +69,11 @@ export default function SingerPanel() {
 
           {refs.length > 0 && <LookPanel singer={singer} />}
 
-          <h4>2. Giọng hát điều khiển môi</h4>
+          <h4>{lip ? '2. Giọng hát điều khiển môi' : '2. Giọng hát thật (căn mốc câu)'}</h4>
           {!a && <p className="muted small">Tải bản thu ở mục Nhạc trước.</p>}
           {a && (
             <>
-              <p className="small">
+              {lip && <><p className="small">
                 Bản phối cuối là đồng hồ của cả bài.{' '}
                 {a.vocal_filename
                   ? <>Stem giọng chính: <b>{a.vocal_filename}</b>{' '}
@@ -82,7 +84,8 @@ export default function SingerPanel() {
               <div className="gen-row">
                 <span className="muted small">Tải / kiểm tra / căn stem: mục Nhạc → <b>Căn stem giọng</b>.</span>
                 <span className="small">Môi sẽ bám theo: <b>{a.vocal_filename && chk?.ok ? 'stem giọng chính' : 'bản phối'}</b></span>
-              </div>
+              </div></>}
+              {!lip && <p className="muted small">Phân tích chỗ ca sĩ thực sự hát / nghỉ để mốc câu (và mốc cắt cảnh) rơi đúng lúc vào giọng, kể cả khi vào chậm hơn nhịp.</p>}
               <div className="gen-row">
                 <button className="primary" onClick={() => ctx.run(api.analyzeVoice(ctx.pid), 'Đã phân tích giọng hát')}>Phân tích giọng hát thật</button>
                 <button disabled={!voice || !p.lyrics.lines.length} onClick={() => ctx.run(api.snapVoice(ctx.pid), 'Đã khớp câu theo giọng thật')}
