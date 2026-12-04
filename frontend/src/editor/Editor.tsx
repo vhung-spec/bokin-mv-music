@@ -7,6 +7,7 @@ import MotionDialog from '../components/MotionDialog'
 import FlowBoard from '../components/FlowBoard'
 import LipsyncReview from '../components/LipsyncReview'
 import { useProject } from '../project'
+import type { ImageTrial, Scene } from '../types'
 import { ProviderSelect, usePlayback } from '../util'
 import Inspector from './Inspector'
 import ViewToggle, { useView } from '../components/ViewToggle'
@@ -131,29 +132,79 @@ export function ImageToolbar() {
   const approved = ctx.state.scenes.filter((s) => s.approved_image_id).length
   const manual = providers.find((p) => p.name === prov)?.manual
   const [board, setBoard] = useState(false)
+  // 1.4: thử 3 cảnh đại diện (phiên khúc / điệp khúc / nhạc dạo) trước khi chạy cả loạt
+  const trial = ((ctx.state.project.settings as any)?.image_trial ?? { status: 'chua_thu', scene_ids: [] }) as ImageTrial
+  const gated = missing.length > 3 && !['dat', 'bo_qua'].includes(trial.status)
+  const gen = async (ids: string[]) => {
+    const k = newKey()
+    for (const sid of ids) await ctx.run(api.genImages(ctx.pid, sid, { provider: prov, count: 1, idempotency_key: `${k}:${sid}` }))
+    ctx.watchJobs()
+  }
   return (
     <>
       <ProviderSelect list={providers} value={prov} onChange={setProv} />
       {manual ? (
         <button className="primary" onClick={() => setBoard(true)}>Làm ảnh trong Google Flow ({ctx.state.scenes.length - approved} cảnh chưa duyệt)…</button>
+      ) : gated ? (
+        <TrialControls trial={trial} gen={gen} />
       ) : (
         <button
           className="primary"
           disabled={!missing.length}
-          onClick={async () => {
-            const k = newKey()
-            for (const s of missing) await ctx.run(api.genImages(ctx.pid, s.id, { provider: prov, count: 1, idempotency_key: `${k}:${s.id}` }))
-            ctx.watchJobs()
-          }}
+          onClick={() => gen(missing.map((s) => s.id))}
         >
           Tạo ảnh cho {missing.length} cảnh chưa có ảnh
         </button>
+      )}
+      {!manual && !gated && trial.status !== 'chua_thu' && (
+        <span className="small muted" title={trial.note || ''}>{trial.status === 'dat' ? '✓ Thử 3 cảnh: đạt' : trial.status === 'bo_qua' ? 'Đã bỏ qua bước thử' : ''}
+          {' '}<button className="ghost small" onClick={() => ctx.run(api.imageTrial(ctx.pid, 'reset'))}>thử lại</button></span>
       )}
       {!manual && <button onClick={() => setBoard(true)} title="Làm ảnh trong Google Flow bằng credit gói rồi nhập về">Google Flow…</button>}
       {board && <FlowBoard mode="image" onClose={() => setBoard(false)} />}
       <QaButton />
       <span className="muted small">Đã duyệt {approved}/{ctx.state.scenes.length} ảnh. Dải cảnh bên dưới giúp phát hiện đổi mặt, đổi áo, lệch màu.</span>
     </>
+  )
+}
+
+function TrialControls({ trial, gen }: { trial: ImageTrial; gen: (ids: string[]) => Promise<void> }) {
+  const ctx = useProject()
+  const byId = new Map(ctx.state.scenes.map((s) => [s.id, s]))
+  const picked = trial.scene_ids.map((id) => byId.get(id)).filter((s): s is Scene => !!s)
+  const done = picked.filter((s) => s.approved_image_id).length
+  const start = async () => {
+    const st = await ctx.run(api.imageTrial(ctx.pid, 'pick'))
+    const ids: string[] = (st as any)?.project?.settings?.image_trial?.scene_ids ?? []
+    const again = trial.status === 'chua_dat'
+    await gen(ids.filter((id) => again || !byId.get(id)?.images.length))
+  }
+  if (trial.status !== 'dang_thu') {
+    return (
+      <>
+        <button className="primary" onClick={start} title="Tạo ảnh 3 cảnh đại diện (một câu phiên khúc, một câu điệp khúc, một cảnh nhạc dạo) để kiểm mặt, áo, bối cảnh trước khi chạy cả loạt">
+          {trial.status === 'chua_dat' ? 'Thử lại 3 cảnh đại diện' : 'Thử 3 cảnh đại diện'}
+        </button>
+        {trial.status === 'chua_dat' && trial.note && <span className="warn small">Lần trước chưa đạt: {trial.note}</span>}
+        <button className="ghost small" onClick={() => confirm('Bỏ qua bước thử và tạo ảnh cả loạt ngay?') && ctx.run(api.imageTrial(ctx.pid, 'bo_qua'))}>Bỏ qua thử</button>
+      </>
+    )
+  }
+  return (
+    <span className="trial-box">
+      <b className="small">Đang thử:</b>
+      {picked.map((s) => (
+        <button key={s.id} className={`small ${s.approved_image_id ? 'on-ok' : ''}`} onClick={() => ctx.select(s.id)} title={s.label}>
+          C{s.number}{s.approved_image_id ? ' ✓' : s.images.length ? ' · chờ duyệt' : ' · chưa có ảnh'}
+        </button>
+      ))}
+      <button className="primary small" disabled={done < picked.length}
+        title={done < picked.length ? 'Duyệt ảnh cả 3 cảnh thử trước' : 'Mặt, trang phục, bối cảnh đạt — tạo ảnh các cảnh còn lại'}
+        onClick={async () => { if (await ctx.run(api.imageTrial(ctx.pid, 'dat'), 'Thử đạt — đang tạo ảnh cả loạt')) await gen(ctx.state.scenes.filter((s) => !s.images.length && !trial.scene_ids.includes(s.id) && (s.data.desc?.action || s.data.image_prompt)).map((s) => s.id)) }}>
+        ✓ Đạt — chạy cả loạt ({done}/{picked.length})
+      </button>
+      <button className="small" onClick={() => { const note = prompt('Chưa đạt ở điểm nào? (vd. mặt chưa giống, áo sai màu)') ; if (note !== null) ctx.run(api.imageTrial(ctx.pid, 'chua_dat', { note }), 'Đã ghi — sửa hồ sơ / bộ ảnh chuẩn rồi thử lại') }}>✗ Chưa đạt</button>
+    </span>
   )
 }
 

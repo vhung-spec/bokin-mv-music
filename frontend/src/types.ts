@@ -93,7 +93,15 @@ export interface VoiceAnalysis {
   analyzed_at?: string
 }
 
-export interface SingerInfo { name: string; locked: boolean; master_ref_id: string | null }
+export interface LookPart { text: string; en?: string; ref_id?: string | null }
+export interface SingerInfo {
+  name: string; locked: boolean; master_ref_id: string | null
+  /** 1.4: bộ ảnh chuẩn + trang phục theo đoạn + bối cảnh nền */
+  front_ref_id?: string | null; side_ref_id?: string | null
+  costumes?: Record<string, LookPart>; base_location?: LookPart
+}
+export interface ArcItem { section: string; start: number; end: number; cam_xuc: string; cuong_do: number; hinh_anh: string }
+export interface ImageTrial { status: 'chua_thu' | 'dang_thu' | 'dat' | 'chua_dat' | 'bo_qua'; scene_ids: string[]; by?: string; at?: string; note?: string }
 
 export interface LipsyncTake {
   take: number
@@ -145,11 +153,15 @@ export interface SceneOption {
   motion_environment?: string
   motion_camera?: string
   source?: string
+  /** 1.4: mục đích trong mạch cảm xúc, quan hệ với lời, cảnh báo trùng */
+  purpose?: string
+  lyric_link?: string
+  warnings?: string[]
 }
 
 export interface SceneDesc {
   title?: string; characters?: string; location?: string; action?: string; shot_size?: string
-  link_prev?: string; link_next?: string; mood?: string
+  link_prev?: string; link_next?: string; mood?: string; purpose?: string; lyric_link?: string
 }
 
 export interface Crop { x: number; y: number; w: number }
@@ -254,6 +266,7 @@ export interface Scene {
   clips: ClipVersion[]
   current_image: ImageVersion | null
   approved_clip: ClipVersion | null
+  has_singer?: boolean
 }
 
 export interface Ref {

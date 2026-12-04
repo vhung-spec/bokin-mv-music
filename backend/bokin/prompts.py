@@ -27,9 +27,25 @@ BIBLE_SCHEMA = _obj({
     "props": {"type": "array", "items": _obj({"key": S, "name": S, "description": S})},
     "era": S, "region": S, "palette": S, "lighting": S, "camera_style": S, "consistency_rules": SA})
 
-SCENE_OPTION = _obj({"title": S, "characters": S, "location": S, "action": S, "shot_size": S, "link_prev": S,
-                     "link_next": S, "mood": S, "image_prompt": S, "motion_subject": S, "motion_environment": S,
-                     "motion_camera": S})
+SCENE_OPTION = _obj({"title": S, "purpose": S, "characters": S, "location": S, "action": S, "shot_size": S,
+                     "link_prev": S, "lyric_link": S, "link_next": S, "mood": S, "image_prompt": S,
+                     "motion_subject": S, "motion_environment": S, "motion_camera": S})
+# 1.4: diễn biến cảm xúc theo đoạn — chốt TRƯỚC khi gợi ý phương án cảnh
+ARC_SCHEMA = _obj({"items": {"type": "array", "items": _obj({"section": S, "cam_xuc": S, "cuong_do": {"type": "integer"},
+                                                              "hinh_anh": S})}})
+
+
+def arc_prompt(brief: dict, story: dict, sections: list[dict]) -> str:
+    rows = "\n".join(json.dumps({"section": s["label"], "thoi_gian": f"{s['start']:.0f}s-{s['end']:.0f}s",
+                                 "co_loi": s.get("sung"), "loi": (s.get("lyrics") or "")[:220]}, ensure_ascii=False)
+                     for s in sections)
+    return (
+        f"{brief_text(brief)}\n\nCách kể đã chốt:\n{json.dumps(story, ensure_ascii=False)}\n\n"
+        f"Các đoạn của bài (theo thứ tự):\n{rows}\n\n"
+        "Hãy lập DIỄN BIẾN CẢM XÚC của MV theo từng đoạn, trước khi nghĩ cảnh: cam_xuc (cảm xúc chủ đạo của đoạn, "
+        "tối đa 12 từ, cụ thể như 'day dứt khi nhìn chiếc ghế trống'), cuong_do (1 = lắng nhất, 5 = cao trào), "
+        "hinh_anh (hình ảnh / ánh sáng / nhịp máy chủ đạo, tối đa 14 từ). Mạch phải có lên xuống rõ, điệp khúc sau "
+        "mạnh hơn điệp khúc trước, kết có điểm lắng. Giữ đúng tên đoạn và thứ tự. Trả về JSON {\"items\": [...]}.")
 SCENES_SCHEMA = _obj({"scenes": {"type": "array", "items": _obj({"scene_id": S, "options": {"type": "array",
                                                                                             "items": SCENE_OPTION}})}})
 PROMPT_SCHEMA = _obj({"image_prompt": S})
@@ -134,7 +150,10 @@ def scenes_prompt(brief: dict, story: dict, bible: dict, segments: list[dict], n
         f"{brief_text(brief)}\n\n{singer}Cách kể đã chốt:\n{json.dumps(story, ensure_ascii=False)}\n\n"
         f"Hồ sơ hình ảnh:\n{json.dumps(bible, ensure_ascii=False)}\n\n{outline}"
         f"Các đoạn nhạc cần gợi ý cảnh:\n" + "\n".join(seg_lines) + "\n\n"
-        f"Với MỖI đoạn, đưa ra {n} phương án cảnh khác nhau. Mỗi phương án: title; characters (dùng đúng tên trong hồ "
+        "Nếu cách kể có 'dien_bien_cam_xuc' thì mỗi phương án PHẢI phục vụ đúng cảm xúc + cường độ của đoạn chứa nó.\n"
+        f"Với MỖI đoạn, đưa ra {n} phương án cảnh KHÁC NHAU RÕ (khác địa điểm, hoặc cỡ cảnh, hoặc hành động chính; không "
+        "lặp góc máy / bối cảnh của cảnh liền trước). Mỗi phương án: title; purpose (mục đích của cảnh trong mạch cảm xúc, "
+        "tối đa 14 từ); lyric_link (quan hệ với lời: minh họa trực tiếp / ẩn dụ / đối lập — kèm lý do ngắn); characters (dùng đúng tên trong hồ "
         "sơ); location (đúng địa điểm trong hồ sơ); action (hành động nhìn thấy được trong khung hình, 1-2 câu); "
         "shot_size (một trong: toàn cảnh, trung cảnh, cận cảnh, đặc tả); link_prev (nối với cảnh trước thế nào); "
         "link_next (gợi mở cho cảnh sau); mood; image_prompt (TIẾNG ANH, mô tả MỘT khung hình cụ thể: cỡ cảnh, "

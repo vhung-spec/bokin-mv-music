@@ -202,6 +202,12 @@ export const api = {
   cancelJob: (jid: string) => req<Job>('POST', `/api/jobs/${jid}/cancel`),
   checkJob: (jid: string) => req<{ job: Job; found: boolean | null; message: string }>('POST', `/api/jobs/${jid}/check`),
   attachJob: (jid: string, provider_job_id: string) => req<Job>('POST', `/api/jobs/${jid}/attach`, { provider_job_id }),
+  // 1.4 — bộ ảnh chuẩn ca sĩ, thử 3 cảnh, diễn biến cảm xúc
+  setLook: (pid: string, body: object) => req<ProjectState>('POST', `${P(pid)}/singer/look`, body),
+  imageTrial: (pid: string, action: string, extra: { scene_ids?: string[]; note?: string } = {}) =>
+    req<ProjectState>('POST', `${P(pid)}/image-trial`, { action, ...extra }),
+  saveArc: (pid: string, items: object[]) => req<ProjectState>('PUT', `${P(pid)}/arc`, { items }),
+  arcTemplate: (pid: string) => req<ProjectState>('POST', `${P(pid)}/arc/template`),
   // 1.4 Đợt 2 — giao cảnh, nhận clip, trả sửa
   people: () => req<Person[]>('GET', '/api/people'),
   assignBoard: (pid: string) => req<AssignBoard>('GET', `${P(pid)}/assignments`),

@@ -7,6 +7,8 @@ import StepSong from '../steps/StepSong'
 import StepStory from '../steps/StepStory'
 import Editor from '../editor/Editor'
 import ReviewArea from '../editor/ReviewArea'
+import AssignArea from '../editor/AssignArea'
+import ArcPanel from '../editor/ArcPanel'
 import StepExport from '../steps/StepExport'
 import JobsPanel from '../components/JobsPanel'
 import CommentsPanel from '../components/CommentsPanel'
@@ -214,7 +216,7 @@ function ProjectInner(props: {
           {area === 'bai-hat' && <StepSong />}
           {area === 'kich-ban' && <ScriptArea sub={sub} />}
           {area === 'duyet' && <ReviewArea sub={sub} />}
-          {area === 'giao-viec' && <Editor mode="chuyen-dong" />}
+          {area === 'giao-viec' && <AssignArea sub={sub} />}
           {area === 'xuat' && <StepExport />}
         </div>
         {jobsOpen && <JobsPanel onClose={() => setJobsOpen(false)} />}
@@ -227,14 +229,17 @@ function ProjectInner(props: {
 /** Khu vực 2: cách kể + hồ sơ hình ảnh, rồi chia cảnh / chọn phương án từng cảnh. */
 function ScriptArea({ sub }: { sub: string }) {
   const ctx = useContext(Ctx)!
-  const tab = sub === 'canh' || (!sub && ctx.state.project.story.chosen && ctx.state.scenes.length) ? 'canh' : 'cach-ke'
+  const hasArc = !!(ctx.state.project.story as any).arc?.items?.length
+  const tab = sub === 'canh' || sub === 'dien-bien' ? sub
+    : (!sub && ctx.state.project.story.chosen && ctx.state.scenes.length) ? (hasArc ? 'canh' : 'dien-bien') : 'cach-ke'
   return (
     <div className="area-split">
       <div className="subtabs">
-        <a className={tab === 'cach-ke' ? 'on' : ''} href={`#/p/${ctx.pid}/kich-ban/cach-ke`}>Cách kể & hồ sơ hình ảnh</a>
-        <a className={tab === 'canh' ? 'on' : ''} href={`#/p/${ctx.pid}/kich-ban/canh`}>Chia cảnh & phương án từng cảnh</a>
+        <a className={tab === 'cach-ke' ? 'on' : ''} href={`#/p/${ctx.pid}/kich-ban/cach-ke`}>① Cách kể & hồ sơ hình ảnh</a>
+        <a className={tab === 'dien-bien' ? 'on' : ''} href={`#/p/${ctx.pid}/kich-ban/dien-bien`}>② Diễn biến cảm xúc{hasArc ? ' ✓' : ''}</a>
+        <a className={tab === 'canh' ? 'on' : ''} href={`#/p/${ctx.pid}/kich-ban/canh`}>③ Chia cảnh & phương án từng cảnh</a>
       </div>
-      {tab === 'cach-ke' ? <StepStory /> : <Editor mode="canh" />}
+      {tab === 'cach-ke' ? <StepStory /> : tab === 'dien-bien' ? <ArcPanel /> : <Editor mode="canh" />}
     </div>
   )
 }

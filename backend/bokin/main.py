@@ -28,7 +28,7 @@ def _register_handlers() -> None:
     m.register("image", S.handle_image_job)
     m.register("video", S.handle_video_job)
     m.register("export", S.handle_export_job)
-    for k in ("story", "bible", "scenes", "image_prompt", "translate"):
+    for k in ("story", "bible", "scenes", "image_prompt", "translate", "arc"):
         m.register(f"script_{k}", S.handle_script_job)
     m.register("lyrics_align", S.handle_align_job)
 
@@ -775,11 +775,56 @@ class ScriptIn(BaseModel):
 
 @app.post("/api/projects/{pid}/script/{kind}")
 def script_job(pid: str, kind: str, body: ScriptIn):
-    if kind not in ("story", "bible", "scenes", "image_prompt"):
+    if kind not in ("story", "bible", "scenes", "image_prompt", "arc"):
         raise HTTPException(404, "Không có tác vụ này")
     job = S.request_script(pid, kind, body.provider, body.idempotency_key, n=body.n, feedback=body.feedback,
                            scene_ids=body.scene_ids, scene_id=body.scene_id)
     return job
+
+
+# ------------------------------------------------------------------ 1.4: bộ ảnh chuẩn, thử 3 cảnh, diễn biến cảm xúc
+
+class LookIn(BaseModel):
+    front_ref_id: str | None = None
+    side_ref_id: str | None = None
+    costumes: dict[str, dict] | None = None
+    base_location: dict | None = None
+
+
+@app.post("/api/projects/{pid}/singer/look")
+def singer_look(pid: str, body: LookIn):
+    from . import look
+    return look.set_look(pid, body.model_dump(exclude_unset=True))
+
+
+class TrialIn(BaseModel):
+    action: str                       # pick | dat | chua_dat | bo_qua | reset
+    scene_ids: list[str] | None = None
+    note: str = ""
+
+
+@app.post("/api/projects/{pid}/image-trial")
+def image_trial(pid: str, body: TrialIn, request: Request):
+    from . import auth, look
+    return look.set_trial(pid, body.action, auth.current_user(request), body.scene_ids, body.note)
+
+
+class ArcIn(BaseModel):
+    items: list[dict]
+
+
+@app.put("/api/projects/{pid}/arc")
+def save_arc(pid: str, body: ArcIn, request: Request):
+    from . import auth, look
+    u = auth.current_user(request)
+    return look.save_arc(pid, body.items, "user", (u or {}).get("display_name") or "người dựng")
+
+
+@app.post("/api/projects/{pid}/arc/template")
+def arc_template(pid: str):
+    """Diễn biến cảm xúc dựng sẵn theo tên đoạn (không dùng AI) — điểm xuất phát để sửa tay."""
+    from . import look
+    return look.save_arc(pid, look.arc_template(pid), "template", "mẫu theo đoạn")
 
 
 class ChooseIn(BaseModel):

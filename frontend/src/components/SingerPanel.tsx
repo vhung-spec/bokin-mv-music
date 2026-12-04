@@ -3,6 +3,7 @@ import { api } from '../api'
 import { useProject } from '../project'
 import type { SingerInfo } from '../types'
 import { fmt } from '../util'
+import LookPanel from './LookPanel'
 
 const SINGER_TYPE = 'Một ca sĩ hát nhép'
 
@@ -63,6 +64,8 @@ export default function SingerPanel() {
               ? <button onClick={() => confirm('Mở khóa ca sĩ? Ảnh đã tạo vẫn giữ, nhưng ảnh mới có thể khác mặt nếu đổi ảnh tham chiếu.') && ctx.run(api.setSinger(ctx.pid, { locked: false }))}>Mở khóa</button>
               : <button className="primary" disabled={!refs.length} onClick={() => ctx.run(api.setSinger(ctx.pid, { locked: true }), 'Đã khóa ca sĩ cho cả dự án')}>Khóa ảnh ca sĩ</button>}
           </div>
+
+          {refs.length > 0 && <LookPanel singer={singer} />}
 
           <h4>2. Giọng hát điều khiển môi</h4>
           {!a && <p className="muted small">Tải bản thu ở mục Nhạc trước.</p>}

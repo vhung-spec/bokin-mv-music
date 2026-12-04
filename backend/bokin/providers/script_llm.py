@@ -80,6 +80,21 @@ class LLMScriptProvider(BaseProvider):
                 on_chunk({s["scene_id"]: out[s["scene_id"]] for s in part})
         return out
 
+    def emotion_arc(self, brief: dict, story: dict, sections: list[dict]) -> list[dict]:
+        data = self._call(prompts.arc_prompt(brief, story, sections), prompts.ARC_SCHEMA, "emotion_arc",
+                          max_tokens=300 + 90 * len(sections))
+        got = data.get("items") or []
+        if not got:
+            raise ProviderError("Model không trả diễn biến cảm xúc.")
+        out = []
+        for i, sec in enumerate(sections):  # khớp theo tên đoạn, thiếu thì theo thứ tự
+            r = next((x for x in got if (x.get("section") or "").strip().lower() == sec["label"].lower()), None) \
+                or (got[i] if i < len(got) else {})
+            out.append({"section": sec["label"], "start": sec["start"], "end": sec["end"],
+                        "cam_xuc": (r.get("cam_xuc") or "").strip(), "cuong_do": r.get("cuong_do") or 3,
+                        "hinh_anh": (r.get("hinh_anh") or "").strip()})
+        return out
+
     def translate_motion(self, items: list[dict]) -> list[dict]:
         """VI -> EN cho chỉ dẫn chuyển động (subject/environment/camera/action/keep), giữ nguyên thứ tự."""
         data = self._call(prompts.translate_prompt(items), prompts.TRANSLATE_SCHEMA, "translate_motion",

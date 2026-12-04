@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react'
 import { api, newKey } from '../api'
 import { useProject } from '../project'
-import type { Scene, SceneDesc } from '../types'
+import type { ArcItem, Scene, SceneDesc } from '../types'
 import { AutoField, ProviderSelect, SHOT_SIZES } from '../util'
 
 const FIELDS: [keyof SceneDesc, string, boolean][] = [
   ['title', 'Tên cảnh', false],
+  ['purpose', 'Mục đích (trong mạch cảm xúc)', false],
   ['characters', 'Nhân vật', false],
   ['location', 'Địa điểm', false],
   ['action', 'Hành động nhìn thấy được', true],
   ['link_prev', 'Nối với cảnh trước', false],
+  ['lyric_link', 'Quan hệ với lời', false],
   ['link_next', 'Gợi mở cho cảnh sau', false],
   ['mood', 'Cảm xúc', false],
 ]
@@ -25,6 +27,8 @@ export default function SceneIdea({ scene }: { scene: Scene }) {
   }, [providers.length])
   const d = scene.data
   const desc = d.desc || {}
+  const arcItems = ((ctx.state.project.story as any).arc?.items ?? []) as ArcItem[]
+  const arc = arcItems.find((a) => scene.start >= a.start - 0.05 && scene.start < a.end + 0.05) ?? null
   const busy = ctx.jobsFor(scene.id, ['script_scenes']).some((j) => ['queued', 'running'].includes(j.status)) ||
     ctx.jobsFor(null, ['script_scenes']).some((j) => ['queued', 'running'].includes(j.status) && (!j.request?.params?.scene_ids || j.request.params.scene_ids.includes(scene.id)))
   const saveDesc = (k: string) => (v: string) => ctx.run(api.patchScene(ctx.pid, scene.id, { data: { desc: { [k]: v } } }))
@@ -42,6 +46,7 @@ export default function SceneIdea({ scene }: { scene: Scene }) {
           {busy ? 'Đang gợi ý…' : 'Gợi ý cảnh'}
         </button>
       </div>
+      {arc && <div className="arc-hint small">Diễn biến đoạn <b>{arc.section}</b>: {arc.cam_xuc} · cường độ {'●'.repeat(arc.cuong_do)}{'○'.repeat(5 - arc.cuong_do)}{arc.hinh_anh ? ` · ${arc.hinh_anh}` : ''}</div>}
       <div className="options">
         {d.options.length === 0 && <p className="muted small">Chưa có phương án. Bấm "Gợi ý cảnh" hoặc tự viết cảnh.</p>}
         {d.options.map((o, i) => (
@@ -52,8 +57,11 @@ export default function SceneIdea({ scene }: { scene: Scene }) {
               {o.source === 'user' && <span className="tag">tự viết</span>}
             </div>
             <div className="small"><span className="muted">Nhân vật:</span> {o.characters || '—'} · <span className="muted">Địa điểm:</span> {o.location}</div>
-            <div className="opt-action">{o.action}</div>
-            {(o.link_prev || o.link_next) && <div className="small muted">↤ {o.link_prev} · ↦ {o.link_next}</div>}
+            {o.purpose && <div className="small"><span className="muted">Mục đích:</span> {o.purpose}</div>}
+            <div className="opt-action"><span className="muted small">Thấy gì: </span>{o.action}</div>
+            {o.link_prev && <div className="small"><span className="muted">Nối cảnh trước:</span> {o.link_prev}</div>}
+            {o.lyric_link && <div className="small"><span className="muted">Với lời:</span> {o.lyric_link}</div>}
+            {!!o.warnings?.length && <div className="small warn">⚠ {o.warnings.join(' · ')}</div>}
             {d.chosen_option_id === o.id ? (
               <span className="chosen-mark">✓ Đang dùng</span>
             ) : (
@@ -79,6 +87,12 @@ export default function SceneIdea({ scene }: { scene: Scene }) {
             {SHOT_SIZES.map((x) => <option key={x}>{x}</option>)}
           </select>
         </label>
+        {scene.has_singer !== undefined && (ctx.state.project.settings as any)?.mode !== 'story' && (
+          <label className="inline small" title="Cảnh có ca sĩ: gửi kèm bộ ảnh chuẩn + trang phục đoạn khi tạo ảnh. Cảnh minh họa không người: không gắn mặt ca sĩ.">
+            <input type="checkbox" checked={!!scene.has_singer} onChange={(e) => ctx.run(api.patchScene(ctx.pid, scene.id, { data: { no_singer: !e.target.checked } }))} />
+            Cảnh có ca sĩ {d.no_singer === undefined || d.no_singer === null ? <span className="muted">(tự nhận theo mô tả)</span> : null}
+          </label>
+        )}
         <label>
           Ghi chú
           <AutoField value={d.notes ?? ''} multiline rows={2} onSave={(v) => ctx.run(api.patchScene(ctx.pid, scene.id, { data: { notes: v } }))} />

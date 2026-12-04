@@ -466,7 +466,8 @@ def build_pack(pid: str, scene_ids: list[str] | None = None, mode: str = "video"
                 else:
                     issued.append((_issue_key(s["number"], r["take_image_version"]), s["id"]))
                 tk = (a or {}).get("ticket") or asg.ticket(p, s, asg.source_snapshot(p, s, s["number"], im, None), None)
-                prompt = tk.get("prompt_en") or r["prompt"]
+                # prompt: bản dịch HIỆN TẠI (sửa dịch sau khi giao vẫn tới tay nhân viên khi tải lại gói); nguồn ảnh/mốc giữ như lúc giao
+                prompt = asg.prompt_en(s, asg._preset((a or {}).get("tool"))) or tk.get("prompt_en") or r["prompt"]
                 fname = f"frames/{r['frame_filename']}"
                 z.write(storage.abs_path(im["path"]), fname)
                 base = r["take_code"] or f"{r['code']}_{s['id']}"

@@ -568,7 +568,7 @@ def choose_option(pid: str, sid: str, option_id: str | None, custom: dict | None
             raise NotFound("Không tìm thấy phương án")
     data["chosen_option_id"] = opt["id"]
     data["desc"] = {k: opt.get(k, "") for k in ("title", "characters", "location", "action", "shot_size",
-                                                  "link_prev", "link_next", "mood")}
+                                                  "link_prev", "link_next", "mood", "purpose", "lyric_link")}
     data["desc_source"] = "option"
     if data.get("image_prompt_auto", True) or not data.get("image_prompt"):
         data["image_prompt"] = prompts.compose_image_prompt(opt, p["bible"] or {}, p["brief"])
@@ -895,9 +895,10 @@ def _auto_refs(p: dict, scene: dict) -> list[dict]:
     refs = D().all("refs", "project_id=?", (p["id"],), order="created_at")
     ids = scene["data"].get("ref_ids")
     singer: list[dict] = []
-    if project_mode(p) == "singer" and not scene["data"].get("no_singer"):
-        master = singer_info(p).get("master_ref_id")
-        singer = sorted([r for r in refs if r["entity_key"] == SINGER_KEY], key=lambda r: r["id"] != master)
+    from . import look
+    if look.has_singer(p, scene):  # 1.4: chỉ cảnh có ca sĩ; bộ ảnh chuẩn (chính diện, 3/4) đứng đầu; + trang phục đoạn, bối cảnh nền
+        singer = look.order_singer_refs(p, [r for r in refs if r["entity_key"] == SINGER_KEY])
+        singer += [r for r in look.extra_refs(p, scene, refs) if r not in singer]
     if ids is not None:
         return singer + [r for r in refs if r["id"] in ids and r not in singer]
     cast = scene["data"].get("cast") or {}
@@ -923,7 +924,9 @@ def _auto_refs(p: dict, scene: dict) -> list[dict]:
 
 def scene_image_prompt(p: dict, s: dict) -> str:
     text = (s["data"].get("image_prompt") or "").strip()
-    return text or prompts.compose_image_prompt(s["data"].get("desc") or {}, p["bible"] or {}, p["brief"])
+    text = text or prompts.compose_image_prompt(s["data"].get("desc") or {}, p["bible"] or {}, p["brief"])
+    from . import look
+    return look.prompt_suffix(p, s, text)
 
 
 def scene_refs(p: dict, s: dict, ref_ids: list[str] | None = None) -> list[dict]:
@@ -1699,6 +1702,19 @@ def handle_script_job(ctx: JobContext) -> dict:
     if kind == "translate":
         from . import assignments
         return assignments.handle_translate(ctx, prov)
+    if kind == "arc":
+        from . import look
+        secs = look.sections(pid)
+        if not secs:
+            raise ProviderError("Chưa có cảnh. Hãy chia cảnh theo nhạc trước.")
+        for sec in secs:
+            sec["lyrics"] = " / ".join(l["text"] for l in lines if l.get("start") is not None and sec["start"] - 0.05 <= l["start"] < sec["end"])
+        if hasattr(prov, "emotion_arc"):
+            items = prov.emotion_arc(p["brief"], (p["story"] or {}).get("chosen") or {}, secs)
+        else:
+            items = look.arc_template(pid)
+        look.save_arc(pid, items, prov.name, prov.label)
+        return {"message": f"Đã gợi ý diễn biến cảm xúc cho {len(items)} đoạn"}
     if kind == "bible":
         chosen = (p["story"] or {}).get("chosen")
         if not chosen:
@@ -1717,6 +1733,12 @@ def handle_script_job(ctx: JobContext) -> dict:
         segs_all = _segments_for(p, scenes)
         segs = [s for s in segs_all if s["scene_id"] in ids and s["scene_id"] not in done]
         story = (p["story"] or {}).get("chosen") or {}
+        from . import look
+        arc = look.get_arc(p)["items"]
+        if arc:  # diễn biến cảm xúc đã chốt -> phương án phải phục vụ đúng mạch
+            story = {**story, "dien_bien_cam_xuc": arc}
+        seg_by = {x["scene_id"]: x for x in segs_all}
+        order = [x["scene_id"] for x in segs_all]
 
         def persist(chunk: dict):
             for sid, opts in chunk.items():
@@ -1724,6 +1746,9 @@ def handle_script_job(ctx: JobContext) -> dict:
                     continue
                 s = get_scene(pid, sid)
                 data = dict(s["data"])
+                i = order.index(sid) if sid in order else -1
+                prev_desc = (get_scene(pid, order[i - 1])["data"].get("desc") or None) if i > 0 else None
+                look.enrich_options(p, seg_by.get(sid) or {}, opts, prev_desc)
                 for o in opts:
                     o["id"] = "op_" + uuid.uuid4().hex[:6]
                     o["source"] = prov.name
@@ -2009,6 +2034,7 @@ def project_state(pid: str) -> dict:
     lines = kar.ensure_words([dict(l) for l in (p["lyrics"].get("lines") or [])])
     p = {**p, "lyrics": {**p["lyrics"], "lines": lines}}
     out_scenes = []
+    from . import look as look_mod
     for i, s in enumerate(scenes, 1):
         ims = [_image_out(im, s.get("approved_image_id")) for im in images if im["scene_id"] == s["id"]]
         cls = [_clip_out(c, s, img_versions) for c in clips if c["scene_id"] == s["id"]]
@@ -2022,6 +2048,7 @@ def project_state(pid: str) -> dict:
             "image_locked": bool(s.get("image_locked")),
             "lyrics": lyr.lines_in(lines, s["start"], s["end"]) if p.get("audio") else [],
             "images": ims, "clips": cls, "current_image": current_img, "approved_clip": approved_clip,
+            "has_singer": look_mod.has_singer(p, s),
         })
     refs = [{**r, "url": storage.media_url(r["path"])} for r in D().all("refs", "project_id=?", (pid,), order="created_at")]
     exports = [{**e, "url": storage.media_url(e["path"])} for e in
