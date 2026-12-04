@@ -169,7 +169,7 @@ Báo cáo các bản trước (1.0 → 1.3): [`BAO_CAO_BAN_GIAO.md`](BAO_CAO_BAN
 | | Bản 1.3 (commit c571c3f) | Bản 1.4 |
 |---|---|---|
 | Số bài | 124 | **153** |
-| Kết quả | 124/124 đạt | **153/153 đạt** (6 phút 10 giây) |
+| Kết quả | 124/124 đạt (chạy lại ngày 04/12/2026 trên mã 1.3, 5 phút 40 giây) | **153/153 đạt** (6 phút 10 giây) |
 
 Bài mới của 1.4:
 
