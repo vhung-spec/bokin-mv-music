@@ -1,9 +1,13 @@
-# Báo cáo bàn giao — BOKIN MV Studio (bản 1.2)
+# Báo cáo bàn giao — BOKIN MV Studio (bản 1.3)
 
-Ngày 03/12/2026 (bản 1.2 — mục 12; bản 1.1 ngày 02/12/2026) · Nhánh `claude/bokin-mv-studio-v50vtl` · Repo `vhung-spec/bokin-mv-music`
+Ngày 04/12/2026 (bản 1.3 — mục 13; bản 1.2 ngày 03/12/2026 — mục 12; bản 1.1 ngày 02/12/2026) · Nhánh `claude/bokin-mv-studio-v50vtl` · Repo `vhung-spec/bokin-mv-music`
 
 ## 1. Tóm tắt
 
+> **Bản 1.3 (mục 13):** app tập trung vào **kịch bản, cảnh, nhân vật, ảnh**; **không tự tạo video** nữa (mặc định).
+> Nhân viên tự làm chuyển động / hát nhép bằng công cụ của mình theo **gói làm chuyển động**, rồi nhập clip về theo mã lượt
+> hoặc dựng thẳng trong Premiere. Bật lại tạo video trong app bằng `[video] app_generation = true`.
+>
 > **Bản 1.2 (mục 12):** mặc định MV **một ca sĩ hát nhép** theo bản thu; worker tiến trình riêng có thẻ thuê và
 > "Chờ đối soát"; nghiệm thu trọn bài Bolero 145 s ra MP4 1080p24 + bộ Premiere. Hát nhép AI thật còn chờ quyền
 > truy cập (mục 12.5).
@@ -402,3 +406,46 @@ Gói `samples/du_an_mau_me_oi_con_ve.bokin.zip` (bản 1.0) mở trên bản 1.2
 | `docs/nghiem_thu/anh/thi_diem_bolero_22_canh.jpg`, `docs/nghiem_thu/man_hinh/14–16` | Bảng ảnh 22 cảnh; màn hình khóa ca sĩ + stem, hát nhép từng câu, Duyệt hát nhép |
 | MP4 + bộ Premiere bài trọn | Gửi kèm trong phiên làm việc (đường dẫn ở 12.4) |
 | `docs/VAN_HANH.md` mục 1, 10.2, 10.3 | Web + worker, nhiều worker, máy GPU qua API, chạy thí điểm |
+
+## 13. Bản 1.3 — app lo kịch bản, cảnh, nhân vật, ảnh; chuyển động do nhân viên tự làm
+
+Yêu cầu: *"app sẽ tập trung vào việc nghĩ kịch bản, nghĩ cảnh, nhân vật, tạo ảnh. Phần tạo chuyển động từ ảnh sang video,
+nhân viên sẽ tự thao tác và điều chỉnh."* Cách hiểu đã áp dụng (không hỏi lại): giữ nguyên bước 1–5 và bước 7; bước 6 đổi từ
+"app tạo video" thành **giao việc + nhận clip**, và **hỗ trợ cả hai đường đưa clip về** — nhập vào app theo mã lượt, hoặc
+dựng thẳng trong Premiere từ bộ dựng.
+
+### 13.1 Thay đổi
+
+| Phần | Bản 1.3 |
+|---|---|
+| Cấu hình | `[video] app_generation = false` mặc định (`config.example.toml` có chú thích). `true` = như bản 1.2 |
+| Chặn tạo video | Tạo chuyển động, nối tiếp từ khung cuối, hát nhép trên clip → 400 "App không tự tạo video…" (chặn lúc yêu cầu; tác vụ đã vào hàng đợi trước đó vẫn chạy xong, không bỏ dở lượt đã trả phí). Danh sách dịch vụ video chỉ còn bảng làm tay. Ảnh, kịch bản, kiểm tra chất lượng, hát nhép (duyệt / dịch khung / phân tích khẩu hình) không đổi |
+| Gói làm chuyển động | `…_lam_chuyen_dong.zip`: `frames/<mã lượt>.png` (ảnh đã duyệt làm khung đầu), `audio/<mã lượt>_nhac.wav` (stereo 48 kHz) + `_giong.wav` (mono, cảnh hát nhép khi stem đã khớp) cắt đúng mốc tuyệt đối của cảnh, `chuyen_dong.csv` (Excel: mốc, giây, số khung, hát nhép, chỉ dẫn chủ thể / môi trường / máy quay, prompt tiếng Anh, lời, cần Extend), `prompts.txt`, `manifest.json`, `HUONG_DAN.txt` dùng cho mọi công cụ (Flow, Kling, Runway, Hailuo, Hedra…) |
+| Từng cảnh | Bước 6, tab Chuyển động: **⤓ ảnh khung đầu**, **⤓ nhạc cảnh**, **⤓ giọng cảnh**, **⤓ gói cảnh này**, số giây / số khung cần; API `GET …/scenes/{sid}/audio-slice?source=mix\|vocal` |
+| Nhập clip (cách A) | **Nhập clip đã làm…**: chọn **công cụ đã dùng**, kéo nhiều tệp; nhận mã lượt hoặc so khung hình như bản 1.2. Clip ghi `provider` = công cụ, nguồn AI (dựng tay = tải lên). Cảnh hát nhép: ghi **lượt hát nhép thủ công** (công cụ, ảnh v…, đoạn audio tuyệt đối, khung @24 fps) → xuất phát 1× từ đầu cảnh, dịch ±1 khung, phân tích khẩu hình, Duyệt hát nhép và số liệu thí điểm dùng như clip AI do app tạo. Bỏ tick *hát nhép* khi clip không hát |
+| Bộ Premiere (cách B) | Thêm `anh_goc/` (ảnh đã duyệt mọi cảnh, tên = mã lượt) và `chuyen_dong.csv` (timecode vào/ra, số khung, hát nhép, giữ ảnh tĩnh, đã có clip, chỉ dẫn, prompt, lời); `HUONG_DAN.txt` thêm mục 7 "thay ảnh tĩnh bằng clip tự làm". Cảnh chưa có clip vẫn là ảnh tĩnh đúng độ dài trong XML |
+| Giao diện | Bước 6 đổi tên **Làm chuyển động**; thanh công cụ: **Tải gói làm chuyển động (N cảnh)**, **Nhập clip đã làm…**; Bảng làm chuyển động hiện số khung, nhãn HÁT NHÉP, chỉ dẫn tiếng Việt, ⤓ nhạc / ⤓ giọng, chọn công cụ (nhớ theo máy), ô *hát nhép* cho từng tệp chờ nhập; bước 7 ghi số cảnh đang là ảnh tĩnh; Cài đặt dịch vụ ghi cách bật lại |
+| Công cụ thí điểm | `tools/pilot_singer.py`: app tắt tạo video → tải gói vào `data/thi_diem/`; `--clips-dir … --clip-tool kling` nhập clip nhân viên đã làm theo mã lượt |
+| Dự án cũ | Mở được như cũ; clip đã tạo / đã chọn giữ nguyên, xuất lại bình thường |
+
+### 13.2 Kiểm tra
+
+- Bài thử mới `backend/tests/test_manual_motion.py` (6 bài): mặc định tắt; tắt thì tạo chuyển động bằng mọi dịch vụ đều bị
+  chặn, không sinh tác vụ, ảnh vẫn tạo được; gói làm chuyển động đủ tệp, WAV đúng 48 kHz / stereo (nhạc) / mono (giọng), độ dài
+  khớp cảnh ±30 ms, `manifest` đúng mốc và khung; nhập clip bằng Kling vào cảnh hát → lượt hát nhép thủ công đúng đoạn stem và
+  khung, kế hoạch xuất nhận là hát nhép; dựng tay vào cảnh dạo → nguồn "tải lên"; công cụ lạ → 400; bộ Premiere có `anh_goc/`
+  khớp `chuyen_dong.csv`, timecode, cảnh hát nhép, cảnh đã có clip.
+- Toàn bộ: **124/124 bài đạt** (118 của bản 1.2 + 6 mới; 2 bài cũ sửa tên tệp CSV trong gói video: `prompts.csv` → `chuyen_dong.csv`).
+- Chạy app thật (web + worker tiến trình riêng, cấu hình mặc định): `GET /api/settings` → `video_generation: false`, dịch vụ
+  video chỉ còn `flow`; nhập một clip tên `MV001_C02_imgV01_take01.mp4` qua giao diện với công cụ Kling → clip `kling`,
+  nguồn AI, lượt hát nhép đoạn stem 5,991–11,238 s; không lỗi console. Màn hình: `docs/nghiem_thu/man_hinh/17_buoc6_giao_viec_chuyen_dong.jpg`,
+  `18_bang_lam_chuyen_dong_nhap_clip.jpg`.
+
+### 13.3 Lưu ý vận hành
+
+- Hướng dẫn chi tiết: `docs/VAN_HANH.md` mục 10.4. Nhân viên chỉ cần giữ đúng **tên tệp = mã lượt**; lỡ đổi tên thì app so
+  khung hình để chọn cảnh.
+- Clip làm bằng công cụ bên ngoài **không đi qua ngân sách / chi phí của app** (app không biết giá); số liệu thí điểm vẫn đếm
+  giây AI và giây hát nhép trong bản cuối theo công cụ ghi trên clip.
+- Cảnh hát nhép phải làm đúng đoạn audio trong gói, tốc độ 1×, clip bắt đầu ở đầu cảnh — app không kéo giãn clip hát nhép.
+

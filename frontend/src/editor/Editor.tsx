@@ -168,7 +168,7 @@ function PreviewToolbar() {
       </button>
       {lastDraft && <a className="btn ghost" href={lastDraft.url} target="_blank">Mở bản nháp mới nhất</a>}
       <span className="muted small">
-        Duyệt câu chuyện và nhịp chuyển cảnh ở đây trước khi tạo video AI. {unapproved ? `${unapproved} cảnh chưa duyệt ảnh.` : 'Tất cả cảnh đã duyệt ảnh.'}
+        Duyệt câu chuyện và nhịp chuyển cảnh ở đây trước khi làm chuyển động. {unapproved ? `${unapproved} cảnh chưa duyệt ảnh.` : 'Tất cả cảnh đã duyệt ảnh.'}
       </span>
     </>
   )
@@ -181,19 +181,36 @@ function MotionToolbar({ checked, setChecked, onGenerate }: { checked: string[];
   const [flowOpen, setFlowOpen] = useState(false)
   const [review, setReview] = useState(false)
   const sung = ctx.state.scenes.filter((s) => s.data.section === 'hat')
+  const appGen = ctx.settings?.video_generation === true
+  const packIds = (checked.length ? ready.filter((s) => checked.includes(s.id)) : ready).map((s) => s.id)
   return (
     <>
       <button onClick={() => setChecked(ready.map((s) => s.id))}>Chọn mọi cảnh đã duyệt ảnh ({ready.length})</button>
       <button onClick={() => setChecked(noClip.map((s) => s.id))}>Chọn cảnh chưa có clip ({noClip.length})</button>
       <button className="ghost" onClick={() => setChecked([])}>Bỏ chọn</button>
-      <button className="primary" disabled={!checked.length} onClick={() => onGenerate(checked)}>
-        Tạo chuyển động cho {checked.length} cảnh…
+      {appGen ? (
+        <button className="primary" disabled={!checked.length} onClick={() => onGenerate(checked)}>
+          Tạo chuyển động cho {checked.length} cảnh…
+        </button>
+      ) : packIds.length ? (
+        <a className="btn primary" href={api.flowPackUrl(ctx.pid, packIds, 'video')} download
+          title="Ảnh khung đầu đã duyệt + đoạn nhạc / giọng đúng mốc + chỉ dẫn chuyển động + bảng Excel cho người làm">
+          Tải gói làm chuyển động ({packIds.length} cảnh)
+        </a>
+      ) : (
+        <button className="primary" disabled>Tải gói làm chuyển động (chưa có cảnh duyệt ảnh)</button>
+      )}
+      <button onClick={() => setFlowOpen(true)}
+        title={appGen ? 'Làm tay bằng Google Flow / Kling / Runway… rồi kéo clip về' : 'Kéo clip nhân viên đã làm (mọi công cụ) vào — app gắn đúng cảnh theo mã lượt'}>
+        {appGen ? `Làm tay / Google Flow${checked.length ? ` (${checked.length} cảnh)` : ''}…` : `Nhập clip đã làm${checked.length ? ` (${checked.length} cảnh)` : ''}…`}
       </button>
       <QaButton />
-      <button onClick={() => setFlowOpen(true)} title="Làm video trong Google Flow bằng credit gói: ảnh khung đầu + prompt, rồi kéo clip về">
-        Google Flow{checked.length ? ` (${checked.length} cảnh)` : ''}…
-      </button>
-      <span className="muted small">Clip luôn được tạo từ đúng tệp ảnh đã duyệt. Cảnh "giữ ảnh tĩnh" sẽ bỏ qua.</span>
+      <span className="muted small">
+        {appGen
+          ? 'Clip luôn được tạo từ đúng tệp ảnh đã duyệt. Cảnh "giữ ảnh tĩnh" sẽ bỏ qua.'
+          : <>App không tự tạo video: nhân viên làm chuyển động bằng công cụ của mình theo gói, rồi <b>nhập clip</b> về theo mã lượt
+            — hoặc xuất <b>bộ Premiere</b> (bước Xuất) và thay ảnh tĩnh bằng clip. Cảnh chưa có clip được xuất bằng ảnh tĩnh.</>}
+      </span>
       {sung.length > 0 && <button onClick={() => setReview(true)}>Duyệt hát nhép ({sung.filter((s) => (s.data.lipsync_review as any)?.approved).length}/{sung.length})</button>}
       {flowOpen && <FlowBoard mode="video" sceneIds={checked.length ? checked : undefined} onClose={() => setFlowOpen(false)} />}
       {review && <LipsyncReview onClose={() => setReview(false)} />}

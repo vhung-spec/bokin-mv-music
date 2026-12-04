@@ -46,6 +46,9 @@ DEFAULTS: dict[str, Any] = {
     },
     "video": {
         "provider": "local_motion",
+        # App KHÔNG tự tạo video (mặc định từ bản 1.3): nhân viên tự làm chuyển động bằng công cụ của mình rồi nhập clip
+        # về hoặc dựng thẳng trong Premiere. true = bật lại tạo video bằng dịch vụ (API / ComfyUI / máy quay mô phỏng).
+        "app_generation": False,
         "local_motion": {"max_seconds": 12},
         "comfyui": {"url": "http://127.0.0.1:8188", "workflow": "workflows/comfyui/wan22_ti2v_5b_i2v.json",
                     "width": 1280, "height": 704, "fps": 24, "max_frames": 121, "timeout": 3600,

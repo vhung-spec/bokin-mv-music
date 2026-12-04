@@ -110,7 +110,11 @@ max_refs = 6
 #    comfyui      : Wan2.2 trên GPU riêng  ·  local_motion: máy quay mô phỏng, KHÔNG phải AI
 # ---------------------------------------------------------------------
 [video]
-provider = "google"       # clip nền Veo cho cảnh đã duyệt; cảnh có lời cần thêm bước hát nhép (ElevenLabs / ComfyUI)
+# Mặc định app KHÔNG tự tạo video: app lo kịch bản, cảnh, nhân vật, ảnh; nhân viên tự làm chuyển động (ảnh -> video,
+# hát nhép) bằng công cụ của mình theo "gói làm chuyển động" ở bước 6, rồi nhập clip về hoặc dựng thẳng trong Premiere.
+# Đặt true để bật lại tạo video trong app (các dịch vụ bên dưới); khởi động lại web + worker.
+app_generation = false
+provider = "google"       # (khi app_generation = true) clip nền Veo cho cảnh đã duyệt; cảnh có lời cần thêm bước hát nhép
 
 [video.google]
 model = "auto"          # "auto" = ưu tiên veo-3.1-fast (rẻ, nhanh); bản chất lượng cao: ghi "veo-3.1-generate-preview"

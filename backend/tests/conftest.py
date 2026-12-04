@@ -33,6 +33,8 @@ def client(mock_url):
     tmp = tempfile.mkdtemp(prefix="bokin_test_")
     cfg = Path(tmp) / "config.toml"
     cfg.write_text(f"""
+[video]
+app_generation = true
 [image.comfyui]
 url = "{mock_url}"
 [video.comfyui]

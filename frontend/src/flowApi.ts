@@ -131,15 +131,49 @@ export const flowApi = {
     if (sceneIds.length) f.append('scene_ids', sceneIds.join(','))
     return call<{ frame: { width: number; height: number }; ranking: RankRow[] }>('POST', `${P(pid)}/flow/rank`, undefined, f)
   },
-  importFile: (pid: string, file: File, sceneId: string, mode: FlowMode, imageId: string | null = null, takeCode: string | null = null) => {
+  importFile: (pid: string, file: File, sceneId: string, mode: FlowMode, imageId: string | null = null, takeCode: string | null = null,
+    tool: MotionTool | null = null, lipsync: boolean | null = null) => {
     const f = new FormData()
     f.append('file', file)
     f.append('scene_id', sceneId)
     f.append('mode', mode)
     if (imageId) f.append('image_id', imageId)
     if (takeCode) f.append('take_code', takeCode)
+    if (tool) f.append('tool', tool)
+    if (lipsync !== null) f.append('lipsync', lipsync ? 'true' : 'false')
     return call<FlowImportResult>('POST', `${P(pid)}/flow/import`, undefined, f)
   },
+  /** đoạn nhạc (mix) / giọng tách (vocal) đúng mốc của cảnh, WAV 48 kHz */
+  audioSliceUrl: (pid: string, sceneId: string, source: 'mix' | 'vocal') => `${P(pid)}/scenes/${sceneId}/audio-slice?source=${source}`,
+}
+
+/** Công cụ nhân viên dùng để làm chuyển động (khớp flow_pack.TOOLS ở backend). */
+export type MotionTool = 'flow' | 'kling' | 'runway' | 'hailuo' | 'hedra' | 'khac_ai' | 'dung_tay'
+export const MOTION_TOOLS: { key: MotionTool; label: string }[] = [
+  { key: 'flow', label: 'Google Flow (credit gói)' },
+  { key: 'kling', label: 'Kling' },
+  { key: 'runway', label: 'Runway' },
+  { key: 'hailuo', label: 'Hailuo / MiniMax' },
+  { key: 'hedra', label: 'Hedra (hát nhép)' },
+  { key: 'khac_ai', label: 'Công cụ AI khác' },
+  { key: 'dung_tay', label: 'Dựng tay (After Effects / Premiere…)' },
+]
+const TOOL_KEY = 'bokin.motionTool'
+export function savedTool(): MotionTool {
+  try {
+    const v = localStorage.getItem(TOOL_KEY) as MotionTool | null
+    if (v && MOTION_TOOLS.some((t) => t.key === v)) return v
+  } catch {
+    /* ignore */
+  }
+  return 'flow'
+}
+export function saveTool(t: MotionTool) {
+  try {
+    localStorage.setItem(TOOL_KEY, t)
+  } catch {
+    /* ignore */
+  }
 }
 
 export const STATUS_LABEL: Record<MatchStatus, { text: string; color: string; bg: string }> = {

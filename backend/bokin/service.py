@@ -970,6 +970,19 @@ def pin_model(pid: str, service: str, prov) -> str | None:
 
 
 MANUAL_MSG = "Dịch vụ Google Flow làm thủ công: mở Bảng Google Flow để tạo trong Flow rồi nhập kết quả về."
+APP_VIDEO_OFF_MSG = ("App không tự tạo video: nhân viên làm chuyển động bằng công cụ của mình (Google Flow, Kling, Runway…) "
+                     "theo gói làm chuyển động, rồi nhập clip về hoặc dựng thẳng trong Premiere. "
+                     "Quản trị bật lại bằng [video] app_generation = true trong config.toml.")
+
+
+def app_video_generation() -> bool:
+    """App có tự tạo video (gửi dịch vụ) không. Mặc định KHÔNG: phần chuyển động do nhân viên tự làm."""
+    return bool(get_settings().get("video", "app_generation", default=False))
+
+
+def _require_app_video() -> None:
+    if not app_video_generation():
+        raise BadRequest(APP_VIDEO_OFF_MSG)
 
 
 def request_images(pid: str, sid: str, provider: str | None, count: int, idem: str, prompt: str | None = None,
@@ -1112,13 +1125,15 @@ def add_clip_record(pid: str, sid: str, src: Path, source: str, image_id: str | 
 def upload_clip(pid: str, sid: str, src: Path, filename: str, image_id: str | None = None, origin: str | None = None) -> dict:
     s = get_scene(pid, sid)
     ext = storage.safe_ext(filename, {".mp4", ".mov", ".webm", ".mkv"}, ".mp4")
+    if origin:
+        from . import flow_pack
+        code, label, is_ai = flow_pack.tool_info(origin)  # công cụ lạ -> 400 trước khi đụng tới tệp
     tmp = src.with_suffix(ext)
     src.rename(tmp)
-    if origin == "flow":
-        from . import flow_pack
-        rec = add_clip_record(pid, sid, tmp, "ai", image_id, provider="google_flow", model="Google Flow (credit gói)",
+    if origin:  # clip nhân viên tự làm bằng công cụ riêng (Google Flow, Kling, Runway…), nhập theo mã lượt
+        rec = add_clip_record(pid, sid, tmp, "ai" if is_ai else "upload", image_id, provider=code, model=label,
                               motion_prompt=flow_pack.flow_prompt(s), motion=dict(s["data"].get("motion") or {}),
-                              params={"file": filename})
+                              params={"file": filename, "made_with": origin})
     else:
         rec = add_clip_record(pid, sid, tmp, "upload", image_id, motion_prompt=f"Tải lên: {filename}")
     touch(pid)
@@ -1336,6 +1351,7 @@ def motion_plan(pid: str, scene_ids: list[str], provider: str | None, variants: 
 
 
 def request_motion(pid: str, scene_ids: list[str], provider: str | None, variants: int, idem: str) -> list[dict]:
+    _require_app_video()
     p = get_project(pid)
     prov = get_provider("video", provider)
     if prov.manual:
@@ -1424,6 +1440,7 @@ def handle_video_job(ctx: JobContext) -> dict:
 
 def request_extension(pid: str, sid: str, cid: str, provider: str | None, idem: str) -> dict:
     """Clip ngắn hơn cảnh: tạo clip NỐI TIẾP từ khung cuối của clip (giữ liền mạch hành động)."""
+    _require_app_video()
     s = get_scene(pid, sid)
     cl = D().get("clips", cid)
     if not cl or cl["scene_id"] != sid:
@@ -1461,6 +1478,7 @@ def request_extension(pid: str, sid: str, cid: str, provider: str | None, idem: 
 def request_lipsync_on_clip(pid: str, sid: str, cid: str, provider: str | None, idem: str) -> dict:
     """Bước hát nhép cho cảnh có lời khi clip nền làm bằng Veo/Flow: cắt đúng phần clip dùng trong cảnh +
     đúng đoạn audio theo mốc tuyệt đối, gửi dịch vụ hát nhép nhận clip + audio. Clip kết quả thay thế từ đầu cảnh."""
+    _require_app_video()
     p = get_project(pid)
     s = get_scene(pid, sid)
     base = D().get("clips", cid)
@@ -1915,6 +1933,8 @@ def handle_export_job(ctx: JobContext) -> dict:
             ass, srt = karaoke_files(p, meta["cfg"]["width"], meta["cfg"]["height"])
             (out_dir / "loi_karaoke.ass").write_text(ass, encoding="utf-8")
             (out_dir / "loi_bai_hat.srt").write_text(srt, encoding="utf-8")
+        from . import flow_pack
+        flow_pack.write_motion_notes(pid, out_dir)  # ảnh gốc + chỉ dẫn chuyển động để nhân viên tự làm trong Premiere
         zpath = render.premiere_package(rows, audio_path, out_dir, meta["cfg"]["fps"], p["name"])
         D().insert("exports", {"id": eid, "project_id": pid, "kind": kind, "path": storage.rel(zpath), "status": "ok",
                                "report": {"folder": storage.rel(out_dir), "files": sorted(x.name for x in out_dir.iterdir()),

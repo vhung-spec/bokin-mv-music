@@ -3,14 +3,17 @@ import { api } from '../api'
 import { useProject } from '../project'
 import { Modal, fmt } from '../util'
 import {
-  NEEDS_PICK, STATUS_LABEL, copyText, firstFrame, flowApi,
-  type FlowBoardT, type FlowImportResult, type FlowSceneBrief, type FlowTakeRow, type MatchFile, type MatchStatus, type RankRow,
+  MOTION_TOOLS, NEEDS_PICK, STATUS_LABEL, copyText, firstFrame, flowApi, saveTool, savedTool,
+  type FlowBoardT, type MotionTool, type FlowImportResult, type FlowSceneBrief, type FlowTakeRow, type MatchFile, type MatchStatus, type RankRow,
 } from '../flowApi'
 
 /**
- * Bảng Google Flow: làm ảnh / video trong Google Flow bằng credit gói (Flow không có API).
- * Mỗi lần làm có MÃ TAKE (MV023_C14_imgV03_take02): người dựng đặt tên tệp tải về đúng mã này, kéo vào bảng là app
- * gắn đúng dự án/cảnh/phiên bản ảnh. Tệp đã đổi tên: app so khung hình đầu với ảnh các cảnh để người dựng chọn.
+ * Bảng giao việc làm tay:
+ *  - ảnh: làm trong Google Flow bằng credit gói (Flow không có API);
+ *  - chuyển động: nhân viên TỰ LÀM bằng công cụ của mình (Google Flow, Kling, Runway, Hedra…) từ ảnh đã duyệt + đoạn
+ *    nhạc / giọng đúng mốc của cảnh, rồi nhập clip về (ghi công cụ; cảnh hát nhép được ghi lượt hát nhép thủ công).
+ * Mỗi lần làm có MÃ LƯỢT (MV023_C14_imgV03_take02): đặt tên tệp đúng mã này, kéo vào bảng là app gắn đúng
+ * dự án/cảnh/phiên bản ảnh. Tệp đã đổi tên: app so khung hình đầu với ảnh các cảnh để người dựng chọn.
  */
 
 interface QItem {
@@ -26,6 +29,8 @@ interface QItem {
   ranking: RankRow[] | null
   rankMsg: string
   state: string
+  /** null = theo cảnh (cảnh hát nhép -> ghi lượt hát nhép) */
+  lip: boolean | null
 }
 
 let qkey = 0
@@ -50,6 +55,11 @@ export default function FlowBoard({ mode, sceneIds, onClose }: { mode: 'image' |
   const [busy, setBusy] = useState(false)
   const [autoApprove, setAutoApprove] = useState(true)
   const [drag, setDrag] = useState(false)
+  const [tool, setToolState] = useState<MotionTool>(savedTool)
+  const setTool = (t: MotionTool) => {
+    setToolState(t)
+    saveTool(t)
+  }
   const bulkRef = useRef<HTMLInputElement>(null)
   const rowRef = useRef<HTMLInputElement>(null)
   const rowTarget = useRef<string>('')
@@ -132,7 +142,7 @@ export default function FlowBoard({ mode, sceneIds, onClose }: { mode: 'image' |
     if (!ok.length) return
     const items: QItem[] = ok.sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true })).map((file) => ({
       key: ++qkey, file, sid: '', imageId: null, takeCode: null, match: null, confirmed: false, override: false,
-      frameUrl: null, ranking: null, rankMsg: '', state: 'Đang đọc mã…',
+      frameUrl: null, ranking: null, rankMsg: '', state: 'Đang đọc mã…', lip: null,
     }))
     setQueue((q) => [...q, ...items])
     try {
@@ -154,9 +164,11 @@ export default function FlowBoard({ mode, sceneIds, onClose }: { mode: 'image' |
     patch(q.key, { sid, confirmed: !!sid, imageId: same && !imageId ? q.match!.image_id : imageId, takeCode: same && q.match!.parts ? q.match!.take_code : null })
   }
 
-  const importOne = async (file: File, sid: string, imageId: string | null, takeCode: string | null, approvedNow: Set<string>) => {
+  const importOne = async (file: File, sid: string, imageId: string | null, takeCode: string | null, approvedNow: Set<string>,
+    lip: boolean | null = null) => {
     const row = all.find((r) => r.scene_id === sid)
-    const res: FlowImportResult = await flowApi.importFile(ctx.pid, file, sid, mode, isImg ? null : imageId, takeCode)
+    const res: FlowImportResult = await flowApi.importFile(ctx.pid, file, sid, mode, isImg ? null : imageId, takeCode,
+      isImg ? null : tool, isImg ? null : lip)
     const { flow_import: info, ...st } = res
     ctx.setState(st)
     if (isImg && autoApprove && !row?.approved_image_id && !approvedNow.has(sid)) {
@@ -174,7 +186,7 @@ export default function FlowBoard({ mode, sceneIds, onClose }: { mode: 'image' |
       if (!ready(q)) continue
       patch(q.key, { state: 'Đang tải lên…' })
       try {
-        const info = await importOne(q.file, q.sid, q.imageId, q.takeCode, approvedNow)
+        const info = await importOne(q.file, q.sid, q.imageId, q.takeCode, approvedNow, q.lip)
         patch(q.key, { state: `✓ Đã nhập · ${info.take_code}${info.warnings.length ? ' · ⚠ ' + info.warnings.join(' ') : ''}` })
         if (info.needs_update) warns.push(`${sceneCode(q.sid)}: clip gắn ảnh v${String(info.image_version).padStart(2, '0')} (ảnh cũ) — cảnh cần cập nhật.`)
       } catch (e: any) {
@@ -267,15 +279,28 @@ export default function FlowBoard({ mode, sceneIds, onClose }: { mode: 'image' |
   }
 
   return (
-    <Modal title={isImg ? 'Làm ảnh bằng Google Flow (credit gói)' : 'Làm video bằng Google Flow (credit gói)'} onClose={onClose} wide>
+    <Modal title={isImg ? 'Làm ảnh bằng Google Flow (credit gói)' : 'Làm chuyển động bằng công cụ của bạn — giao việc & nhập clip'} onClose={onClose} wide>
       <div className={`flow-board ${drag ? 'drag' : ''}`}
         onDragOver={(e) => { e.preventDefault(); setDrag(true) }}
         onDragLeave={() => setDrag(false)}
         onDrop={(e) => { e.preventDefault(); setDrag(false); addFiles(Array.from(e.dataTransfer.files)) }}>
         <div className="flow-head">
-          <a className="btn primary" href={data?.flow_url ?? 'https://labs.google/fx/tools/flow'} target="_blank" rel="noreferrer">Mở Google Flow ↗</a>
-          <a className="btn" href={api.flowPackUrl(ctx.pid, rows.map((r) => r.scene_id), mode)} download>Tải gói .zip ({rows.length} cảnh)</a>
-          <button onClick={() => bulkRef.current?.click()}>Chọn tệp tải từ Flow…</button>
+          {(isImg || tool === 'flow') && (
+            <a className={`btn ${isImg ? 'primary' : ''}`} href={data?.flow_url ?? 'https://labs.google/fx/tools/flow'} target="_blank" rel="noreferrer">Mở Google Flow ↗</a>
+          )}
+          <a className={`btn ${isImg ? '' : 'primary'}`} href={api.flowPackUrl(ctx.pid, rows.map((r) => r.scene_id), mode)} download
+            title={isImg ? undefined : 'Ảnh khung đầu + đoạn nhạc / giọng đúng mốc từng cảnh + chỉ dẫn chuyển động + bảng Excel'}>
+            {isImg ? `Tải gói .zip (${rows.length} cảnh)` : `Tải gói làm chuyển động (${rows.filter((r) => r.image_url).length} cảnh)`}
+          </a>
+          <button onClick={() => bulkRef.current?.click()}>{isImg ? 'Chọn tệp tải từ Flow…' : 'Chọn clip đã làm…'}</button>
+          {!isImg && (
+            <label className="inline small" title="Ghi trên clip nhập về — để thống kê và biết làm lại bằng gì">
+              Công cụ đã dùng:
+              <select value={tool} onChange={(e) => setTool(e.target.value as MotionTool)} disabled={busy}>
+                {MOTION_TOOLS.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+              </select>
+            </label>
+          )}
           <input ref={bulkRef} type="file" accept={accept} multiple hidden onChange={(e) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = '' }} />
           {data?.project_code && <span className="tag" title="Mã dự án — đứng đầu mọi mã take">Mã dự án {data.project_code}</span>}
           {!sceneIds?.length && (
@@ -286,10 +311,14 @@ export default function FlowBoard({ mode, sceneIds, onClose }: { mode: 'image' |
         <p className="muted small">
           {isImg
             ? <>Trong Flow: tải ảnh tham chiếu làm <b>Ingredients</b>, chọn tỷ lệ <b>16:9</b>, dán prompt từng cảnh, tải ảnh về.</>
-            : <>Trong Flow: <b>Frames to Video</b>, tải ảnh khung đầu, dán prompt, 16:9, 8 giây (cảnh dài hơn: dùng <b>Extend</b>).</>}
-          {' '}Đặt tên tệp tải về <b>đúng mã take</b> của cảnh (bấm <b>Chép tên tệp</b>, vd <code>{all[0]?.suggested_filename ?? `${data?.project_code ?? 'MV001'}_C01_imgV01_take01.${isImg ? 'png' : 'mp4'}`}</code>;
+            : <>App đã lo kịch bản, cảnh, nhân vật, ảnh. <b>Chuyển động bạn tự làm</b> bằng công cụ quen dùng và tự chỉnh tới khi ưng:
+              lấy <b>ảnh khung đầu</b> của cảnh (image-to-video), làm đủ <b>số giây / số khung</b> ghi ở mỗi hàng, theo chỉ dẫn chủ thể /
+              môi trường / máy quay. Cảnh <b>HÁT NHÉP</b>: dùng đúng tệp <b>⤓ giọng</b> (không có thì <b>⤓ nhạc</b>) của cảnh, tốc độ 1×,
+              clip bắt đầu ở đầu cảnh.{tool === 'flow' && <> Flow: <b>Frames to Video</b>, 16:9, 8 giây (dài hơn: <b>Extend</b>) — dùng credit gói, không tốn tiền API.</>}</>}
+          {' '}Đặt tên tệp <b>đúng mã lượt</b> của cảnh (bấm <b>Chép tên tệp</b>, vd <code>{all[0]?.suggested_filename ?? `${data?.project_code ?? 'MV001'}_C01_imgV01_take01.${isImg ? 'png' : 'mp4'}`}</code>;
           bản thứ hai: <code>…_take02</code>) rồi <b>kéo thả vào bảng này</b> — app gắn đúng cảnh{isImg ? '' : ' và đúng phiên bản ảnh khung đầu'}.
-          Tệp lỡ đổi tên: app so khung hình với ảnh các cảnh để bạn chọn. Tạo trong Flow dùng credit của gói Google AI, không tốn tiền API.
+          Tệp lỡ đổi tên: app so khung hình với ảnh các cảnh để bạn chọn.
+          {!isImg && <> Muốn dựng thẳng trong Premiere: xuất <b>bộ Premiere</b> ở bước Xuất (cảnh chưa có clip là ảnh tĩnh, kèm ảnh gốc + chỉ dẫn) rồi thay bằng clip của bạn.</>}
         </p>
         {err && <p className="error small" onClick={() => setErr('')}>{err}</p>}
         {notice && <p className="warn small" onClick={() => setNotice('')}>{notice}</p>}
@@ -316,12 +345,23 @@ export default function FlowBoard({ mode, sceneIds, onClose }: { mode: 'image' |
                           {scenesForPick.map((r) => <option key={r.scene_id} value={r.scene_id}>{r.code} · {r.label}</option>)}
                         </select>
                       </td>
+                      {!isImg && (() => {
+                        const sr = all.find((r) => r.scene_id === q.sid)
+                        const on = q.lip ?? !!sr?.lipsync
+                        return (
+                          <td>
+                            <label className="inline small" title="Clip hát nhép: khi xuất phát đúng tốc độ 1× từ đầu cảnh, dịch khung được, kiểm tra khẩu hình được">
+                              <input type="checkbox" checked={on} disabled={busy || done || !q.sid} onChange={(e) => patch(q.key, { lip: e.target.checked })} /> hát nhép
+                            </label>
+                          </td>
+                        )
+                      })()}
                       <td className={q.state.startsWith('✗') ? 'error' : done ? 'ok' : ''} style={{ maxWidth: 260 }}>
                         {q.state || (m && !q.sid ? <span className="muted">bỏ qua</span> : m && needsPick(q) && !ready(q) ? <span className="warn">Cần xác nhận cảnh</span> : m ? <span className="ok">Sẵn sàng</span> : '')}
                       </td>
                     </tr>,
                   ]
-                  if (m && needsPick(q) && !done) out.push(<tr key={`${q.key}-pick`}><td colSpan={4} style={{ borderTop: 'none' }}>{picker(q)}</td></tr>)
+                  if (m && needsPick(q) && !done) out.push(<tr key={`${q.key}-pick`}><td colSpan={isImg ? 4 : 5} style={{ borderTop: 'none' }}>{picker(q)}</td></tr>)
                   return out
                 })}
               </tbody>
@@ -356,24 +396,42 @@ export default function FlowBoard({ mode, sceneIds, onClose }: { mode: 'image' |
                   <b>{r.code}</b>
                   <div className="muted">{r.label}</div>
                   <div className="muted">{fmt(r.start, false)}–{fmt(r.end, false)} · {r.seconds.toFixed(1)}s</div>
-                  {!isImg && r.needs_extend && <div className="warn">dài hơn 8s → Extend</div>}
+                  {!isImg && r.frames != null && <div className="muted" title="Số khung cần ở fps xuất (khung bắt đầu trên timeline)">{r.frames} khung · từ khung {r.frame_start}</div>}
+                  {!isImg && r.lipsync && <div><span className="tag" style={{ color: 'var(--accent2)' }}>HÁT NHÉP</span></div>}
+                  {!isImg && r.needs_extend && tool === 'flow' && <div className="warn">dài hơn 8s → Extend</div>}
                   {!isImg && r.needs_update && <div className="warn">cần cập nhật (có clip từ ảnh cũ)</div>}
                 </td>
                 <td className="flow-media">
                   {isImg
                     ? (r.refs?.length ? r.refs.map((f) => <a key={f.id} href={f.url} download={f.filename} title={f.label}><img src={f.url} alt="" /></a>) : <span className="muted">không có tham chiếu</span>)
-                    : r.image_url ? <a href={r.image_url} download={r.frame_filename} title="Tải ảnh khung đầu (tên tệp = mã take)"><img src={r.image_url} alt="" /><div>⤓ khung đầu v{String(r.image_version ?? 0).padStart(2, '0')}</div></a> : <span className="warn">chưa duyệt ảnh</span>}
+                    : r.image_url ? <>
+                      <a href={r.image_url} download={r.frame_filename} title="Tải ảnh khung đầu (tên tệp = mã lượt)"><img src={r.image_url} alt="" /><div>⤓ khung đầu v{String(r.image_version ?? 0).padStart(2, '0')}</div></a>
+                      {ctx.state.project.audio?.path && (
+                        <div className="small">
+                          <a href={flowApi.audioSliceUrl(ctx.pid, r.scene_id, 'mix')} download title="Đoạn nhạc đúng mốc của cảnh (WAV 48 kHz)">⤓ nhạc</a>
+                          {r.audio_vocal && <> · <a href={flowApi.audioSliceUrl(ctx.pid, r.scene_id, 'vocal')} download title="Đoạn giọng tách đúng mốc — dùng cho hát nhép">⤓ giọng</a></>}
+                        </div>
+                      )}
+                    </> : <span className="warn">chưa duyệt ảnh</span>}
                 </td>
                 <td className="flow-prompt">
                   {r.lyrics && <div className="muted">♪ {r.lyrics}</div>}
                   {isImg && r.action_vi && <div>{r.action_vi}</div>}
+                  {!isImg && r.motion_vi && (r.motion_vi.subject || r.motion_vi.environment || r.motion_vi.camera || r.motion_vi.action) && (
+                    <div className="motion-notes">
+                      {r.motion_vi.action && <div><b>Nội dung:</b> {r.motion_vi.action}</div>}
+                      {r.motion_vi.subject && <div><b>Chủ thể:</b> {r.motion_vi.subject}</div>}
+                      {r.motion_vi.environment && <div><b>Môi trường:</b> {r.motion_vi.environment}</div>}
+                      {r.motion_vi.camera && <div><b>Máy quay:</b> {r.motion_vi.camera}</div>}
+                    </div>
+                  )}
                   <div className="prompt-preview">{r.prompt}</div>
                 </td>
                 <td className="flow-actions">
                   <button className="small" onClick={() => copyPrompt(r)}>{copied === `p:${r.scene_id}` ? '✓ Đã chép' : 'Chép prompt'}</button>
                   {r.suggested_filename && (
                     <>
-                      <div className="small muted">Tên tệp tải về:</div>
+                      <div className="small muted">{isImg ? 'Tên tệp tải về:' : 'Đặt tên clip:'}</div>
                       <code className="small" style={{ display: 'block', wordBreak: 'break-all', marginBottom: 4 }} title="Mã take tiếp theo: dự án_cảnh_phiên bản ảnh_lần làm">{r.suggested_filename}</code>
                       <button className="small" onClick={() => copyName(r)}>{copied === `f:${r.scene_id}` ? '✓ Đã chép tên' : 'Chép tên tệp'}</button>
                     </>
@@ -384,7 +442,7 @@ export default function FlowBoard({ mode, sceneIds, onClose }: { mode: 'image' |
                   <div className="small">
                     {isImg
                       ? <>{r.images ? `${r.images} ảnh` : 'chưa có ảnh'}{r.flow_images ? ` (${r.flow_images} từ Flow)` : ''}{r.approved_image_id ? ' · ✓ đã duyệt' : ''}</>
-                      : <>{r.clips ? `${r.clips} clip` : 'chưa có clip'}{r.flow_clips ? ` (${r.flow_clips} từ Flow)` : ''}{r.approved_clip_id ? ' · ✓ đã chọn' : ''}</>}
+                      : <>{r.clips ? `${r.clips} clip` : 'chưa có clip'}{r.approved_clip_id ? ' · ✓ đã chọn' : ''}</>}
                     {r.flow_takes.length > 0 && <div className="muted" title={r.flow_takes.map((t) => t.code).join('\n')}>đã nhập {r.flow_takes.length} take</div>}
                   </div>
                 </td>
@@ -393,7 +451,7 @@ export default function FlowBoard({ mode, sceneIds, onClose }: { mode: 'image' |
           </tbody>
         </table>
         <input ref={rowRef} type="file" accept={accept} hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) rowUpload(f); e.target.value = '' }} />
-        <div className="drop-hint">Kéo thả {isImg ? 'ảnh' : 'video'} tải từ Flow vào bất kỳ đâu trong bảng này</div>
+        <div className="drop-hint">{isImg ? 'Kéo thả ảnh tải từ Flow vào bất kỳ đâu trong bảng này' : 'Kéo thả clip đã làm (mọi công cụ) vào bất kỳ đâu trong bảng này'}</div>
       </div>
     </Modal>
   )

@@ -4,9 +4,16 @@
 (ca sĩ chính hát đúng lời, đúng tốc độ bản thu gốc); vẫn chọn được MV kể chuyện / phong cảnh như trước.
 
 **Luồng chính:** Ý tưởng + bài hát → Chọn cách kể → Chọn cảnh → Tạo và duyệt ảnh → **Xem bản dựng bằng ảnh tĩnh trên nền
-nhạc** → Tạo chuyển động từ đúng ảnh đã duyệt → Chọn clip → Xuất MV (MP4 1920×1080, 24 fps, H.264/AAC) + bộ dựng Premiere.
+nhạc** → Làm chuyển động từ đúng ảnh đã duyệt → Chọn clip → Xuất MV (MP4 1920×1080, 24 fps, H.264/AAC) + bộ dựng Premiere.
 
-Điểm mấu chốt: người dựng xem toàn bài bằng ảnh tĩnh **trước** khi chạy video AI, nên đổi cảnh ở bước còn rẻ.
+**Từ bản 1.3, app tập trung vào kịch bản, cảnh, nhân vật và ảnh.** Phần chuyển động (ảnh → video, kể cả hát nhép) **nhân viên
+tự làm** bằng công cụ của mình (Google Flow, Kling, Runway, Hedra…) và tự điều chỉnh: bước 6 phát **gói làm chuyển động**
+(ảnh khung đầu đã duyệt, đoạn nhạc / giọng đúng mốc từng cảnh, chỉ dẫn chủ thể / môi trường / máy quay, số giây, số khung,
+cảnh nào hát nhép). Clip làm xong đưa về theo một trong hai cách: **nhập vào app theo mã lượt**, hoặc **dựng thẳng trong
+Premiere** từ bộ dựng (cảnh chưa có clip là ảnh tĩnh, kèm ảnh gốc + chỉ dẫn). Bật lại tạo video trong app:
+`[video] app_generation = true` (mục 2).
+
+Điểm mấu chốt: người dựng xem toàn bài bằng ảnh tĩnh **trước** khi làm chuyển động, nên đổi cảnh ở bước còn rẻ.
 
 - Báo cáo bàn giao và kết quả nghiệm thu: [`docs/BAO_CAO_BAN_GIAO.md`](docs/BAO_CAO_BAN_GIAO.md)
 - Đánh giá Mondo / Music2Visual / Qwen-Image / Wan2.2 và lý do chọn: [`docs/DANH_GIA_LUA_CHON.md`](docs/DANH_GIA_LUA_CHON.md)
@@ -65,7 +72,7 @@ Pro/Ultra; kịch bản bằng ChatGPT.**
 |---|---|---|---|
 | Viết ý tưởng / kịch bản | `openai` — **ChatGPT** (OpenAI API, JSON đúng cấu trúc) | `anthropic` — **Claude** (`claude-opus-5-5`); `openai_compat` LLM cục bộ; `template` | `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` |
 | Tạo ảnh | `flow_auto` — **Google Flow tự động, credit gói** (Chrome chạy nền; `flow` = làm thủ công qua Bảng Google Flow) | `gemini` Nano Banana Pro qua API (trả phí); `openai` GPT Image; `elevenlabs`; `comfyui`; `local_sd`; `sketch` | không cần (Flow) / `GEMINI_API_KEY` |
-| Video từ ảnh | `flow_auto` — **Google Flow tự động, credit gói** (Frames to Video, ảnh đã duyệt làm khung đầu; `flow` = thủ công) | `google` Veo qua Gemini API (trả phí, tự động); `elevenlabs`; `comfyui`; `local_motion` | không cần (Flow) / `GEMINI_API_KEY` |
+| Video từ ảnh | **Tắt mặc định** (`[video] app_generation = false`): nhân viên tự làm theo gói, nhập clip về. Khi bật: `flow_auto` — **Google Flow tự động, credit gói** (Frames to Video, ảnh đã duyệt làm khung đầu; `flow` = thủ công) | `google` Veo qua Gemini API (trả phí, tự động); `elevenlabs`; `comfyui`; `local_motion` | không cần (Flow) / `GEMINI_API_KEY` |
 
 **Google Flow tự động — Chrome chạy nền.** Flow là ứng dụng web, **không có API**; credit gói chỉ dùng được khi tạo
 trong Flow. Trình chạy nền ([`tools/flow_agent`](tools/flow_agent/README.md)) mở Flow bằng một Chrome **không hiện giao
@@ -83,7 +90,8 @@ chống bot, Google yêu cầu xác minh thì dừng và báo về app.
 3. **Kéo thả** các tệp vào bảng → app tự gắn đúng cảnh (sửa được trước khi nhập). Ảnh thành phiên bản mới (tùy chọn tự
    duyệt nếu cảnh chưa có ảnh duyệt); clip gắn với **đúng ảnh đã duyệt**. Tệp được ghi nguồn "Google Flow" (AI) trong số
    liệu và lịch sử phiên bản.
-4. Làm trên máy khác: **Tải gói .zip** (ảnh tham chiếu / ảnh khung đầu, `prompts.txt`, `prompts.csv`, hướng dẫn).
+4. Làm trên máy khác: **Tải gói .zip** — ảnh: ảnh tham chiếu, `prompts.txt`, `prompts.csv`, hướng dẫn; chuyển động: xem
+   "Làm chuyển động" ở mục 3 (`chuyen_dong.csv`, ảnh khung đầu, đoạn audio từng cảnh).
 
 Muốn tự động hoàn toàn (không thao tác trong Flow) thì dùng dịch vụ API `gemini` (ảnh) và `google` (Veo — cùng model với
 Flow): tính phí theo ảnh/giây vào dự án Google Cloud, **không** trừ credit gói.
@@ -136,16 +144,26 @@ placeholder → trỏ `workflow = ...` tới file đó. App gửi `prompt_id` t�
 4. **Tạo & duyệt ảnh** — mặc định 1 ảnh/cảnh, tạo thêm phương án, so sánh cạnh nhau, tải ảnh có sẵn; **Duyệt ảnh** = chọn và
    khóa. Dải cảnh bên dưới để phát hiện đổi mặt/áo/lệch màu. Mọi phiên bản cũ được giữ.
 5. **Xem thử** — phát toàn bài với nhạc gốc và ảnh đã chốt; bấm thẻ cảnh để nhảy tới đoạn nhạc; xuất MP4 nháp 720p.
-6. **Chuyển động** — chọn một / nhiều / mọi cảnh đã duyệt ảnh; chỉ dẫn riêng cho chủ thể, môi trường, máy quay; hộp thoại xác
-   nhận số cảnh, số giây, chi phí; nhiều phiên bản từ cùng ảnh → **Chọn bản này**. Clip dài hơn cảnh: chọn đoạn trích. Ngắn hơn:
-   giữ khung cuối / làm chậm / chỉnh điểm cắt / tạo bản dài hơn. Có thể **giữ ảnh tĩnh có chủ đích**.
+6. **Làm chuyển động** (mặc định nhân viên tự làm) — ghi chỉ dẫn cho chủ thể, môi trường, máy quay; bật **Cảnh hát nhép**
+   cho cảnh hát. **Tải gói làm chuyển động** (mọi cảnh đã duyệt ảnh hoặc các cảnh đang chọn): `frames/<mã lượt>.png` (ảnh đã
+   duyệt làm khung đầu), `audio/<mã lượt>_nhac.wav` (stereo 48 kHz) và `_giong.wav` (giọng tách, cảnh hát nhép khi stem đã
+   khớp) — mỗi đoạn bắt đầu đúng giây đầu cảnh —, `chuyen_dong.csv` (mở bằng Excel: mốc, số giây, số khung, hát nhép, chỉ dẫn
+   tiếng Việt, prompt tiếng Anh, lời), `prompts.txt`, `HUONG_DAN.txt`. Từng cảnh cũng tải riêng được ảnh / nhạc / giọng.
+   Làm xong: **Nhập clip đã làm…** → chọn **công cụ đã dùng** → kéo các tệp (tên = mã lượt `MV023_C14_imgV03_take02.mp4`) →
+   app gắn đúng cảnh + đúng ảnh; clip cảnh hát nhép được ghi **lượt hát nhép** (công cụ, ảnh, đoạn audio tuyệt đối, khung) nên
+   khi xuất phát đúng 1× từ đầu cảnh, dịch ±1 khung và kiểm tra khẩu hình được như clip AI. Nhiều phiên bản → **Chọn bản này**.
+   Clip dài hơn cảnh: chọn đoạn trích; ngắn hơn: giữ khung cuối / làm chậm / chỉnh điểm cắt / làm lại bản dài hơn. Có thể
+   **giữ ảnh tĩnh có chủ đích**. Cảnh chưa có clip được xuất bằng ảnh tĩnh.
+   (Khi bật `app_generation`: thêm **Tạo chuyển động…** bằng dịch vụ AI — hộp thoại xác nhận số cảnh, số giây, chi phí.)
 7. **Xuất MV** — MP4 1920×1080, 24 fps, H.264/AAC, nhạc gốc liên tục, bỏ tiếng do model sinh, vùng cắt 16:9 theo người dựng;
-   kiểm tra ffprobe tự động; **bộ dựng Premiere** (nhạc gốc, clip đánh số, `timeline.csv` điểm vào/ra nguồn và timeline,
-   `timeline_premiere.xml`).
+   kiểm tra ffprobe tự động; **bộ dựng Premiere** (nhạc gốc, clip / ảnh tĩnh đánh số, `timeline.csv` điểm vào/ra nguồn và
+   timeline, `timeline_premiere.xml`, `anh_goc/` ảnh đã duyệt mọi cảnh theo mã lượt, `chuyen_dong.csv` chỉ dẫn + timecode +
+   cảnh hát nhép). Dựng thẳng trong Premiere: thay ảnh tĩnh bằng clip tự làm (*Replace With Clip*), đặt ở đúng đầu cảnh.
 
 **Tình huống "Giữ nguyên ảnh cảnh 05, chỉ đổi chuyển động thành gió nhẹ":** Bước 6 → bấm thẻ cảnh 05 → tab *Chuyển động* →
-ô *Môi trường* gõ "gió nhẹ" (ảnh không đổi) → **Tạo chuyển động…** → **Tạo** → **Chọn bản này** → **▶ Xem lại đoạn này** →
-Bước 7 **Xuất MV 1080p** (chỉ dựng lại đoạn cảnh 05, các cảnh khác dùng lại).
+ô *Môi trường* gõ "gió nhẹ" (ảnh không đổi) → **⤓ gói cảnh này** cho người làm → người làm tạo clip từ đúng ảnh khung đầu,
+đặt tên theo mã lượt → **Nhập clip đã làm…** → **Chọn bản này** → **▶ Xem lại đoạn này** → Bước 7 **Xuất MV 1080p** (chỉ dựng
+lại đoạn cảnh 05, các cảnh khác dùng lại).
 
 Tự động lưu mọi thay đổi. Hàng đợi tác vụ lưu trạng thái + mã phía dịch vụ: tải lại trang vẫn theo dõi tiếp; bấm hai lần không
 tạo hai lượt; tác vụ tính phí bị gián đoạn lúc gửi chuyển sang **"Chờ đối soát"** (không tự tạo lượt mới): **Kiểm tra trạng thái**,

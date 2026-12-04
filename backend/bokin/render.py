@@ -368,14 +368,18 @@ def premiere_package(rows: list[dict], audio_path: Path | None, out_dir: Path, f
         "   (+ hình vào muộn, - bỏ khung đầu). Không đổi tốc độ clip hát nhép khi chỉnh trong Premiere.\n"
         "6. Mở ở máy Windows khác: bấm đúp NOI_LAI_MEDIA.bat (trong thư mục đã giải nén) -> tạo\n"
         "   timeline_premiere_may_nay.xml trỏ tới media ngay trong thư mục này; import tệp đó thay cho timeline_premiere.xml.\n"
-        "   Vẫn báo thiếu media: chọn Locate/Link Media, trỏ tới một tệp trong thư mục này, Premiere tự nối các tệp còn lại.\n",
+        "   Vẫn báo thiếu media: chọn Locate/Link Media, trỏ tới một tệp trong thư mục này, Premiere tự nối các tệp còn lại.\n"
+        "7. Tự làm chuyển động ngay trong Premiere: cảnh chưa có clip là ẢNH TĨNH (loai = image trong timeline.csv).\n"
+        "   Ảnh gốc đã duyệt của mọi cảnh nằm trong anh_goc/ (tên tệp = mã lượt), chỉ dẫn chuyển động + cảnh nào hát nhép\n"
+        "   trong chuyen_dong.csv. Làm clip bằng công cụ của bạn rồi thay ảnh tĩnh: chuột phải > Replace With Clip /\n"
+        "   Replace Footage; clip đặt ở đúng đầu cảnh, cảnh hát nhép để tốc độ 100%.\n",
         encoding="utf-8")
     (out_dir / "noi_lai_media_windows.ps1").write_text(RELINK_PS1, encoding="ascii", newline="\r\n")
     (out_dir / "NOI_LAI_MEDIA.bat").write_text(RELINK_BAT, encoding="ascii", newline="\r\n")
     zpath = out_dir.with_suffix(".zip")
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_STORED) as z:
-        for p in sorted(out_dir.iterdir()):
-            z.write(p, f"{out_dir.name}/{p.name}")
+        for p in sorted(x for x in out_dir.rglob("*") if x.is_file()):
+            z.write(p, f"{out_dir.name}/{p.relative_to(out_dir).as_posix()}")
     return zpath
 
 

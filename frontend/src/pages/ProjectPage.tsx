@@ -17,7 +17,7 @@ export const STEPS = [
   { key: 'canh', n: 3, label: 'Chọn cảnh' },
   { key: 'anh', n: 4, label: 'Tạo & duyệt ảnh' },
   { key: 'xem-thu', n: 5, label: 'Xem thử' },
-  { key: 'chuyen-dong', n: 6, label: 'Chuyển động' },
+  { key: 'chuyen-dong', n: 6, label: 'Làm chuyển động' },
   { key: 'xuat', n: 7, label: 'Xuất MV' },
 ]
 

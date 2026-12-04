@@ -62,6 +62,13 @@ export default function SettingsPage() {
             {(['script', 'image', 'video'] as const).map((svc) => (
               <section key={svc} className="card">
                 <h3>{SERVICE_NAMES[svc]}</h3>
+                {svc === 'video' && !s.video_generation && (
+                  <p className="muted small">
+                    App <b>không tự tạo video</b> (mặc định): nhân viên làm chuyển động bằng công cụ của mình theo gói làm chuyển động ở bước 6,
+                    rồi nhập clip về hoặc dựng thẳng trong Premiere. Quản trị bật lại bằng <code>[video] app_generation = true</code> trong
+                    <code> {s.config_file}</code> rồi khởi động lại web + worker.
+                  </p>
+                )}
                 <table className="table">
                   <thead>
                     <tr><th>Dịch vụ</th><th>AI?</th><th>Tính phí</th><th>Đơn giá</th><th>Trạng thái</th></tr>

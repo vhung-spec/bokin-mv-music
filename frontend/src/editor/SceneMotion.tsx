@@ -4,6 +4,7 @@ import { ACTIVE, useProject } from '../project'
 import type { ClipVersion, Scene } from '../types'
 import { AutoField, fmt, timeAgo, usePlayback } from '../util'
 import FlowBoard from '../components/FlowBoard'
+import { flowApi } from '../flowApi'
 import LipsyncBox from '../components/LipsyncBox'
 
 export default function SceneMotion({ scene, onMotion }: { scene: Scene; onMotion: (ids: string[]) => void }) {
@@ -23,6 +24,9 @@ export default function SceneMotion({ scene, onMotion }: { scene: Scene; onMotio
   const vprov = ctx.settings?.providers.video ?? []
   const defVideo = (vprov.find((p) => p.default && p.available) ?? vprov.find((p) => p.available))?.name ?? 'local_motion'
   const lipProv = vprov.filter((p) => p.supports_lipsync && p.available)
+  const appGen = ctx.settings?.video_generation === true
+  const p = ctx.state.project
+  const hasVocal = !!(p.audio?.vocal_filename && p.audio?.vocal_check?.ok)
 
   return (
     <div className="motion">
@@ -30,7 +34,8 @@ export default function SceneMotion({ scene, onMotion }: { scene: Scene; onMotio
         {img ? <img src={img.thumb} alt="" /> : <div className="placeholder small">Chưa duyệt ảnh</div>}
         <div className="small">
           <b>Ảnh đầu vào:</b> {img ? `v${img.version} (đã duyệt${scene.image_locked ? ', đã khóa' : ''})` : 'chưa có — hãy duyệt ảnh ở tab Ảnh'}
-          <div className="muted">Sửa hướng chuyển động KHÔNG thay đổi ảnh. Clip mới luôn tạo từ đúng tệp ảnh này.</div>
+          <div className="muted">{appGen ? 'Sửa hướng chuyển động KHÔNG thay đổi ảnh. Clip mới luôn tạo từ đúng tệp ảnh này.'
+            : 'Người làm dùng đúng ảnh này làm khung đầu; clip nhập về được gắn với ảnh này (mã lượt ghi phiên bản ảnh).'}</div>
         </div>
       </div>
       <label className="inline hold">
@@ -48,11 +53,12 @@ export default function SceneMotion({ scene, onMotion }: { scene: Scene; onMotio
         </label>
       )}
       <div className="gen-row">
-        <label className="inline small" title="Model hát nhép theo đúng đoạn nhạc của cảnh (cần dịch vụ hỗ trợ: ElevenLabs Creatify hoặc ComfyUI Wan2.2 S2V)">
+        <label className="inline small" title={appGen ? 'Model hát nhép theo đúng đoạn nhạc của cảnh (cần dịch vụ hỗ trợ: ElevenLabs Creatify hoặc ComfyUI Wan2.2 S2V)'
+          : 'Người làm dùng đoạn giọng / nhạc đúng mốc của cảnh; clip nhập về phát đúng 1× từ đầu cảnh, dịch khung và kiểm tra khẩu hình được'}>
           <input type="checkbox" checked={!!d.lipsync} onChange={(e) => ctx.run(api.patchScene(ctx.pid, scene.id, { data: { lipsync: e.target.checked } }))} />
           Cảnh hát nhép
         </label>
-        {d.lipsync && !lipProv.length && <span className="warn small">Chưa có dịch vụ hát nhép sẵn sàng — sẽ tạo chuyển động thường.</span>}
+        {appGen && d.lipsync && !lipProv.length && <span className="warn small">Chưa có dịch vụ hát nhép sẵn sàng — sẽ tạo chuyển động thường.</span>}
         <label className="inline small">Vào cảnh
           <select value={d.transition_in ?? 'cut'} onChange={(e) => ctx.run(api.patchScene(ctx.pid, scene.id, { data: { transition_in: e.target.value } }))}>
             <option value="cut">Cắt thẳng</option><option value="fade">Mờ từ đen</option>
@@ -64,21 +70,37 @@ export default function SceneMotion({ scene, onMotion }: { scene: Scene; onMotio
           </select>
         </label>
       </div>
-      <h4>Chỉ dẫn chuyển động</h4>
+      <h4>{appGen ? 'Chỉ dẫn chuyển động' : 'Chỉ dẫn chuyển động cho người làm'}</h4>
+      {!appGen && <p className="muted small" style={{ marginTop: 0 }}>In vào gói làm chuyển động, bảng Excel và bộ Premiere. Người làm tự chỉnh trong công cụ của mình tới khi ưng.</p>}
       <div className="desc-form">
         <label>Chủ thể<AutoField value={m.subject} onSave={saveMotion('subject')} placeholder="người mẹ từ từ nhìn ra sân" /></label>
         <label>Môi trường<AutoField value={m.environment} onSave={saveMotion('environment')} placeholder="rèm cửa lay nhẹ, gió nhẹ" /></label>
         <label>Máy quay<AutoField value={m.camera} onSave={saveMotion('camera')} placeholder="máy cố định / đẩy chậm vào / lia trái" /></label>
       </div>
+      {!appGen && img && !d.hold_still && (
+        <div className="gen-row small">
+          <b>Giao cho người làm:</b>
+          <a href={img.url} download title="Ảnh đã duyệt — dùng làm khung đầu (image-to-video)">⤓ ảnh khung đầu v{img.version}</a>
+          {p.audio?.path && <a href={flowApi.audioSliceUrl(ctx.pid, scene.id, 'mix')} download title="Đoạn nhạc đúng mốc cảnh (WAV 48 kHz)">⤓ nhạc cảnh</a>}
+          {p.audio?.path && d.lipsync && hasVocal && <a href={flowApi.audioSliceUrl(ctx.pid, scene.id, 'vocal')} download title="Đoạn giọng tách đúng mốc — dùng cho hát nhép">⤓ giọng cảnh</a>}
+          <a href={api.flowPackUrl(ctx.pid, [scene.id], 'video')} download>⤓ gói cảnh này (.zip)</a>
+          <span className="muted">cần {scene.duration.toFixed(2)}s ≈ {Math.round(scene.duration * 24)} khung</span>
+        </div>
+      )}
       <div className="gen-row">
-        <button className="primary" disabled={!img || d.hold_still} onClick={() => onMotion([scene.id])}>Tạo chuyển động…</button>
+        {appGen
+          ? <button className="primary" disabled={!img || d.hold_still} onClick={() => onMotion([scene.id])}>Tạo chuyển động…</button>
+          : <button className="primary" disabled={!img || d.hold_still} onClick={() => setBoard(true)}
+              title="Chọn công cụ đã dùng; tên tệp theo mã lượt để app gắn đúng ảnh">Nhập clip đã làm…</button>}
         <button onClick={() => fileRef.current?.click()}>Tải clip có sẵn…</button>
         <input ref={fileRef} type="file" accept="video/*" hidden onChange={(e) => e.target.files?.[0] && ctx.run(api.uploadClip(ctx.pid, scene.id, e.target.files[0], img?.id ?? null), 'Đã tải clip lên')} />
         <button className="ghost" onClick={() => pb.playRange(scene.start, scene.end)}>▶ Xem lại đoạn này</button>
       </div>
-      <div className="flow-helper">
-        <button className="ghost small" disabled={!img || d.hold_still} onClick={() => setBoard(true)}>Làm cảnh này bằng Google Flow (credit gói)…</button>
-      </div>
+      {appGen && (
+        <div className="flow-helper">
+          <button className="ghost small" disabled={!img || d.hold_still} onClick={() => setBoard(true)}>Làm tay cảnh này (Google Flow, Kling, Runway…)…</button>
+        </div>
+      )}
       {board && <FlowBoard mode="video" sceneIds={[scene.id]} onClose={() => setBoard(false)} />}
       {jobs.map((j) => (
         <div key={j.id} className="job-inline">
@@ -87,7 +109,7 @@ export default function SceneMotion({ scene, onMotion }: { scene: Scene; onMotio
         </div>
       ))}
 
-      {d.section === 'hat' && !d.hold_still && <LipsyncBox scene={scene} onMotion={onMotion} />}
+      {d.section === 'hat' && !d.hold_still && <LipsyncBox scene={scene} onMotion={appGen ? onMotion : () => setBoard(true)} />}
 
       {clip && !d.hold_still && !(clip.params as any)?.lipsync && (
         <div className="fit-box">
@@ -106,9 +128,11 @@ export default function SceneMotion({ scene, onMotion }: { scene: Scene; onMotio
               <label className="inline"><input type="radio" checked={d.fit.mode === 'freeze'} onChange={() => ctx.run(api.patchScene(ctx.pid, scene.id, { data: { fit: { mode: 'freeze' } } }))} /> Giữ khung cuối</label>
               <label className="inline"><input type="radio" checked={d.fit.mode === 'slow'} onChange={() => ctx.run(api.patchScene(ctx.pid, scene.id, { data: { fit: { mode: 'slow' } } }))} /> Làm chậm clip cho vừa</label>
               <button onClick={() => ctx.run(api.trimToClip(ctx.pid, scene.id), 'Đã chỉnh điểm cắt theo clip')}>Chỉnh điểm cắt theo clip</button>
-              <button onClick={() => ctx.run(api.extendClip(ctx.pid, scene.id, clip.id, defVideo, newKey()), 'Đang tạo clip nối tiếp từ khung cuối…')}
-                title="Tạo clip mới bắt đầu từ khung cuối của clip này, rồi nối liền khi xuất">Nối tiếp từ khung cuối</button>
-              <button onClick={() => onMotion([scene.id])}>Tạo bản dài hơn</button>
+              {appGen ? <>
+                <button onClick={() => ctx.run(api.extendClip(ctx.pid, scene.id, clip.id, defVideo, newKey()), 'Đang tạo clip nối tiếp từ khung cuối…')}
+                  title="Tạo clip mới bắt đầu từ khung cuối của clip này, rồi nối liền khi xuất">Nối tiếp từ khung cuối</button>
+                <button onClick={() => onMotion([scene.id])}>Tạo bản dài hơn</button>
+              </> : <span className="muted small">hoặc làm bản dài hơn bằng công cụ của bạn rồi <button className="small" onClick={() => setBoard(true)}>nhập clip</button></span>}
             </div>
           )}
         </div>

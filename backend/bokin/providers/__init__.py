@@ -60,6 +60,11 @@ def list_providers(service: str) -> list[dict]:
         info["default"] = name == default
         info["price"] = price(service, name)
         out.append(info)
+    if service == "video" and not s.get("video", "app_generation", default=False):
+        # app không tự tạo video: chỉ còn cách làm thủ công (nhân viên làm bằng công cụ riêng rồi nhập về)
+        out = [i for i in out if i.get("manual")]
+        if out and not any(i["default"] for i in out):
+            out[0]["default"] = True
     return out
 
 

@@ -135,7 +135,7 @@ def test_board_take_codes_pack_and_increment(fc):
     assert frames == [f"frames/{pc}_C0{i}_imgV01_take01.png" for i in (1, 2, 3)]
     guide = z.read("HUONG_DAN.txt").decode()
     assert pc in guide and "GIỮ NGUYÊN" in guide and f"{pc}_C01_imgV01_take01.mp4" in guide
-    assert f"{pc}_C02_imgV01_take01.mp4" in z.read("prompts.csv").decode("utf-8")
+    assert f"{pc}_C02_imgV01_take01.mp4" in z.read("chuyen_dong.csv").decode("utf-8")
     man = json.loads(z.read("manifest.json"))
     assert man["project_code"] == pc and man["scenes"][0]["take_code"] == f"{pc}_C01_imgV01_take01"
     zi = zipfile.ZipFile(io.BytesIO(fc.get(f"/api/projects/{pid}/flow-pack", params={"mode": "image"}).content))

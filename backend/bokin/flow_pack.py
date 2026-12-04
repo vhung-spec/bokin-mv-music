@@ -23,6 +23,7 @@ import io
 import json
 import math
 import re
+import shutil
 import unicodedata
 import zipfile
 from pathlib import Path
@@ -39,24 +40,35 @@ from .providers.google import GoogleVideoProvider
 FLOW_URL = "https://labs.google/fx/tools/flow"
 FLOW_SECONDS = 8
 
-GUIDE_VIDEO = """HƯỚNG DẪN LÀM VIDEO BẰNG GOOGLE FLOW — {name} (mã dự án {code})
+GUIDE_VIDEO = """HƯỚNG DẪN LÀM CHUYỂN ĐỘNG — {name} (mã dự án {code})
 
-1. Mở {url} (tài khoản Google có gói AI Pro/Ultra; tạo video trừ credit của gói).
-2. Với MỖI cảnh trong prompts.txt:
-   a) chọn "Frames to Video" (Khung hình thành video), tải ảnh frames/....png của cảnh làm KHUNG ĐẦU;
-   b) dán nguyên prompt của cảnh; tỷ lệ 16:9; Veo tạo clip 8 giây;
-   c) cảnh dài hơn 8 giây: dùng "Extend" trong Flow để kéo dài tới đủ thời lượng (cột "can_giay");
-   d) xem, chọn bản đẹp nhất, tải về MP4 (1080p nếu có).
-3. ĐẶT TÊN tệp tải về ĐÚNG MÃ TAKE của cảnh (cột "ten_tep_tai_ve" — giống tên ảnh khung đầu, chỉ đổi đuôi .mp4),
-   vd: {example}.mp4
+App đã lo kịch bản, cảnh, nhân vật và ảnh. Phần chuyển động (ảnh -> video, hát nhép) bạn TỰ LÀM bằng công cụ quen dùng
+(Google Flow, Kling, Runway, Hailuo, Hedra / công cụ hát nhép…) và tự điều chỉnh tới khi ưng ý.
+
+TRONG GÓI
+- frames/      ảnh ĐÃ DUYỆT của từng cảnh (làm khung đầu). Tên tệp chính là MÃ LƯỢT của cảnh.
+- audio/       đoạn nhạc đúng của từng cảnh (..._nhac.wav) và, với cảnh hát nhép có giọng tách, đoạn giọng hát
+               (..._giong.wav). Mỗi đoạn bắt đầu đúng ở giây đầu cảnh trong bài.
+- chuyen_dong.csv (mở bằng Excel) + prompts.txt: thời lượng cần, chỉ dẫn chuyển động tiếng Việt (chủ thể / môi trường /
+               máy quay), prompt tiếng Anh dán được vào mọi công cụ, lời hát, cảnh nào cần hát nhép.
+
+LÀM TỪNG CẢNH
+1. Dùng ảnh frames/... làm khung đầu (image-to-video). Không đổi ảnh để giữ nhân vật, trang phục nhất quán.
+2. Làm đủ thời lượng ở cột "can_giay" (dài hơn cũng được: app / Premiere lấy đoạn trích).
+3. Cảnh hát nhép (cột "hat_nhep" = co): dùng công cụ hát nhép với ĐÚNG tệp audio/..._giong.wav (không có thì ..._nhac.wav),
+   tốc độ 1x, không kéo giãn; clip bắt đầu ở đầu cảnh.
+4. Đặt tên tệp video ĐÚNG MÃ LƯỢT và GIỮ NGUYÊN tên khi tải về (cột "ten_tep_tai_ve"), vd: {example}.mp4
    Làm thêm bản khác cho cùng cảnh thì tăng số take: ..._take02.mp4, ..._take03.mp4.
-   GIỮ NGUYÊN mã này: app dựa vào nó để gắn đúng dự án, đúng cảnh và đúng phiên bản ảnh khung đầu.
-   (Tệp đã lỡ đổi tên vẫn nhập được: app so khung hình đầu với ảnh các cảnh để bạn chọn.)
-4. BOKIN MV Studio: bước 6 Chuyển động → "Google Flow…" → kéo các tệp MP4 vào. App tự gắn đúng cảnh và đúng
-   ảnh khung đầu; chọn bản dùng như clip thường.
+   (Tệp lỡ đổi tên vẫn nhập được: app so khung hình đầu với ảnh các cảnh để bạn chọn.)
 
-Lưu ý: không cần cắt clip cho vừa cảnh (app tự trích đúng đoạn khi xuất); âm thanh do Flow tạo bị loại khi xuất,
-nhạc gốc luôn được dùng; KHÔNG đổi ảnh khung đầu trong Flow để giữ nhân vật nhất quán.
+ĐƯA CLIP VỀ — chọn một cách
+A) Nhập vào app: bước 6 "Làm chuyển động" -> "Nhập clip đã làm…" -> kéo các tệp vào (chọn công cụ đã dùng). App gắn đúng
+   cảnh + đúng ảnh; xem lặp từng câu ở 1x, dịch khung nếu môi lệch, rồi xuất MP4 + bộ Premiere ở bước 7.
+B) Dựng thẳng trong Premiere: xuất bộ Premiere ở bước 7 (cảnh chưa có clip dùng ảnh tĩnh, có kèm ảnh gốc + chỉ dẫn),
+   rồi thay từng cảnh bằng clip của bạn (Replace Footage), đặt clip ở đúng đầu cảnh.
+
+MẸO GOOGLE FLOW (credit gói): "Frames to Video", 16:9, mỗi lượt 8 giây; cảnh dài hơn 8 giây dùng "Extend" (cột
+"keo_dai_flow"); tải MP4 1080p. Âm thanh do công cụ tạo bị loại khi xuất, nhạc gốc luôn được dùng.
 """
 
 GUIDE_IMAGE = """HƯỚNG DẪN LÀM ẢNH BẰNG GOOGLE FLOW — {name} (mã dự án {code})
@@ -79,6 +91,23 @@ Lưu ý: giữ cùng ingredient cho cùng nhân vật ở mọi cảnh để m�
 """
 
 MODES = ("image", "video")
+
+# công cụ nhân viên dùng để làm chuyển động: khóa -> (mã dịch vụ ghi trên clip, tên hiển thị, có phải AI không)
+TOOLS: dict[str, tuple[str, str, bool]] = {
+    "flow": ("google_flow", "Google Flow (credit gói)", True),
+    "kling": ("kling", "Kling", True),
+    "runway": ("runway", "Runway", True),
+    "hailuo": ("hailuo", "Hailuo / MiniMax", True),
+    "hedra": ("hedra", "Hedra (hát nhép)", True),
+    "khac_ai": ("tu_lam_ai", "Công cụ AI khác", True),
+    "dung_tay": ("dung_tay", "Dựng tay (After Effects / Premiere…)", False),
+}
+
+
+def tool_info(tool: str | None) -> tuple[str, str, bool]:
+    if tool and tool not in TOOLS:
+        raise S.BadRequest("Công cụ không hợp lệ: " + tool + ". Chọn một trong: " + ", ".join(TOOLS))
+    return TOOLS[tool or "flow"]
 
 
 def scene_code(number: int) -> str:
@@ -299,7 +328,49 @@ def _video_row(p: dict, s: dict, pcode: str) -> dict:
             "hold_still": bool((s.get("data") or {}).get("hold_still")),
             "needs_update": bool((s.get("data") or {}).get("needs_update")),
             "clips": len(clips), "flow_clips": len(flow_clips), "approved_clip_id": s.get("approved_clip_id"),
-            "flow_url": FLOW_URL, **tk}
+            "flow_url": FLOW_URL, "motion_vi": _motion_vi(s), "lipsync": _is_lipsync(s),
+            "frames": round((s["end"] - s["start"]) * _fps()), "frame_start": round(s["start"] * _fps()),
+            "audio_vocal": _is_lipsync(s) and S.lipsync_audio_source(p) == "vocal", **tk}
+
+
+def _fps() -> int:
+    return int(get_settings().get("export", "fps", default=24) or 24)
+
+
+def _is_lipsync(s: dict) -> bool:
+    d = s.get("data") or {}
+    return bool(d.get("lipsync")) and d.get("section", "hat") != "dao"
+
+
+def _motion_vi(s: dict) -> dict:
+    m = (s.get("data") or {}).get("motion") or {}
+    return {"subject": m.get("subject", ""), "environment": m.get("environment", ""), "camera": m.get("camera", ""),
+            "action": ((s.get("data") or {}).get("desc") or {}).get("action", "")}
+
+
+def audio_slice(pid: str, start: float, end: float, source: str) -> Path:
+    """Đoạn audio đúng mốc tuyệt đối của cảnh cho người làm chuyển động: nhạc (stereo) hoặc giọng tách (khi đã khớp)."""
+    p = S.get_project(pid)
+    a = p.get("audio") or {}
+    if source == "vocal":
+        if S.lipsync_audio_source(p) != "vocal":
+            raise S.BadRequest("Chưa có stem giọng khớp bản phối — dùng đoạn nhạc.")
+        src = storage.abs_path(a.get("vocal_path"))
+    else:
+        src = storage.abs_path(a.get("path")) if a.get("path") else None
+    if not src:
+        raise S.BadRequest("Dự án chưa có nhạc.")
+    st = Path(src).stat()
+    tag = f"{st.st_size}_{st.st_mtime_ns}"
+    out = storage.project_dir(pid) / "cache" / "giao_chuyen_dong" / f"{source}_{tag}_{start:.3f}_{end:.3f}.wav"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if not out.exists():
+        from . import render
+        tmp = out.with_suffix(".tmp.wav")
+        render.run(["ffmpeg", "-y", "-v", "error", "-i", str(src), "-ss", f"{start:.4f}", "-t", f"{end - start:.4f}",
+                    "-ac", "1" if source == "vocal" else "2", "-ar", "48000", "-c:a", "pcm_s16le", str(tmp)])
+        tmp.replace(out)
+    return out
 
 
 def _image_row(p: dict, s: dict, pcode: str) -> dict:
@@ -338,10 +409,11 @@ def build_pack(pid: str, scene_ids: list[str] | None = None, mode: str = "video"
     if mode == "video":
         scenes = [s for s in scenes if s.get("approved_image_id") and not (s.get("data") or {}).get("hold_still")]
         if not scenes:
-            raise S.BadRequest("Chưa có cảnh nào đã duyệt ảnh để làm video trong Google Flow.")
+            raise S.BadRequest("Chưa có cảnh nào đã duyệt ảnh để làm chuyển động.")
     elif not scenes:
         raise S.BadRequest("Chưa có cảnh nào.")
-    out = storage.data_dir() / "tmp" / f"{pcode}_{storage.slugify(p['name'])}_google_flow_{'anh' if mode == 'image' else 'video'}.zip"
+    out = storage.data_dir() / "tmp" / (f"{pcode}_{storage.slugify(p['name'])}_google_flow_anh.zip" if mode == "image"
+                                         else f"{pcode}_{storage.slugify(p['name'])}_lam_chuyen_dong.zip")
     out.parent.mkdir(parents=True, exist_ok=True)
     rows, txt, manifest, issued = [], [], [], []
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
@@ -368,34 +440,90 @@ def build_pack(pid: str, scene_ids: list[str] | None = None, mode: str = "video"
             example = rows[0][1].rsplit(".", 1)[0]
             z.writestr("HUONG_DAN.txt", GUIDE_IMAGE.format(name=p["name"], url=FLOW_URL, code=pcode, example=example))
         else:
+            has_audio = bool((p.get("audio") or {}).get("path"))
             for s in scenes:
                 r = _video_row(p, s, pcode)
                 issued.append((_issue_key(s["number"], r["take_image_version"]), s["id"]))
                 im = S.D().get("images", s["approved_image_id"])
                 fname = f"frames/{r['frame_filename']}"
                 z.write(storage.abs_path(im["path"]), fname)
-                rows.append([r["code"], r["suggested_filename"], s["id"], r["label"], f"{s['start']:.2f}-{s['end']:.2f}",
-                             r["seconds"], "Extend" if r["needs_extend"] else "", fname, r["prompt"]])
-                txt.append(f"=== {r['code']} · {r['label']} · cần {r['seconds']:.1f}s"
-                           f"{' → dùng Extend trong Flow' if r['needs_extend'] else ''}\nKhung đầu: {fname}\n"
-                           f"Tên tệp khi tải về: {r['suggested_filename']}  (bản tiếp theo: tăng số take)\n"
-                           f"{('Lời: ' + r['lyrics']) if r['lyrics'] else ''}\nPROMPT:\n{r['prompt']}\n")
-                manifest.append({k: r[k] for k in ("code", "scene_id", "image_id", "image_version", "seconds",
-                                                   "take_code", "take")})
-            header = ["ma_canh", "ten_tep_tai_ve", "scene_id", "nhan", "thoi_gian_trong_bai", "can_giay", "keo_dai",
-                      "anh_khung_dau", "prompt"]
+                base = r["take_code"] or f"{r['code']}_{s['id']}"
+                a_mix = a_voc = ""
+                if has_audio:
+                    a_mix = f"audio/{base}_nhac.wav"
+                    z.write(audio_slice(pid, s["start"], s["end"], "mix"), a_mix)
+                    if r["audio_vocal"]:
+                        a_voc = f"audio/{base}_giong.wav"
+                        z.write(audio_slice(pid, s["start"], s["end"], "vocal"), a_voc)
+                mv = r["motion_vi"]
+                rows.append([r["code"], r["suggested_filename"], s["id"], r["label"], f"{s['start']:.3f}", f"{s['end']:.3f}",
+                             r["seconds"], r["frames"], "co" if r["lipsync"] else "", a_voc or a_mix, a_mix, fname,
+                             mv["subject"], mv["environment"], mv["camera"], mv["action"], r["prompt"], r["lyrics"],
+                             "Extend" if r["needs_extend"] else ""])
+                txt.append(f"=== {r['code']} · {r['label']} · {s['start']:.2f}s–{s['end']:.2f}s · cần {r['seconds']:.2f}s"
+                           f" ({r['frames']} khung @{_fps()}fps){' · HÁT NHÉP' if r['lipsync'] else ''}\n"
+                           f"Khung đầu: {fname}\n"
+                           + (f"Audio hát nhép: {a_voc or a_mix}\n" if r["lipsync"] and (a_voc or a_mix) else "")
+                           + f"Tên tệp khi xong: {r['suggested_filename']}  (bản tiếp theo: tăng số take)\n"
+                           f"{('Lời: ' + r['lyrics'] + chr(10)) if r['lyrics'] else ''}"
+                           f"Chủ thể: {mv['subject'] or '—'}\nMôi trường: {mv['environment'] or '—'}\nMáy quay: {mv['camera'] or '—'}\n"
+                           f"PROMPT (tiếng Anh, dán vào công cụ):\n{r['prompt']}\n")
+                manifest.append({**{k: r[k] for k in ("code", "scene_id", "image_id", "image_version", "seconds", "frames",
+                                                      "frame_start", "lipsync", "take_code", "take")},
+                                 "start": s["start"], "end": s["end"], "audio_mix": a_mix or None, "audio_vocal": a_voc or None})
+            header = ["ma_canh", "ten_tep_tai_ve", "scene_id", "nhan", "bat_dau_giay", "ket_thuc_giay", "can_giay",
+                      "so_khung", "hat_nhep", "audio_hat_nhep", "audio_nhac", "anh_khung_dau", "chu_the", "moi_truong",
+                      "may_quay", "noi_dung_canh", "prompt_tieng_anh", "loi_hat", "keo_dai_flow"]
             example = rows[0][1].rsplit(".", 1)[0]
             z.writestr("HUONG_DAN.txt", GUIDE_VIDEO.format(name=p["name"], url=FLOW_URL, code=pcode, example=example))
         buf = io.StringIO()
         w = csv.writer(buf)
         w.writerow(header)
         w.writerows(rows)
-        z.writestr("prompts.csv", "﻿" + buf.getvalue())
+        z.writestr("prompts.csv" if mode == "image" else "chuyen_dong.csv", "\ufeff" + buf.getvalue())
         z.writestr("prompts.txt", "\n".join(txt))
         z.writestr("manifest.json", json.dumps({"project_id": pid, "project_code": pcode, "mode": mode, "scenes": manifest},
                                                ensure_ascii=False, indent=1))
     _remember_issued(pid, issued)
     return out
+
+
+def write_motion_notes(pid: str, out_dir: Path) -> None:
+    """Cho bộ Premiere: anh_goc/<mã lượt>.png (ảnh đã duyệt mọi cảnh) + chuyen_dong.csv (chỉ dẫn, hát nhép, mốc)."""
+    p = S.get_project(pid)
+    pcode = project_code(pid)
+    fps = _fps()
+    rows, issued = [], []
+    (out_dir / "anh_goc").mkdir(parents=True, exist_ok=True)
+    for s in _numbered(pid):
+        r = _video_row(p, s, pcode)
+        img = ""
+        if r["image_id"]:
+            im = S.D().get("images", r["image_id"])
+            img = f"anh_goc/{r['frame_filename']}"
+            shutil.copy2(storage.abs_path(im["path"]), out_dir / img)
+            issued.append((_issue_key(s["number"], r["take_image_version"]), s["id"]))
+        mv = r["motion_vi"]
+        rows.append([r["code"], s["id"], r["label"], f"{s['start']:.3f}", f"{s['end']:.3f}", _tc(s["start"], fps),
+                     _tc(s["end"], fps), r["seconds"], r["frames"], "co" if r["lipsync"] else "",
+                     "giu_anh_tinh" if r["hold_still"] else "", "co" if s.get("approved_clip_id") else "",
+                     img, r["suggested_filename"] or "", mv["subject"], mv["environment"], mv["camera"], mv["action"],
+                     r["prompt"], r["lyrics"]])
+    with open(out_dir / "chuyen_dong.csv", "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.writer(f)
+        w.writerow(["ma_canh", "scene_id", "nhan", "bat_dau_giay", "ket_thuc_giay", "bat_dau_tc", "ket_thuc_tc", "can_giay",
+                    "so_khung", "hat_nhep", "ghi_chu", "da_co_clip", "anh_goc", "ten_tep_clip", "chu_the", "moi_truong",
+                    "may_quay", "noi_dung_canh", "prompt_tieng_anh", "loi_hat"])
+        w.writerows(rows)
+    _remember_issued(pid, issued)
+
+
+def _tc(seconds: float, fps: int) -> str:
+    f = int(round(seconds * fps))
+    h, rem = divmod(f, 3600 * fps)
+    m, rem = divmod(rem, 60 * fps)
+    sec, fr = divmod(rem, fps)
+    return f"{h:02d}:{m:02d}:{sec:02d}:{fr:02d}"
 
 
 # =================================================================== nhận diện tệp nhập về
@@ -672,9 +800,12 @@ def rank(pid: str, frame: Path, scene_ids: list[str] | None = None, max_versions
 # =================================================================== nhập tệp
 
 def import_take(pid: str, src: Path, filename: str, scene_id: str, mode: str, image_id: str | None = None,
-                code: str | None = None) -> dict:
-    """Nhập một tệp tải từ Flow vào cảnh (nguồn Google Flow) và ghi mã take vào params.flow_take."""
+                code: str | None = None, tool: str | None = None, lipsync: bool | None = None) -> dict:
+    """Nhập một tệp nhân viên làm (ảnh từ Flow, hoặc clip làm bằng Flow / Kling / Runway…) vào cảnh, ghi mã take vào
+    params.flow_take. Clip của cảnh hát nhép (mặc định theo cảnh) được ghi lượt hát nhép: công cụ, ảnh khung đầu,
+    đúng đoạn audio tuyệt đối của cảnh -> khi xuất phát 1x từ đầu cảnh, dịch khung được, kiểm tra khẩu hình được."""
     mode = _mode(mode)
+    tool_code, tool_label, _ = tool_info(tool)
     pcode = project_code(pid)
     scenes = _numbered(pid)
     s = next((x for x in scenes if x["id"] == scene_id), None)
@@ -705,7 +836,7 @@ def import_take(pid: str, src: Path, filename: str, scene_id: str, mode: str, im
         if im is None:
             warnings.append("Cảnh chưa có ảnh duyệt: clip được nhập nhưng không gắn ảnh khung đầu.")
         ver = im["version"] if im else 0
-        rec = S.upload_clip(pid, s["id"], src, filename, im["id"] if im else None, "flow")
+        rec = S.upload_clip(pid, s["id"], src, filename, im["id"] if im else None, tool or "flow")
         table = "clips"
     else:
         im = None
@@ -733,6 +864,16 @@ def import_take(pid: str, src: Path, filename: str, scene_id: str, mode: str, im
         params = dict(cur.get("params") or {})
         params["flow_take"] = {"code": tcode, "take": take, "image_version": ver, "file_name": filename,
                                "project_code": pcode, "scene_number": num}
+        lip = _is_lipsync(s) if lipsync is None else bool(lipsync)
+        if mode == "video" and lip:
+            fps = _fps()
+            src_kind = S.lipsync_audio_source(S.get_project(pid))
+            params["lipsync"] = True
+            params["lipsync_take"] = {"take": take, "tool": tool_code, "tool_label": tool_label + " — nhân viên tự làm",
+                                      "model": None, "manual": True,
+                                      "base": {"kind": "image", "id": im["id"] if im else None, "image_version": ver or None},
+                                      "audio": {"source": src_kind, "start": s["start"], "end": s["end"]},
+                                      "frames": {"start": round(s["start"] * fps), "end": round(s["end"] * fps), "fps": fps}}
         db.update(table, rec["id"], {"params": params})
     needs_update = False
     if mode == "video" and im and appr and im["id"] != appr["id"]:

@@ -52,8 +52,16 @@ export default function StepExport() {
         <div className="gen-row">
           <button className="primary big" disabled={running.length > 0} onClick={() => start('final', 'Đang xuất MV…')}>Xuất MV {plan?.size ? `${plan.size[0]}×${plan.size[1]}` : ''}</button>
           <button disabled={running.length > 0} onClick={() => start('draft', 'Đang xuất bản nháp…')}>Xuất bản nháp (ảnh tĩnh, 720p)</button>
-          <button disabled={running.length > 0} onClick={() => start('premiere', 'Đang gom bộ dựng Premiere…')}>Xuất bộ dựng Premiere</button>
+          <button disabled={running.length > 0} onClick={() => start('premiere', 'Đang gom bộ dựng Premiere…')}
+            title="Media từng cảnh + nhạc gốc + XML timeline; kèm ảnh gốc đã duyệt (anh_goc/) và chỉ dẫn chuyển động (chuyen_dong.csv)">Xuất bộ dựng Premiere</button>
         </div>
+        {plan && plan.snapshot.some((r) => r.kind === 'image') && (
+          <p className="muted small">
+            {plan.snapshot.filter((r) => r.kind === 'image').length} cảnh chưa có clip được dựng bằng <b>ảnh tĩnh</b>. Nhân viên có thể làm
+            chuyển động rồi nhập clip ở bước 6, hoặc xuất <b>bộ dựng Premiere</b> và thay ảnh tĩnh bằng clip tự làm (bộ dựng có ảnh gốc
+            đã duyệt trong <code>anh_goc/</code> và chỉ dẫn từng cảnh, cảnh nào hát nhép, trong <code>chuyen_dong.csv</code>).
+          </p>
+        )}
         {running.map((j) => (
           <div key={j.id} className="job-inline"><span className="spinner" /> {j.message} <progress value={j.progress} max={1} /></div>
         ))}

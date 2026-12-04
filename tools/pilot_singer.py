@@ -117,6 +117,8 @@ def main():
     ap.add_argument("--image", default="local_sd")
     ap.add_argument("--lip", default="lipsync_test", help="dịch vụ hát nhép cho cảnh hát")
     ap.add_argument("--broll", default="local_motion", help="dịch vụ chuyển động cho cảnh nhạc dạo")
+    ap.add_argument("--clips-dir", help="app tắt tạo video: thư mục clip nhân viên đã làm (tên tệp = mã lượt trong gói)")
+    ap.add_argument("--clip-tool", default="flow", help="công cụ đã dùng cho các clip trong --clips-dir (flow, kling, runway…)")
     ap.add_argument("--ref-server", default="http://127.0.0.1:8082")
     ap.add_argument("--scenes", type=int, default=0, help="số cảnh (0 = tự gợi ý)")
     ap.add_argument("--max-lip", type=float, default=8.0, help="cảnh hát dài hơn -> tách ở điểm nghỉ (giới hạn model hát nhép)")
@@ -258,15 +260,45 @@ def main():
     st = state(pid)
     sung = [s["id"] for s in st["scenes"] if s["data"]["section"] == "hat"]
     dao = [s["id"] for s in st["scenes"] if s["data"]["section"] != "hat"]
-    est = api("POST", f"/api/projects/{pid}/motion/estimate", json={"scene_ids": sung, "provider": a.lip, "variants": 1})
-    jobs = []
-    if sung:
-        jobs += [x["id"] for x in api("POST", f"/api/projects/{pid}/motion/generate", json={
-            "scene_ids": sung, "provider": a.lip, "variants": 1, "idempotency_key": key()})["jobs"]]
-    if dao:
-        jobs += [x["id"] for x in api("POST", f"/api/projects/{pid}/motion/generate", json={
-            "scene_ids": dao, "provider": a.broll, "variants": 1, "idempotency_key": key()})["jobs"]]
-    res = wait(jobs)
+    est, res = {}, []
+    if api("GET", "/api/settings").get("video_generation", True):
+        est = api("POST", f"/api/projects/{pid}/motion/estimate", json={"scene_ids": sung, "provider": a.lip, "variants": 1})
+        jobs = []
+        if sung:
+            jobs += [x["id"] for x in api("POST", f"/api/projects/{pid}/motion/generate", json={
+                "scene_ids": sung, "provider": a.lip, "variants": 1, "idempotency_key": key()})["jobs"]]
+        if dao:
+            jobs += [x["id"] for x in api("POST", f"/api/projects/{pid}/motion/generate", json={
+                "scene_ids": dao, "provider": a.broll, "variants": 1, "idempotency_key": key()})["jobs"]]
+        res = wait(jobs)
+    else:
+        # app không tự tạo video: tải gói làm chuyển động cho nhân viên; có thư mục clip đã làm thì nhập theo mã lượt
+        pack = ROOT / "data" / "thi_diem" / f"{a.song}_lam_chuyen_dong.zip"
+        pack.parent.mkdir(parents=True, exist_ok=True)
+        r = C.get(f"/api/projects/{pid}/flow-pack", params={"mode": "video"})  # type: ignore[union-attr]
+        r.raise_for_status()
+        pack.write_bytes(r.content)
+        with zipfile.ZipFile(pack) as z:
+            man = json.loads(z.read("manifest.json"))
+        step("App tắt tạo video — tải gói làm chuyển động", t, goi=str(pack), canh=len(man["scenes"]),
+             hat_nhep=sum(1 for m in man["scenes"] if m["lipsync"]))
+        REPORT["motion_pack"] = {"file": str(pack), "scenes": man["scenes"]}
+        if a.clips_dir:
+            t = time.time()
+            files = sorted(f for f in Path(a.clips_dir).iterdir() if f.suffix.lower() in (".mp4", ".mov", ".webm", ".mkv"))
+            m = api("POST", f"/api/projects/{pid}/flow/match", json={"mode": "video", "files": [{"name": f.name} for f in files]})
+            for f, info in zip(files, m["files"]):
+                if not info.get("scene_id"):
+                    res.append({"status": "failed", "file": f.name, "error": info.get("message")})
+                    continue
+                with open(f, "rb") as fh:
+                    api("POST", f"/api/projects/{pid}/flow/import", files={"file": (f.name, fh, "video/mp4")},
+                        data={"scene_id": info["scene_id"], "mode": "video", "tool": a.clip_tool})
+                res.append({"status": "succeeded", "file": f.name})
+            step("Nhập clip nhân viên đã làm", t, tep=len(files), khong_khop=sum(1 for r in res if r["status"] != "succeeded"))
+        else:
+            print("  (không có --clips-dir: bản xuất dùng ảnh tĩnh; nhân viên làm chuyển động theo gói rồi nhập về)", flush=True)
+        t = time.time()
     st = state(pid)
     for s in st["scenes"]:
         if s["clips"]:
@@ -280,6 +312,7 @@ def main():
 
     # 6) phân tích khẩu hình từng câu; lệch đều -> dịch khung -> đo lại
     t = time.time()
+    sung = [s["id"] for s in st["scenes"] if s["id"] in sung and s.get("approved_clip_id")]  # chỉ cảnh đã có clip
     jobs = [api("POST", f"/api/projects/{pid}/scenes/{sid}/lipsync/check", json={"idempotency_key": key()})["id"] for sid in sung]
     wait(jobs)
     st = state(pid)

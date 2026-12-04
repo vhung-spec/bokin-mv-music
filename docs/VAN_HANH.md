@@ -633,6 +633,34 @@ backend/.venv/bin/python tools/pilot_singer.py --base http://127.0.0.1:8000 --us
   hát nhép. Chỉ dùng được khi quản trị bật `[lipsync] test_provider = true`; không bật trên máy sản xuất.
 - Thời gian người dựng trong báo cáo tính từ nhật ký thao tác; khi chạy bằng công cụ này đó là thời gian máy chạy, không
   phải thời gian người.
+- App tắt tạo video (mặc định, mục 10.4): công cụ tải **gói làm chuyển động** vào `data/thi_diem/<bài>_lam_chuyen_dong.zip`
+  thay cho bước hát nhép; có `--clips-dir thu_muc_clip --clip-tool kling` thì nhập các clip nhân viên đã làm (tên tệp = mã
+  lượt) rồi mới phân tích khẩu hình, xuất MP4 + bộ Premiere. Không có thư mục clip: bản xuất dùng ảnh tĩnh.
+
+### 10.4 Chuyển động do nhân viên tự làm (mặc định từ bản 1.3)
+
+App lo kịch bản, cảnh, nhân vật và ảnh; **không tự tạo video**. Nhân viên làm chuyển động (ảnh → video, hát nhép) bằng
+công cụ của mình và tự điều chỉnh.
+
+- **Bật / tắt:** `config.toml` → `[video] app_generation = false` (mặc định) / `true`, rồi khởi động lại **web và worker**.
+  Khi tắt: API tạo chuyển động, nối tiếp clip, hát nhép trên clip trả lỗi 400 với lời nhắn rõ; danh sách dịch vụ video chỉ
+  còn bảng làm tay; tác vụ video đã vào hàng đợi trước khi tắt vẫn được worker chạy xong (không bỏ dở lượt đã trả phí).
+  `GET /api/settings` có `video_generation` cho giao diện.
+- **Giao việc:** bước 6 → **Tải gói làm chuyển động** (hoặc `GET /api/projects/{id}/flow-pack?mode=video&scenes=sc_…,sc_…`):
+  `frames/` ảnh đã duyệt (tên = mã lượt), `audio/…_nhac.wav` stereo 48 kHz và `…_giong.wav` mono (cảnh hát nhép, chỉ khi
+  stem giọng đã khớp bản phối), mỗi đoạn bắt đầu đúng giây đầu cảnh; `chuyen_dong.csv` (UTF-8 có BOM, mở thẳng bằng Excel);
+  `prompts.txt`; `manifest.json` (mốc, khung, audio từng cảnh); `HUONG_DAN.txt`. Đoạn audio một cảnh:
+  `GET /api/projects/{id}/scenes/{sid}/audio-slice?source=mix|vocal` (lưu đệm trong `cache/giao_chuyen_dong/` của dự án,
+  dọn được như cache khác — mục 8).
+- **Đưa clip về — cách A, nhập vào app:** **Nhập clip đã làm…** → chọn **công cụ đã dùng** (Google Flow, Kling, Runway,
+  Hailuo, Hedra, công cụ AI khác, dựng tay) → kéo tệp. Tên tệp đúng mã lượt → gắn đúng cảnh + ảnh; tên đổi → app so khung
+  hình để người dựng chọn. Clip ghi `provider` = công cụ, nguồn AI (trừ dựng tay), và với cảnh hát nhép ghi lượt hát nhép
+  thủ công (đoạn audio tuyệt đối, khung bắt đầu/kết thúc) → xuất 1×, dịch khung, kiểm tra khẩu hình, số liệu thí điểm
+  "giây hát nhép AI" như clip do app tạo. Bỏ tick *hát nhép* khi nhập nếu clip không hát (ca sĩ quay lưng…).
+- **Cách B, dựng thẳng trong Premiere:** bước 7 → **Xuất bộ dựng Premiere**. Cảnh chưa có clip là ảnh tĩnh đúng độ dài;
+  bộ dựng kèm `anh_goc/` (ảnh đã duyệt mọi cảnh, tên = mã lượt) và `chuyen_dong.csv` (timecode vào/ra, số khung, hát nhép,
+  chỉ dẫn, cảnh đã có clip hay chưa). Người dựng thay ảnh tĩnh bằng clip tự làm (*Replace With Clip / Replace Footage*),
+  đặt ở đúng đầu cảnh, cảnh hát nhép giữ tốc độ 100%.
 
 ## 11. Xử lý sự cố
 
@@ -649,6 +677,7 @@ backend/.venv/bin/python tools/pilot_singer.py --base http://127.0.0.1:8000 --us
 | `database is locked` | Hai bản **web** (hoặc công cụ khác) dùng chung thư mục dữ liệu | Chỉ chạy một bản web cho mỗi thư mục dữ liệu (worker thì chạy nhiều được) |
 | `restore` báo "có vẻ BOKIN MV Studio đang chạy" | App còn chạy trên thư mục đích | Tắt app (mục 5.5) rồi chạy lại; `--force` chỉ khi chắc chắn |
 | `backup` báo "không đủ chỗ trống" | Ổ chứa bản sao lưu đầy | Giảm `--keep`, dọn cache, chuyển `--out` sang ổ khác |
+| Bước 6 báo "App không tự tạo video…" / không có nút **Tạo chuyển động** | Mặc định từ bản 1.3: chuyển động do nhân viên tự làm | Làm theo gói (mục 10.4); muốn app tạo lại: `[video] app_generation = true`, khởi động lại web + worker |
 | Tác vụ AI ở trạng thái "Chờ đối soát" sau khi tắt/khởi động lại | Worker bị tắt đúng lúc gửi tác vụ tính phí (chưa kịp lưu mã yêu cầu) | Hàng đợi tác vụ: **Kiểm tra trạng thái** → tìm thấy thì app theo dõi tiếp; hoặc **Gắn kết quả tìm được…**; chỉ **Xác nhận tạo lượt mới** khi chắc dịch vụ không nhận |
 
 ---

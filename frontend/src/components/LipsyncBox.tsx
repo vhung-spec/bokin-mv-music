@@ -26,6 +26,7 @@ export default function LipsyncBox({ scene, onMotion }: { scene: Scene; onMotion
   const vprov = ctx.settings?.providers.video ?? []
   const lipProv = vprov.filter((x) => x.supports_lipsync && x.available)
   const clipLipProv = vprov.filter((x) => x.supports_video_lipsync && x.available)
+  const appGen = ctx.settings?.video_generation === true
   const maxLen = Math.min(...lipProv.map((x) => x.lipsync_max_seconds ?? x.max_seconds ?? 8), 8)
   const checking = ctx.jobsFor(scene.id, ['lipsync_check']).some((j) => ACTIVE.includes(j.status))
   const setOff = (n: number) => ctx.run(api.patchScene(ctx.pid, scene.id, { data: { lipsync_offset_frames: n } }))
@@ -78,8 +79,10 @@ export default function LipsyncBox({ scene, onMotion }: { scene: Scene; onMotion
           ? <span className="ok small">✓ Đã duyệt khẩu hình câu này <button className="ghost small" onClick={() => setRv({ approved: false })}>Bỏ duyệt</button></span>
           : <button className="small" disabled={!isLip || !CHECKS.every(([k]) => rv[k])} onClick={() => setRv({ approved: true, approved_take: take?.take ?? null })}
               title="Cần tick đủ 4 tiêu chí ở tốc độ 1x">Duyệt khẩu hình câu này</button>}
-        <button className="small" onClick={() => onMotion([scene.id])} title="Môi sai ở giữa câu: tạo lượt mới chỉ cho câu này">Tạo lại câu này</button>
-        {clip && !isLip && clipLipProv.length > 0 && (
+        {appGen
+          ? <button className="small" onClick={() => onMotion([scene.id])} title="Môi sai ở giữa câu: tạo lượt mới chỉ cho câu này">Tạo lại câu này</button>
+          : <button className="small" onClick={() => onMotion([scene.id])} title="Môi sai: làm lại câu này bằng công cụ của bạn (đúng đoạn giọng của cảnh) rồi nhập clip mới">Nhập lượt làm lại…</button>}
+        {appGen && clip && !isLip && clipLipProv.length > 0 && (
           <button className="small" onClick={() => ctx.run(api.clipLipsync(ctx.pid, scene.id, clip.id, clipLipProv[0].name, newKey()), 'Đang hát nhép trên clip nền…')}>
             Hát nhép trên clip này ({clipLipProv[0].label})
           </button>
@@ -91,8 +94,9 @@ export default function LipsyncBox({ scene, onMotion }: { scene: Scene; onMotion
           </button>
         )}
       </div>
-      {short && <p className="warn small">Clip hát nhép ngắn hơn cảnh — không làm chậm (giữ tốc độ 1×): tạo lại hoặc tách cảnh ở điểm nghỉ.</p>}
-      {!lipProv.length && <p className="muted small">Chưa có dịch vụ hát nhép sẵn sàng (ElevenLabs cần quyền tạo video; ComfyUI S2V cần máy GPU).</p>}
+      {short && <p className="warn small">Clip hát nhép ngắn hơn cảnh — không làm chậm (giữ tốc độ 1×): {appGen ? 'tạo lại' : 'làm lại đủ độ dài'} hoặc tách cảnh ở điểm nghỉ.</p>}
+      {appGen && !lipProv.length && <p className="muted small">Chưa có dịch vụ hát nhép sẵn sàng (ElevenLabs cần quyền tạo video; ComfyUI S2V cần máy GPU).</p>}
+      {!appGen && !clip && <p className="muted small">Người làm hát nhép bằng công cụ của mình với đúng đoạn {src === 'stem giọng chính' ? 'giọng tách' : 'nhạc'} của cảnh (tải ở trên), 1×, rồi nhập clip — app ghi lượt hát nhép, xem lặp, dịch khung và kiểm tra khẩu hình như clip AI.</p>}
     </div>
   )
 }

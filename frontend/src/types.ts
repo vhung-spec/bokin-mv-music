@@ -103,6 +103,8 @@ export interface LipsyncTake {
   base: { kind: 'image' | 'clip'; id: string | null; image_version?: number | null }
   audio: { source: 'vocal' | 'mix'; start: number; end: number; file?: string }
   frames: { start: number; end: number; fps: number }
+  /** clip nhân viên tự làm rồi nhập về */
+  manual?: boolean
 }
 
 export interface LipsyncAuto {
@@ -387,6 +389,8 @@ export interface Settings {
   config_file: string
   config_exists: boolean
   data_dir: string
+  /** false (mặc định): app không tự tạo video — nhân viên tự làm chuyển động theo gói rồi nhập clip / dựng Premiere */
+  video_generation?: boolean
 }
 
 export interface ProjectSummary {
@@ -447,6 +451,16 @@ export interface FlowRow {
   clips?: number
   flow_clips?: number
   approved_clip_id?: string | null
+  /** chỉ dẫn chuyển động tiếng Việt cho người tự làm */
+  motion_vi?: { subject: string; environment: string; camera: string; action: string }
+  /** cảnh hát nhép (môi khớp đoạn audio của cảnh) */
+  lipsync?: boolean
+  /** số khung cần ở fps xuất, khung bắt đầu trên timeline */
+  frames?: number
+  frame_start?: number
+  /** có đoạn giọng tách (stem đã khớp) cho cảnh hát nhép */
+  audio_vocal?: boolean
+  hold_still?: boolean
 }
 
 export interface FlowBoardData { mode: 'image' | 'video'; rows: FlowRow[]; flow_url: string; refs: FlowRef[] }

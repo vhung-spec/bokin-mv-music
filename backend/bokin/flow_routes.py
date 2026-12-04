@@ -75,14 +75,14 @@ def flow_rank(pid: str, file: UploadFile = File(...), scene_ids: list[str] | Non
 @router.post("/import")
 def flow_import(pid: str, file: UploadFile = File(...), scene_id: str = Form(...),
                 mode: Literal["image", "video"] = Form("video"), image_id: str | None = Form(None),
-                take_code: str | None = Form(None)):
+                take_code: str | None = Form(None), tool: str | None = Form(None), lipsync: bool | None = Form(None)):
     """Nhập tệp tải từ Flow vào cảnh (nguồn Google Flow), gắn đúng ảnh khung đầu, ghi mã take.
     Trả trạng thái dự án (như các route tải lên khác) + "flow_import" (mã take, cảnh báo)."""
     S.get_scene(pid, scene_id)
     tmp = _save_upload(file, MAX_MB[mode])
     try:
         info = flow_pack.import_take(pid, tmp, file.filename or ("clip.mp4" if mode == "video" else "anh.png"),
-                                     scene_id, mode, image_id or None, take_code or None)
+                                     scene_id, mode, image_id or None, take_code or None, tool or None, lipsync)
     finally:
         tmp.unlink(missing_ok=True)  # đã chuyển vào kho thì không còn ở đây; lỗi giữa chừng thì dọn
     return {**S.project_state(pid), "flow_import": info}

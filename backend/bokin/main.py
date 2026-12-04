@@ -146,7 +146,8 @@ def settings():
     s = get_settings()
     return {"providers": {svc: list_providers(svc) for svc in ("script", "image", "video")},
             "pricing": s.get("pricing"), "export": s.get("export"), "config_file": str(s.path),
-            "config_exists": s.path.exists(), "data_dir": str(s.data_dir)}
+            "config_exists": s.path.exists(), "data_dir": str(s.data_dir),
+            "video_generation": S.app_video_generation()}
 
 
 @app.get("/api/settings/models")
@@ -351,6 +352,19 @@ def flow_pack_download(pid: str, scenes: str = "", mode: str = "video"):
 def flow_board(pid: str, mode: str = "image"):
     from . import flow_pack
     return flow_pack.board(pid, mode)
+
+
+@app.get("/api/projects/{pid}/scenes/{sid}/audio-slice")
+def scene_audio_slice(pid: str, sid: str, source: str = "mix"):
+    """Đoạn nhạc / giọng tách đúng mốc của cảnh (WAV 48 kHz) cho người tự làm chuyển động / hát nhép."""
+    from . import flow_pack
+    if source not in ("mix", "vocal"):
+        raise HTTPException(400, "source phải là mix hoặc vocal")
+    s = S.get_scene(pid, sid)
+    info = flow_pack.scene_info(pid, sid)
+    out = flow_pack.audio_slice(pid, s["start"], s["end"], source)
+    name = f"{info.get('take_code') or info['code']}_{'giong' if source == 'vocal' else 'nhac'}.wav"
+    return FileResponse(out, filename=name, media_type="audio/wav")
 
 
 @app.get("/api/projects/{pid}/scenes/{sid}/flow")
