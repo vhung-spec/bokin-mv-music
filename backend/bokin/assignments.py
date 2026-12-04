@@ -444,8 +444,10 @@ def scene_ticket(pid: str, sid: str, tool: str | None = None) -> dict:
     latest = max(D().all("assignments", "scene_id=?", (sid,)), key=lambda a: a["round"], default=None)
     pre = _preset(tool or (latest or {}).get("tool"))
     src = source_snapshot(p, s, s["number"], im, pre)
-    return {"ticket": ticket(p, s, src, pre), "source": src, "translation": translation(s),
-            "motion_vi": motion_vi(s)}
+    tk = ticket(p, s, src, pre)
+    if latest and latest["status"] in OPEN and (latest.get("ticket") or {}).get("tra_sua"):
+        tk["tra_sua"] = latest["ticket"]["tra_sua"]  # lượt đang mở là lượt sửa: phiếu luôn kèm lý do + mốc trả sửa
+    return {"ticket": tk, "source": src, "translation": translation(s), "motion_vi": motion_vi(s)}
 
 
 # ------------------------------------------------------------------ giao / sửa / hủy

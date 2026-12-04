@@ -2,7 +2,18 @@
 import pytest
 
 
-def test_admin_cli_create_reset_lock(client, monkeypatch, capsys):
+@pytest.fixture
+def no_users_left(client):
+    """CSDL thử dùng chung cả phiên: bài đăng nhập lần đầu (test_phase3) cần bảng users trống -> dọn tài khoản tạo ở đây."""
+    from bokin.db import get_db
+    before = {u["id"] for u in get_db().all("users")}
+    yield
+    for u in get_db().all("users"):
+        if u["id"] not in before:
+            get_db().delete("users", u["id"])
+
+
+def test_admin_cli_create_reset_lock(no_users_left, monkeypatch, capsys):
     from bokin import admin_cli, auth
     monkeypatch.setenv("BOKIN_TEST_PW", "mat-khau-dai-1")
     admin_cli.main(["tao", "duyet_cli", "--vai-tro", "reviewer", "--ten", "Duyệt CLI", "--mat-khau-tu-bien", "BOKIN_TEST_PW"])

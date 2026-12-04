@@ -1,4 +1,7 @@
-# Báo cáo bàn giao — BOKIN MV Studio (bản 1.3)
+# Báo cáo bàn giao — BOKIN MV Studio (bản 1.0 → 1.3)
+
+> **Bản 1.4** (04/12/2026) có báo cáo riêng: [`BAO_CAO_BAN_GIAO_1_4.md`](BAO_CAO_BAN_GIAO_1_4.md) — 5 khu vực, duyệt toàn bài,
+> giao clip theo lượt / trả sửa, đo lường giờ công và chi phí lô, nghiệm thu trên bản sao dữ liệu 1.3 (mục 14).
 
 Ngày 04/12/2026 (bản 1.3 — mục 13; bản 1.2 ngày 03/12/2026 — mục 12; bản 1.1 ngày 02/12/2026) · Nhánh `claude/bokin-mv-studio-v50vtl` · Repo `vhung-spec/bokin-mv-music`
 
@@ -449,3 +452,11 @@ dựng thẳng trong Premiere từ bộ dựng.
   giây AI và giây hát nhép trong bản cuối theo công cụ ghi trên clip.
 - Cảnh hát nhép phải làm đúng đoạn audio trong gói, tốc độ 1×, clip bắt đầu ở đầu cảnh — app không kéo giãn clip hát nhép.
 
+## 14. Bản 1.4
+
+Xem [`BAO_CAO_BAN_GIAO_1_4.md`](BAO_CAO_BAN_GIAO_1_4.md): thay đổi, kết quả nghiệm thu từng trường hợp trên bản sao
+"Mẹ Ơi Con Về Rồi" (dữ liệu 1.3), thông số xuất, phần thật / giả lập / còn chờ, lệnh chạy và sao lưu. Hướng dẫn thao tác:
+[`HUONG_DAN_NHAN_VIEN.md`](HUONG_DAN_NHAN_VIEN.md).
+
+Từ 1.4, chi phí clip làm bằng công cụ ngoài **ghi được theo lô** (credit hoặc tiền, mã hóa đơn) trong hộp thoại **Ghi chi
+phí lô**; clip chưa ghi được báo riêng là "chưa ghi chi phí" (thay cho ghi chú ở mục 13.3).

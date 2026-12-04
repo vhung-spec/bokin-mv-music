@@ -438,7 +438,21 @@ docker image prune -f                # xóa image cũ không dùng
 Windows: sao lưu → `nssm stop BokinMVStudio` → `git pull` → `backend\.venv\Scripts\python.exe -m pip install -r
 backend\requirements.txt` → so `config.example.toml` → `nssm start BokinMVStudio`.
 
+Worker chạy tiến trình riêng (mặc định từ bản 1.2) thì **khởi động lại cả worker**:
+- systemd: `sudo systemctl restart bokin-mv-worker`
+- Docker: `docker compose up -d` (thay cả `app` và `worker`)
+- Windows:
+  - `scripts\start.bat` chạy cả web lẫn worker: đóng cửa sổ rồi chạy lại.
+  - Nếu đã cài worker thành dịch vụ NSSM riêng (`scripts\start_worker.bat`): khởi động lại dịch vụ đó.
+
+Như vậy web và worker chạy cùng một mã.
+
 Sau nâng cấp: mở trang **Cài đặt dịch vụ** xem trạng thái ba dịch vụ, mở một dự án cũ, xuất thử bản nháp.
+
+**Lên 1.4 từ 1.3:**
+- Không cần bước chuyển đổi: CSDL tự thêm bảng `assignments`, `tool_presets`, `cost_entries` khi mở.
+- `config.example.toml` có thêm `[pricing.credit_unit_price]` (tùy chọn).
+- Nên chạy nghiệm thu trên bản sao trước (mục 10.5).
 
 **Quay lui**: tắt app → `git checkout <commit-cũ>` (cũng ghi trong `BACKUP_INFO.json` của bản sao lưu) → cài lại
 requirements → nếu bản mới đã đổi CSDL hoặc có lỗi dữ liệu, khôi phục bản sao lưu vừa tạo ở bước 1 → bật app. Docker:
@@ -661,6 +675,64 @@ công cụ của mình và tự điều chỉnh.
   bộ dựng kèm `anh_goc/` (ảnh đã duyệt mọi cảnh, tên = mã lượt) và `chuyen_dong.csv` (timecode vào/ra, số khung, hát nhép,
   chỉ dẫn, cảnh đã có clip hay chưa). Người dựng thay ảnh tĩnh bằng clip tự làm (*Replace With Clip / Replace Footage*),
   đặt ở đúng đầu cảnh, cảnh hát nhép giữ tốc độ 100%.
+
+### 10.5 Bản 1.4: giao clip theo lượt, tài khoản, chi phí lô, nghiệm thu trên bản sao
+
+Hướng dẫn thao tác cho từng vai trò: `docs/HUONG_DAN_NHAN_VIEN.md`. Báo cáo nghiệm thu: `docs/BAO_CAO_BAN_GIAO_1_4.md`.
+
+**Dữ liệu mới:**
+- Bảng `assignments` (lượt giao) và `tool_presets` (preset công cụ).
+- Bảng `cost_entries` (chi phí theo lô).
+
+App tự thêm các bảng này khi mở CSDL cũ; không cần lệnh chuyển đổi. Dự án 1.3 mở được ngay:
+- Cảnh đã có clip hiện **"Đã có clip (trước 1.4)"**.
+- Gói `.bokin.zip` mang theo lượt giao và chi phí lô.
+
+**Tài khoản từ dòng lệnh trên máy chủ** (khi quên mật khẩu quản trị, khóa tài khoản nghỉ việc…). Chạy trong `backend/`,
+cùng biến `BOKIN_CONFIG` / `BOKIN_DATA_DIR` với app:
+```bash
+.venv/bin/python -m bokin.admin_cli danh-sach
+.venv/bin/python -m bokin.admin_cli dat-lai-mat-khau thi_diem      # hỏi mật khẩu mới, không hiện ra màn hình
+.venv/bin/python -m bokin.admin_cli tao lan --vai-tro editor --ten "Lan"
+.venv/bin/python -m bokin.admin_cli khoa lan                       # mo-khoa lan để mở lại
+```
+- Windows: `backend\.venv\Scripts\python -m bokin.admin_cli ...`
+- Docker: `docker compose exec app python -m bokin.admin_cli ...`
+- Mật khẩu không bao giờ đặt trên dòng lệnh. Khi chạy bằng script, dùng `--mat-khau-tu-bien TEN_BIEN`.
+
+**Đơn giá credit công cụ ngoài:**
+```toml
+[pricing.credit_unit_price]
+flow = 0      # giá MỘT credit, cùng đơn vị [pricing] currency
+kling = 0
+```
+- `0` = chưa biết. Khi đó báo cáo giữ nguyên số credit và ghi "chưa quy đổi", không tự đoán ra tiền.
+- Có thể nhập đơn giá riêng cho từng lô trong hộp thoại **Ghi chi phí lô**.
+
+**Chống ghi trùng chi phí:** khóa lô là mã hóa đơn / mã lô do người dùng nhập (không phân biệt hoa thường). Nếu không có
+mã, khóa là băm nội dung các tệp clip của lô. Vì vậy nhập lại cùng tệp rồi ghi lô lần nữa sẽ không bị cộng hai lần.
+
+**Nghiệm thu trên BẢN SAO dữ liệu** (không chạy trên dữ liệu thật):
+```bash
+# 1. khôi phục bản sao lưu vào thư mục khác (không đụng dữ liệu đang dùng)
+bash scripts/restore.sh backups/bokin_<ngày>.tar.gz --target /srv/bokin-nghiem-thu/data
+# 2. dấu vân tay dự án TRƯỚC khi mở bằng bản mới
+backend/.venv/bin/python tools/project_fingerprint.py snapshot --db /srv/bokin-nghiem-thu/data/bokin.db \
+    --data /srv/bokin-nghiem-thu/data --project pj_xxx > fp_truoc.json
+# 3. chạy app trên bản sao: config riêng (cổng khác, [auth] enabled = true, [workers] embedded = false),
+#    BOKIN_CONFIG=... BOKIN_DATA_DIR=... chạy "python -m bokin.main" và "python -m bokin.worker"
+# 4. đặt mật khẩu quản trị của bản sao bằng admin_cli, rồi:
+BOKIN_NT_ADMIN_PW=... BOKIN_NT_PW=... backend/.venv/bin/python tools/nghiem_thu_14.py --base http://127.0.0.1:8041 \
+    --project pj_xxx --admin <quản trị> --db .../bokin.db --data .../data --fp-truoc fp_truoc.json --only 1,2,3,4
+# 5. TH5 (ngắt worker khi tác vụ trả phí đang chạy) dùng dịch vụ GIẢ LẬP: tools/mock_services.py --port 8199,
+#    [image.elevenlabs] base_url trỏ vào đó; tắt worker nền rồi:
+... tools/nghiem_thu_14.py ... --only 5 --mock http://127.0.0.1:8199 --worker-cmd "backend/.venv/bin/python -m bokin.worker"
+# 6. giao diện (Playwright + Chromium):
+... tools/nghiem_thu_14.py ... --chuan-bi-giao-dien chuan_bi.json
+node tools/nghiem_thu_14_giao_dien.js http://127.0.0.1:8041 chuan_bi.json <thư mục ảnh> <quản trị>
+```
+Kịch bản tạo 3 tài khoản thử: `lan` (làm clip), `duyet1`, `duyet2` (người duyệt). Kết quả ghi JSON từng trường hợp; phần
+giả lập được đánh dấu `gia_lap`.
 
 ## 11. Xử lý sự cố
 

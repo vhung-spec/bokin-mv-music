@@ -238,9 +238,9 @@ function RoundPanel({ row, board, onBoard, onClose, reload, onAssign }: {
       </div>
       {tab === 'duyet' && (
         <div className="rp-body">
+          {row.missing && <MissingBar row={row} />}
           <Player preferClips clipFor={clipFor} zoomable />
           {scene && <LipLoops scene={scene} />}
-          {row.missing && <MissingBar row={row} />}
           {reviewing ? (
             <div className="rp-actions">
               <button className="primary" onClick={approve}>✓ Duyệt clip lượt {cur!.round}</button>

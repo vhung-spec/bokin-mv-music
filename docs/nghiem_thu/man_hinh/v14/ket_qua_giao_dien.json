@@ -1,0 +1,131 @@
+{
+ "kiem": [
+  {
+   "kiem": "Đăng nhập bằng form (người duyệt)",
+   "dat": true
+  },
+  {
+   "kiem": "Chọn cảnh trên dải cảnh: hiện lời của cảnh để nhảy mốc",
+   "dat": true,
+   "chi_tiet": 1
+  },
+  {
+   "kiem": "Ghi chú Cần sửa lưu đúng mốc đang nghe + đúng cảnh + nhóm lỗi",
+   "dat": true,
+   "chi_tiet": {
+    "t": 55.68,
+    "nghe": 55.675,
+    "tag": "lap_goc"
+   }
+  },
+  {
+   "kiem": "Người dựng thấy ghi chú trong danh sách Cần sửa",
+   "dat": true
+  },
+  {
+   "kiem": "Bấm \"Sửa cảnh này\": trình phát về đúng mốc ghi chú (±0,1 s)",
+   "dat": true,
+   "chi_tiet": {
+    "moc": 55.68,
+    "trinh_phat": 55.68
+   }
+  },
+  {
+   "kiem": "Clip hát ngắn: bảng duyệt hiện vạch phần thiếu + cảnh báo đang hát",
+   "dat": true,
+   "chi_tiet": "⚠ Clip ngắn hơn cảnh 2.11s (0:37.87–0:39.98) — thiếu 1.36s đoạn đang hát: nên trả sửa “Clip thiếu đoạn hát”"
+  },
+  {
+   "kiem": "1366x768: cảnh báo phần thiếu + nút Duyệt / Trả sửa nằm trong màn hình, không phải cuộn",
+   "dat": true
+  },
+  {
+   "kiem": "Nghe lặp cả cảnh ở tốc độ 1x, trong khoảng của cảnh",
+   "dat": true,
+   "chi_tiet": {
+    "t": 34.434071,
+    "rate": 1,
+    "paused": false
+   }
+  },
+  {
+   "kiem": "Xem các lượt: lượt 1 trả sửa (lý do, mốc), lượt 2 duyệt",
+   "dat": true
+  },
+  {
+   "kiem": "1366x768 duyet: không tràn ngang",
+   "dat": true
+  },
+  {
+   "kiem": "1366x768 kich_ban: không tràn ngang",
+   "dat": true
+  },
+  {
+   "kiem": "1366x768 giao_clip: không tràn ngang",
+   "dat": true
+  },
+  {
+   "kiem": "1366x768 xuat: không tràn ngang",
+   "dat": true
+  },
+  {
+   "kiem": "1536x864 duyet: không tràn ngang",
+   "dat": true
+  },
+  {
+   "kiem": "1536x864 kich_ban: không tràn ngang",
+   "dat": true
+  },
+  {
+   "kiem": "1536x864 giao_clip: không tràn ngang",
+   "dat": true
+  },
+  {
+   "kiem": "1536x864 xuat: không tràn ngang",
+   "dat": true
+  },
+  {
+   "kiem": "1920x1080 duyet: không tràn ngang",
+   "dat": true
+  },
+  {
+   "kiem": "1920x1080 kich_ban: không tràn ngang",
+   "dat": true
+  },
+  {
+   "kiem": "1920x1080 giao_clip: không tràn ngang",
+   "dat": true
+  },
+  {
+   "kiem": "1920x1080 xuat: không tràn ngang",
+   "dat": true
+  },
+  {
+   "kiem": "Không có lỗi JavaScript trên các trang đã mở",
+   "dat": true,
+   "chi_tiet": []
+  }
+ ],
+ "loi_console": [],
+ "anh": [
+  "dang_nhap.jpg",
+  "duyet_can_sua_ghi.jpg",
+  "duyet_danh_sach_can_sua.jpg",
+  "duyet_sua_tu_ghi_chu.jpg",
+  "gv_thieu_doan.jpg",
+  "gv_nghe_lap_1x.jpg",
+  "gv_cac_luot.jpg",
+  "kich_thuoc_1366_duyet.jpg",
+  "kich_thuoc_1366_kich_ban.jpg",
+  "kich_thuoc_1366_giao_clip.jpg",
+  "kich_thuoc_1366_xuat.jpg",
+  "kich_thuoc_1536_duyet.jpg",
+  "kich_thuoc_1536_kich_ban.jpg",
+  "kich_thuoc_1536_giao_clip.jpg",
+  "kich_thuoc_1536_xuat.jpg",
+  "kich_thuoc_1920_duyet.jpg",
+  "kich_thuoc_1920_kich_ban.jpg",
+  "kich_thuoc_1920_giao_clip.jpg",
+  "kich_thuoc_1920_xuat.jpg"
+ ]
+}

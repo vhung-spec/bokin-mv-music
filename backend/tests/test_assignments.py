@@ -148,6 +148,8 @@ def test_two_reviewers_conflict_and_return_creates_new_round(client, proj):
     nxt = r["current"]
     assert nxt["parent_id"] == cur["id"] and nxt["code"].endswith("take02") and nxt["code"] != cur["code"]
     assert nxt["ticket"]["tra_sua"]["note"].startswith("môi lệch") and nxt["ticket"]["tra_sua"]["t"] == 1.2
+    live = c.get(f"/api/projects/{pid}/scenes/{sid}/ticket").json()["ticket"]  # phiếu xem trực tiếp cũng kèm trả sửa
+    assert live["tra_sua"]["round"] == 1 and live["tra_sua"]["t"] == 1.2
     # việc đang chờ: cảnh bị trả sửa
     items = [i for i in c.get("/api/inbox").json()["items"] if i["project_id"] == pid]
     assert any(i["kind"] == "giao_sua" and i["href"].endswith("giao-viec/can-sua") for i in items)

@@ -509,8 +509,8 @@ button.on { border-color: var(--accent2); color: var(--accent2); }
 .rp-status { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .src-changes { margin: 0; padding: 6px 10px 6px 22px; background: rgba(231, 179, 65, 0.08); border: 1px solid rgba(231, 179, 65, 0.3); border-radius: 6px; font-size: 12.5px; color: var(--amber); }
 .rp-body { display: flex; flex-direction: column; gap: 8px; }
-.rp-body .player .screen { max-height: 34vh; }
-.rp-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.rp-body .player .screen { max-height: 30vh; }
+.rp-actions { display: flex; gap: 8px; flex-wrap: wrap; position: sticky; bottom: -10px; z-index: 2; background: var(--panel); padding: 8px 0 10px; margin-top: auto; border-top: 1px solid var(--line); }
 code.copy { cursor: copy; }
 .lip-loops { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
 .lip-loops button.on { background: var(--blue); border-color: var(--blue); color: #031628; }

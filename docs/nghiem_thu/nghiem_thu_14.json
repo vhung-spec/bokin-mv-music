@@ -1,0 +1,689 @@
+{
+ "bat_dau": "2026-12-04 15:51:53",
+ "truong_hop": [
+  {
+   "ma": "TH1",
+   "ten": "Bản sao dự án 1.3: mở, sửa, đóng gói, mở lại",
+   "kiem": [
+    {
+     "kiem": "Mở bằng 1.4: ID cảnh, khung cắt, ảnh/clip đang chọn, lịch sử, nhạc y như lúc còn 1.3",
+     "dat": true,
+     "chi_tiet": []
+    },
+    {
+     "kiem": "Khu vực Duyệt mở được trên dự án cũ",
+     "dat": true
+    },
+    {
+     "kiem": "Khu vực Giao clip mở được trên dự án cũ",
+     "dat": true
+    },
+    {
+     "kiem": "Khu vực Kiểm tra xuất mở được trên dự án cũ",
+     "dat": true
+    },
+    {
+     "kiem": "Khu vực Đo lường mở được trên dự án cũ",
+     "dat": true
+    },
+    {
+     "kiem": "Cảnh đã có clip từ 1.3 (chưa có lượt giao) hiện 'Đã có clip (trước 1.4)'",
+     "dat": true,
+     "chi_tiet": 22
+    },
+    {
+     "kiem": "Sửa mô tả cảnh được và lưu ngay",
+     "dat": true
+    },
+    {
+     "kiem": "Đóng gói .bokin.zip",
+     "dat": true,
+     "chi_tiet": "31.8 MB"
+    },
+    {
+     "kiem": "Mở lại gói (cùng ID dự án)",
+     "dat": true,
+     "chi_tiet": 200
+    },
+    {
+     "kiem": "Sau đóng gói / mở lại: ID, phiên bản, khung cắt, lịch sử, nhạc giữ nguyên",
+     "dat": true,
+     "chi_tiet": []
+    },
+    {
+     "kiem": "Mục đích cảnh vừa sửa còn nguyên sau khi mở lại",
+     "dat": true
+    }
+   ],
+   "gia_lap": [],
+   "ghi_chu": [
+    "Dự án 'Mẹ Ơi Con Về Rồi — thí điểm hát nhép': 22 cảnh, 145.4 s nhạc",
+    "Nhật ký thao tác: 132 dòng trước khi đóng gói, 133 sau khi mở lại (nhật ký nằm ở máy chủ, không đi theo gói — đóng gói / mở lại thêm dòng mới)"
+   ],
+   "giay": 0.5,
+   "ket_qua": "ĐẠT"
+  },
+  {
+   "ma": "TH2",
+   "ten": "Duyệt toàn bài: Cần sửa (trang phục, 2 cảnh lặp góc, điểm cắt) -> sửa theo ghi chú",
+   "kiem": [
+    {
+     "kiem": "Người duyệt ghi 'Cần sửa' tại mốc thời gian, chọn loại lỗi",
+     "dat": true,
+     "chi_tiet": {
+      "state": "can_sua",
+      "last": {
+       "id": "rv_b537631fdd",
+       "decision": "needs_fix",
+       "at": "2026-12-04T15:51:55.040+00:00",
+       "by": "Duyệt 1",
+       "note": "4 chỗ cần sửa",
+       "scenes": 22,
+       "open_fixes": 4
+      },
+      "approved": null,
+      "scenes": {},
+      "removed": [],
+      "audio_changed": false,
+      "history": [
+       {
+        "id": "rv_b537631fdd",
+        "decision": "needs_fix",
+        "at": "2026-12-04T15:51:55.040+00:00",
+        "by": "Duyệt 1",
+        "note": "4 chỗ cần sửa",
+        "scenes": 22,
+        "open_fixes": 4
+       }
+      ]
+     }
+    },
+    {
+     "kiem": "4 ghi chú Cần sửa đang mở, đúng mốc + cảnh",
+     "dat": true
+    },
+    {
+     "kiem": "Dời điểm cắt: cảnh sau bắt đầu đúng chỗ cảnh trước kết thúc",
+     "dat": true,
+     "chi_tiet": [
+      93.246,
+      93.246
+     ]
+    },
+    {
+     "kiem": "Ảnh sửa là phiên bản mới, ảnh cũ còn trong lịch sử",
+     "dat": true,
+     "chi_tiet": [
+      2,
+      2
+     ]
+    },
+    {
+     "kiem": "Đóng hết ghi chú Cần sửa kèm lời đáp",
+     "dat": true
+    },
+    {
+     "kiem": "Người duyệt thứ hai duyệt lại sau khi sửa",
+     "dat": true,
+     "chi_tiet": "approved"
+    }
+   ],
+   "gia_lap": [
+    "Ảnh sửa tạo bằng dịch vụ 'sketch' (thẻ phác thảo) thay cho dịch vụ ảnh AI — luồng sửa giống hệt"
+   ],
+   "ghi_chu": [
+    "Kiểm tra xuất sau khi sửa: {\"clip\": 20, \"still_intent\": 0, \"still_temp\": 2, \"black\": 0, \"recheck\": 17}",
+    "Bấm ghi chú -> nhảy về đúng mốc: kiểm bằng giao diện (ảnh duyet_*.jpg, tools/nghiem_thu_14_giao_dien.js)"
+   ],
+   "giay": 4.0,
+   "ket_qua": "ĐẠT"
+  },
+  {
+   "ma": "TH3",
+   "ten": "Giao cảnh hát V1 -> đổi V2 / dời cắt -> nhận clip gói cũ -> 2 người duyệt -> trả sửa -> lượt mới",
+   "kiem": [
+    {
+     "kiem": "Giao 2 cảnh hát cho nhân viên (lượt 1)",
+     "dat": true,
+     "chi_tiet": []
+    },
+    {
+     "kiem": "Nhân viên thấy 2 cảnh ở 'Việc của tôi'",
+     "dat": true
+    },
+    {
+     "kiem": "Lượt lưu nguồn: ảnh V1, mốc + khung, hát nhép",
+     "dat": true
+    },
+    {
+     "kiem": "Gói lượt 1: ảnh khung đầu, đoạn nhạc đúng mốc, phiếu việc, prompt tiếng Anh, mã lượt",
+     "dat": true
+    },
+    {
+     "kiem": "Bảng báo 'Nguồn đổi sau khi giao' cho cả 2 cảnh",
+     "dat": true,
+     "chi_tiet": [
+      [
+       {
+        "code": "anh",
+        "text": "Ảnh duyệt đổi v1 → v2"
+       }
+      ],
+      [
+       {
+        "code": "diem_cat",
+        "text": "Điểm cắt đổi: khung 450–612 → 450–600"
+       }
+      ]
+     ]
+    },
+    {
+     "kiem": "Clip gói cũ gắn đúng lượt 1 (không tạo lượt lạ)",
+     "dat": true,
+     "chi_tiet": [
+      "nop",
+      "nop"
+     ]
+    },
+    {
+     "kiem": "Clip A gắn với ảnh V1 (nguồn lúc giao), không phải V2",
+     "dat": true
+    },
+    {
+     "kiem": "Duyệt khi nguồn đã đổi phải xác nhận 'Vẫn duyệt'",
+     "dat": true,
+     "chi_tiet": 400
+    },
+    {
+     "kiem": "Hai người duyệt cùng lúc: người trước được, người sau nhận xung đột (409) kèm ai đã làm gì",
+     "dat": true,
+     "chi_tiet": [
+      200,
+      409,
+      "{\"detail\":\"Lượt MV001_C02_imgV01_take01 vừa được Duyệt 1 duyệt lúc 2026-12-04 15:52:05 (UTC) — trạng thái hiện là “Đã duyệt”. Đã tải lại, hãy xem lại.\",\"code\":\""
+     ]
+    },
+    {
+     "kiem": "Trả sửa ghi lý do + ghi chú + mốc, tự mở lượt 2 cho cùng người",
+     "dat": true,
+     "chi_tiet": 2
+    },
+    {
+     "kiem": "Phiếu việc lượt 2 có mục TRẢ SỬA: lý do, ghi chú, mốc",
+     "dat": true,
+     "chi_tiet": {
+      "round": 1,
+      "code": "MV001_C03_imgV01_take01",
+      "reason": "Khẩu hình lệch",
+      "note": "Môi lệch ở chữ thứ hai",
+      "t": 19.94
+     }
+    },
+    {
+     "kiem": "Gói lượt 2 lấy mốc MỚI (sau khi dời cắt) và mã take02",
+     "dat": true,
+     "chi_tiet": [
+      "MV001_C03_imgV01_take02",
+      24.996,
+      24.996
+     ]
+    },
+    {
+     "kiem": "prompts.txt lượt 2 ghi rõ TRẢ SỬA + mốc",
+     "dat": true
+    },
+    {
+     "kiem": "Nộp lại vào lượt 2",
+     "dat": true
+    },
+    {
+     "kiem": "Lượt 2 duyệt; lịch sử lượt: lượt 1 trả sửa, lượt 2 duyệt",
+     "dat": true,
+     "chi_tiet": [
+      "tra",
+      "duyet"
+     ]
+    },
+    {
+     "kiem": "Clip duyệt thành clip đang dùng của cảnh",
+     "dat": true
+    }
+   ],
+   "gia_lap": [
+    "Clip nhân viên = ffmpeg dựng từ ảnh khung đầu + đoạn nhạc trong gói (thay cho Kling)"
+   ],
+   "ghi_chu": [],
+   "giay": 8.9,
+   "ket_qua": "ĐẠT"
+  },
+  {
+   "ma": "TH4",
+   "ten": "Clip hát ngắn -> cảnh báo phần thiếu; xuất 1080p24, nháp 720p, dọc, vuông, karaoke, Premiere",
+   "kiem": [
+    {
+     "kiem": "Clip hát ngắn hơn cảnh: báo phần thiếu (giây, đang hát)",
+     "dat": true,
+     "chi_tiet": {
+      "from": 29.788,
+      "to": 32.996,
+      "seconds": 3.208,
+      "sung_seconds": 2.412,
+      "while_singing": true
+     }
+    },
+    {
+     "kiem": "Xuất MV 1080p24 + karaoke",
+     "dat": true,
+     "chi_tiet": "Đã xuất MV (115.13s, dựng lại 22/22 đoạn)"
+    },
+    {
+     "kiem": "MV 1080p24 + karaoke: H.264 + AAC, 1920x1080, 24 khung/giây, dài đúng bài ±0,1 s",
+     "dat": true,
+     "chi_tiet": {
+      "video": "h264",
+      "w": 1920,
+      "h": 1080,
+      "fps": 24.0,
+      "pix_fmt": "yuv420p",
+      "audio": "aac",
+      "audio_hz": 48000,
+      "duration": 145.417
+     }
+    },
+    {
+     "kiem": "Có phụ đề .srt cho YouTube và .ass karaoke",
+     "dat": true
+    },
+    {
+     "kiem": "Xuất nháp 720p",
+     "dat": true,
+     "chi_tiet": "Đã xuất bản nháp (23.34s, dựng lại 22/22 đoạn)"
+    },
+    {
+     "kiem": "nháp 720p: H.264 + AAC, 1280x720, 24 khung/giây, dài đúng bài ±0,1 s",
+     "dat": true,
+     "chi_tiet": {
+      "video": "h264",
+      "w": 1280,
+      "h": 720,
+      "fps": 24.0,
+      "pix_fmt": "yuv420p",
+      "audio": "aac",
+      "audio_hz": 48000,
+      "duration": 145.417
+     }
+    },
+    {
+     "kiem": "Xuất dọc 9:16",
+     "dat": true,
+     "chi_tiet": "Đã xuất MV (62.36s, dựng lại 22/22 đoạn)"
+    },
+    {
+     "kiem": "dọc 9:16: H.264 + AAC, 1080x1920, 24 khung/giây, dài đúng bài ±0,1 s",
+     "dat": true,
+     "chi_tiet": {
+      "video": "h264",
+      "w": 1080,
+      "h": 1920,
+      "fps": 24.0,
+      "pix_fmt": "yuv420p",
+      "audio": "aac",
+      "audio_hz": 48000,
+      "duration": 145.417
+     }
+    },
+    {
+     "kiem": "Xuất vuông 1:1",
+     "dat": true,
+     "chi_tiet": "Đã xuất MV (39.61s, dựng lại 22/22 đoạn)"
+    },
+    {
+     "kiem": "vuông 1:1: H.264 + AAC, 1080x1080, 24 khung/giây, dài đúng bài ±0,1 s",
+     "dat": true,
+     "chi_tiet": {
+      "video": "h264",
+      "w": 1080,
+      "h": 1080,
+      "fps": 24.0,
+      "pix_fmt": "yuv420p",
+      "audio": "aac",
+      "audio_hz": 48000,
+      "duration": 145.417
+     }
+    },
+    {
+     "kiem": "Xuất bộ Premiere",
+     "dat": true,
+     "chi_tiet": "Đã xuất bộ dựng Premiere"
+    },
+    {
+     "kiem": "Bộ Premiere: XML timeline + media + phụ đề + script nối lại media",
+     "dat": true,
+     "chi_tiet": {
+      ".xml": true,
+      ".srt": true,
+      "NOI_LAI_MEDIA": true,
+      ".mp4": true
+     }
+    }
+   ],
+   "gia_lap": [],
+   "ghi_chu": [
+    "Xem lặp 1x + vạch phần thiếu trên giao diện: ảnh gv_thieu_doan.jpg",
+    "Trước khi xuất: {\"clip\": 20, \"still_intent\": 0, \"still_temp\": 2, \"black\": 0, \"recheck\": 15}; 2 cảnh ảnh tạm được xác nhận xuất",
+    "Mở bộ Premiere trên Windows thật: CHƯA làm (máy chủ không có Windows / Premiere) — xem mục Còn chờ"
+   ],
+   "giay": 247.6,
+   "ket_qua": "ĐẠT"
+  },
+  {
+   "ma": "TH5",
+   "ten": "Ngắt worker khi tác vụ trả phí đang chạy -> chạy lại không gửi trùng (dịch vụ GIẢ LẬP)",
+   "kiem": [
+    {
+     "kiem": "Tác vụ đã gửi sang dịch vụ (có mã việc của dịch vụ)",
+     "dat": true,
+     "chi_tiet": "running"
+    },
+    {
+     "kiem": "Chạy lại worker: tác vụ hoàn tất",
+     "dat": true,
+     "chi_tiet": "Đã tạo ảnh v5"
+    },
+    {
+     "kiem": "Dịch vụ chỉ nhận ĐÚNG 1 yêu cầu tạo ảnh (không gửi trùng)",
+     "dat": true,
+     "chi_tiet": 1
+    },
+    {
+     "kiem": "Bấm lại cùng yêu cầu (cùng khóa) trả về tác vụ cũ, không tạo mới",
+     "dat": true
+    },
+    {
+     "kiem": "Tiền ước tính chỉ tính một lần",
+     "dat": true,
+     "chi_tiet": [
+      0.12,
+      0.16,
+      0.04
+     ]
+    }
+   ],
+   "gia_lap": [
+    "Dịch vụ ảnh trả phí = máy chủ giả lập http://127.0.0.1:8199 (tools/mock_services.py, cùng giao thức ElevenLabs Flows)"
+   ],
+   "ghi_chu": [
+    "Đã tắt ngang worker lúc tác vụ ở trạng thái 'running'"
+   ],
+   "giay": 62.6,
+   "ket_qua": "ĐẠT"
+  }
+ ],
+ "may_chu": "http://127.0.0.1:8041",
+ "du_an": "pj_edd1499934",
+ "tai_khoan": {
+  "quan_tri": "thi_diem",
+  "lam_clip": "lan",
+  "duyet": [
+   "duyet1",
+   "duyet2"
+  ]
+ },
+ "do_luong": {
+  "project_id": "pj_edd1499934",
+  "ten": "Mẹ Ơi Con Về Rồi — thí điểm hát nhép",
+  "thoi_luong_giay": 145.4,
+  "so_canh": 22,
+  "thoi_gian": {
+   "gio_lam_that": 0.5,
+   "theo_nguoi_phut": {
+    "thi_diem": 29.5,
+    "duyet1": 0.2,
+    "lan": 0.1,
+    "duyet2": 0.1
+   },
+   "so_phien": 5,
+   "gio_may": 0.338,
+   "gio_may_theo_loai": {
+    "script_scenes": 0.0,
+    "image": 0.223,
+    "export": 0.091,
+    "video": 0.019,
+    "lipsync_check": 0.002,
+    "lipsync_drift": 0.004
+   },
+   "lam_clip_gio": {
+    "so": 4,
+    "tb": 0.0,
+    "trung_vi": 0.0,
+    "max": 0.0,
+    "tong": 0.0
+   },
+   "cho_duyet_gio": {
+    "so": 4,
+    "tb": 0.0,
+    "trung_vi": 0.0,
+    "max": 0.0,
+    "tong": 0.0
+   },
+   "dang_cho_duyet": {
+    "so": 0,
+    "lau_nhat_gio": 0
+   },
+   "ghi_chu": "Giờ làm thật = cộng khoảng giữa các thao tác có ghi nhật ký (nghỉ quá 15 phút là phiên mới; chỉ xem/nghe không được tính). Giờ máy = thời gian tác vụ chạy (xếp hàng không tính). Làm clip = giao -> nộp (theo lịch, gồm cả giờ nghỉ). Chờ duyệt = nộp -> duyệt / trả sửa."
+  },
+  "luot": {
+   "anh_tao": 29,
+   "canh_da_duyet_anh": 22,
+   "anh_moi_canh_duyet": 1.32,
+   "canh_duyet_ngay_anh_dau": 19,
+   "luot_giao": 5,
+   "clip_nop": 4,
+   "clip_tra_sua": 2,
+   "ty_le_tra_sua": 0.5,
+   "ly_do_tra_sua": [
+    {
+     "ma": "khau_hinh",
+     "ly_do": "Khẩu hình lệch",
+     "so": 1
+    },
+    {
+     "ma": "thieu_doan",
+     "ly_do": "Clip thiếu đoạn hát",
+     "so": 1
+    }
+   ],
+   "canh_lam_lai_sau_giao": [
+    {
+     "scene_id": "sc_14cb466514",
+     "rounds": 2,
+     "ly_do": "ảnh / điểm cắt đổi giữa các lượt"
+    },
+    {
+     "scene_id": "sc_afb31729db",
+     "rounds": 1,
+     "ly_do": "clip nộp khi nguồn đã đổi"
+    }
+   ]
+  },
+  "chi_phi": {
+   "tien_api": {
+    "so_tien": 0.16,
+    "don_vi": "USD",
+    "da_xac_minh": 0.16,
+    "co_so": "ước tính theo đơn giá"
+   },
+   "cong_cu_ngoai": {
+    "theo_cong_cu": [],
+    "tien": 0,
+    "quy_doi_tu_credit": 0.0,
+    "credit_chua_quy_doi": {}
+   },
+   "credit_flow_uoc_tinh": 0.0,
+   "chua_ghi": {
+    "clip": 4,
+    "clip_ids": [
+     "cl_2c2acd70bc",
+     "cl_6fe64f82e2",
+     "cl_b204d1deff",
+     "cl_9ce715c138"
+    ],
+    "items": [
+     {
+      "clip_id": "cl_2c2acd70bc",
+      "scene_id": "sc_afb31729db",
+      "scene_number": 2,
+      "code": "MV001_C02_imgV01_take01",
+      "file_name": "MV001_C02_imgV01_take01.mp4",
+      "tool": "kling",
+      "created_at": "2026-12-04T15:52:03.323+00:00"
+     },
+     {
+      "clip_id": "cl_6fe64f82e2",
+      "scene_id": "sc_14cb466514",
+      "scene_number": 3,
+      "code": "MV001_C03_imgV01_take01",
+      "file_name": "MV001_C03_imgV01_take01.mp4",
+      "tool": "kling",
+      "created_at": "2026-12-04T15:52:05.332+00:00"
+     },
+     {
+      "clip_id": "cl_b204d1deff",
+      "scene_id": "sc_14cb466514",
+      "scene_number": 3,
+      "code": "MV001_C03_imgV01_take02",
+      "file_name": "MV001_C03_imgV01_take02.mp4",
+      "tool": "kling",
+      "created_at": "2026-12-04T15:52:07.655+00:00"
+     },
+     {
+      "clip_id": "cl_9ce715c138",
+      "scene_id": "sc_c606e140c6",
+      "scene_number": 4,
+      "code": "MV001_C04_imgV01_take01",
+      "file_name": "MV001_C04_imgV01_take01.mp4",
+      "tool": "hedra",
+      "created_at": "2026-12-04T15:52:09.628+00:00"
+     }
+    ]
+   },
+   "cong_cu": {
+    "flow": "Google Flow (credit gói)",
+    "kling": "Kling",
+    "runway": "Runway",
+    "hailuo": "Hailuo / MiniMax",
+    "hedra": "Hedra (hát nhép)",
+    "khac_ai": "Công cụ AI khác"
+   },
+   "moi_phut_mv": {
+    "so_tien": 0.066,
+    "don_vi": "USD",
+    "bao_gom": [
+     "tiền API trong app (ước tính theo đơn giá cấu hình, gồm lượt lỗi)"
+    ],
+    "khong_gom": [
+     "giờ công người dựng / nhân viên",
+     "thuê bao tháng của công cụ (nếu không ghi vào lô)",
+     "4 clip làm ngoài chưa ghi chi phí"
+    ]
+   },
+   "lo": []
+  }
+ },
+ "ket_thuc": "2026-12-04 16:00:14",
+ "xuat": {
+  "C": "sc_c606e140c6",
+  "xuat": [
+   {
+    "loai": "MV 1080p24 + karaoke",
+    "tep": "me-oi-con-ve-roi-thi-diem-hat-nhep_mv_karaoke_20261204-155209.mp4",
+    "video": "h264",
+    "w": 1920,
+    "h": 1080,
+    "fps": 24.0,
+    "pix_fmt": "yuv420p",
+    "audio": "aac",
+    "audio_hz": 48000,
+    "duration": 145.417,
+    "srt": true
+   },
+   {
+    "loai": "nháp 720p",
+    "tep": "me-oi-con-ve-roi-thi-diem-hat-nhep_nhap_20261204-155405.mp4",
+    "video": "h264",
+    "w": 1280,
+    "h": 720,
+    "fps": 24.0,
+    "pix_fmt": "yuv420p",
+    "audio": "aac",
+    "audio_hz": 48000,
+    "duration": 145.417,
+    "srt": true
+   },
+   {
+    "loai": "dọc 9:16",
+    "tep": "me-oi-con-ve-roi-thi-diem-hat-nhep_mv_doc_20261204-155429.mp4",
+    "video": "h264",
+    "w": 1080,
+    "h": 1920,
+    "fps": 24.0,
+    "pix_fmt": "yuv420p",
+    "audio": "aac",
+    "audio_hz": 48000,
+    "duration": 145.417,
+    "srt": true
+   },
+   {
+    "loai": "vuông 1:1",
+    "tep": "me-oi-con-ve-roi-thi-diem-hat-nhep_mv_vuong_20261204-155531.mp4",
+    "video": "h264",
+    "w": 1080,
+    "h": 1080,
+    "fps": 24.0,
+    "pix_fmt": "yuv420p",
+    "audio": "aac",
+    "audio_hz": 48000,
+    "duration": 145.417,
+    "srt": true
+   },
+   {
+    "loai": "bộ Premiere",
+    "tep": "me-oi-con-ve-roi-thi-diem-hat-nhep_premiere_20261204-155611.zip",
+    "so_tep": 53,
+    "co": {
+     ".xml": true,
+     ".srt": true,
+     "NOI_LAI_MEDIA": true,
+     ".mp4": true
+    }
+   }
+  ]
+ },
+ "th3": {
+  "A": "sc_afb31729db",
+  "B": "sc_14cb466514",
+  "conflict_msg": "Lượt MV001_C02_imgV01_take01 vừa được Duyệt 1 duyệt lúc 2026-12-04 15:52:05 (UTC) — trạng thái hiện là “Đã duyệt”. Đã tải lại, hãy xem lại.",
+  "rounds_B": [
+   {
+    "round": 1,
+    "status": "tra",
+    "code": "MV001_C03_imgV01_take01",
+    "return_reason": "khau_hinh",
+    "return_t": 19.94,
+    "reviewed_by": "Duyệt 2"
+   },
+   {
+    "round": 2,
+    "status": "duyet",
+    "code": "MV001_C03_imgV01_take02",
+    "return_reason": null,
+    "return_t": null,
+    "reviewed_by": "Duyệt 1"
+   }
+  ]
+ },
+ "tong": {
+  "dat": 5,
+  "so_truong_hop": 5
+ }
+}

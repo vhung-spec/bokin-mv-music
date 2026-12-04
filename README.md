@@ -15,6 +15,28 @@ Premiere** từ bộ dựng (cảnh chưa có clip là ảnh tĩnh, kèm ảnh g
 
 Điểm mấu chốt: người dựng xem toàn bài bằng ảnh tĩnh **trước** khi làm chuyển động, nên đổi cảnh ở bước còn rẻ.
 
+**Bản 1.4** chia mỗi dự án thành 5 khu vực: **Bài hát → Kịch bản → Duyệt ảnh → Giao clip → Xuất MV**. Trang chủ mở đúng việc
+đang chờ từng người.
+
+- **Duyệt toàn bài:** nghe cả bài, bấm **⚑ Cần sửa** đúng mốc (sai trang phục, lặp góc, điểm cắt…). Người dựng sửa từ danh
+  sách và quay về đúng mốc.
+- **Giao clip theo lượt:**
+  - Lượt giữ nguyên ảnh / mốc / khung / đoạn nhạc lúc giao; phiếu việc và prompt tiếng Anh tách riêng lời Việt.
+  - Đi qua các trạng thái *Sẵn sàng giao → Đã giao → Đã nộp → Đã duyệt*.
+  - Trả sửa ghi lý do + mốc và mở lượt mới.
+  - Hai người duyệt cùng lúc thì báo xung đột, không ghi đè.
+  - Clip hát ngắn hơn cảnh bị báo phần thiếu; nghe lặp ở 1×.
+- **Kịch bản & ảnh:**
+  - Bộ ảnh chuẩn ca sĩ (chính diện + 3/4), trang phục theo đoạn, bối cảnh nền; mặt ca sĩ chỉ gắn vào cảnh có ca sĩ.
+  - Thử 3 cảnh trước khi tạo cả loạt.
+  - Diễn biến cảm xúc được chốt trước khi gợi ý phương án cảnh.
+- **Đo lường sản xuất:** giờ làm thật / giờ máy / chờ duyệt; số ảnh mỗi cảnh, tỷ lệ trả sửa; chi phí ba nhóm tách riêng (API,
+  công cụ ngoài theo lô, chưa ghi) và chi phí / phút MV ghi rõ gồm gì.
+
+Tài liệu bản 1.4:
+- hướng dẫn cho người dựng, người làm clip, người duyệt: [`docs/HUONG_DAN_NHAN_VIEN.md`](docs/HUONG_DAN_NHAN_VIEN.md);
+- báo cáo nghiệm thu: [`docs/BAO_CAO_BAN_GIAO_1_4.md`](docs/BAO_CAO_BAN_GIAO_1_4.md).
+
 - Báo cáo bàn giao và kết quả nghiệm thu: [`docs/BAO_CAO_BAN_GIAO.md`](docs/BAO_CAO_BAN_GIAO.md)
 - Đánh giá Mondo / Music2Visual / Qwen-Image / Wan2.2 và lý do chọn: [`docs/DANH_GIA_LUA_CHON.md`](docs/DANH_GIA_LUA_CHON.md)
 - Ảnh chụp 7 bước: [`docs/nghiem_thu/man_hinh/`](docs/nghiem_thu/man_hinh/)
@@ -216,13 +238,17 @@ tạo cảnh biểu diễn + hát nhép → nghe/xem/sửa từng câu ở 1× �
 ## 4. Kiểm thử
 
 ```bash
-cd backend && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest -q   # ~4–5 phút
+cd backend && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest -q   # ~6 phút
 python tools/acceptance_run.py --script openai_compat --image local_sd --video local_motion --options 2   # app đang chạy
 python tools/sync_test.py         # bài 4 phút: ffprobe, đúng khung ở đầu/giữa/cuối, tương quan chéo nhạc
 python tools/mock_services.py     # máy chủ giả lập ComfyUI + ElevenLabs + YouTube để thử tích hợp không tốn phí
 python tools/check_comfyui.py --url http://<máy-GPU>:8188   # đối chiếu workflow với ComfyUI thật
 python tools/cleanup_cache.py [--apply]   # dọn cache dựng cũ (mặc định chỉ liệt kê)
 python tools/make_sample_song.py --variant short|long   # tạo lại nhạc mẫu (tổng hợp bằng code)
+python tools/project_fingerprint.py snapshot|diff ...    # dấu vân tay dự án: so trước / sau nâng cấp, đóng gói
+python tools/nghiem_thu_14.py ...                        # nghiệm thu 1.4 trên BẢN SAO dữ liệu (docs/VAN_HANH.md mục 10.5)
+node tools/nghiem_thu_14_giao_dien.js ...                # nghiệm thu giao diện 1.4 (Playwright)
+cd backend && .venv/bin/python -m bokin.admin_cli danh-sach|tao|dat-lai-mat-khau|khoa|mo-khoa   # tài khoản từ máy chủ
 ```
 
 ## 5. Cấu trúc mã
@@ -232,6 +258,8 @@ backend/bokin/   main.py (API) · service.py (nghiệp vụ) · jobs.py (hàng �
                  audio.py (ffprobe, waveform, nhịp) · lyrics.py · segmentation.py · prompts.py · bundle.py · db.py (SQLite)
                  karaoke.py (ASS/SRT, căn lời) · qa.py · library.py · metrics.py (KPI, chi phí) · auth.py (tài khoản,
                  phân quyền, nhật ký) · youtube.py · worker.py (hàng đợi ở tiến trình riêng, tùy chọn)
+                 1.4: review.py (duyệt toàn bài) · assignments.py (lượt giao, trả sửa, phiếu việc, dịch chỉ dẫn)
+                 look.py (bộ ảnh chuẩn, thử 3 cảnh, diễn biến cảm xúc) · ops.py (đo lường, chi phí lô) · admin_cli.py
                  providers/ script_template · script_llm (OpenAI-compatible, Claude) · image_basic (phác thảo, CPU)
                             remote (ComfyUI, ElevenLabs Flows, hát nhép) · video_local · comfy_check
 frontend/src/    pages/ steps/ editor/ components/ (Player, Timeline, SceneStrip, MotionDialog, JobsPanel, CropEditor)
