@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: 'Playfair Display'; src: url('PlayfairDisplay[wght].ttf'); font-weight: 400 900; }
+  @font-face { font-family: 'Pinyon Script'; src: url('PinyonScript-Regular.ttf'); }
+  @font-face { font-family: 'Great Vibes'; src: url('GreatVibes-Regular.ttf'); }
+  @font-face { font-family: 'Cormorant SC'; src: url('CormorantSC-SemiBold.ttf'); font-weight: 600; }
+  body { margin: 0; background: #111; }
+</style>
+<script src="node_modules/fabric/dist/index.min.js"></script>
+</head>
+<body>
+<canvas id="c1"></canvas>
+<canvas id="c2"></canvas>
+<script>
+const { StaticCanvas, FabricText, FabricImage, Gradient, Shadow, Line, Circle, Ellipse, cache } = fabric
+
+// ---- Bảng màu theo chủ đề (đúng 3 tông kênh đang dùng) ----
+const THEMES = {
+  tim:  { stops: ['#ffffff', '#f1e9ff', '#c7b3f5', '#ffffff', '#b9acd6'], glow: 'rgba(175,125,255,0.95)', line: '#d9ccff' },
+  xanh: { stops: ['#ffffff', '#e8f1ff', '#b4c8ee', '#ffffff', '#a9b6cc'], glow: 'rgba(110,165,255,0.95)', line: '#cfe0ff' },
+  vang: { stops: ['#fff8e8', '#f6dca6', '#c99d5f', '#fff2d2', '#b4874a'], glow: 'rgba(255,190,110,0.75)', line: '#ebd09c' },
+}
+const FONT = { serif: 'Playfair Display', script: 'Great Vibes', caps: 'Cormorant SC' }   // ?script=Pinyon%20Script để so sánh
+const params = new URLSearchParams(location.search)
+if (params.get('script')) FONT.script = params.get('script')
+
+const chrome = (theme) => new Gradient({
+  type: 'linear', gradientUnits: 'percentage', coords: { x1: 0, y1: 0, x2: 0, y2: 1 },
+  colorStops: theme.stops.map((c, i) => ({ offset: i / (theme.stops.length - 1), color: c })),
+})
+
+// Chữ ánh bạc + 2 lớp phát sáng (Fabric chỉ có 1 shadow / đối tượng nên chồng 2 bản)
+function glowText(canvas, text, opts, theme) {
+  const base = { originX: 'center', originY: 'center', fill: chrome(theme), ...opts }
+  const halo = new FabricText(text, { ...base, fill: theme.glow, opacity: 0.55,
+    shadow: new Shadow({ color: theme.glow, blur: 38, offsetX: 0, offsetY: 0 }) })
+  const main = new FabricText(text, { ...base,
+    shadow: new Shadow({ color: theme.glow, blur: 14, offsetX: 0, offsetY: 0 }) })
+  canvas.add(halo, main)
+  return main
+}
+
+// Co cỡ chữ cho vừa bề ngang khung
+function fitWidth(text, opts, maxW) {
+  let size = opts.fontSize
+  for (;;) {
+    const t = new FabricText(text, { ...opts, fontSize: size })
+    if (t.width <= maxW || size < 12) return size
+    size -= 2
+  }
+}
+
+function sparkle(canvas, x, y, r, theme) {
+  const core = new Circle({ left: x, top: y, radius: r, originX: 'center', originY: 'center',
+    fill: new Gradient({ type: 'radial', gradientUnits: 'percentage',
+      coords: { x1: .5, y1: .5, r1: 0, x2: .5, y2: .5, r2: .5 },
+      colorStops: [{ offset: 0, color: 'rgba(255,255,255,1)' }, { offset: .25, color: theme.glow }, { offset: 1, color: 'rgba(255,255,255,0)' }] }),
+    globalCompositeOperation: 'lighter' })
+  const ray = (rx, ry) => new Ellipse({ left: x, top: y, rx, ry, originX: 'center', originY: 'center',
+    fill: new Gradient({ type: 'radial', gradientUnits: 'percentage',
+      coords: { x1: .5, y1: .5, r1: 0, x2: .5, y2: .5, r2: .5 },
+      colorStops: [{ offset: 0, color: 'rgba(255,255,255,0.95)' }, { offset: 1, color: 'rgba(255,255,255,0)' }] }),
+    globalCompositeOperation: 'lighter' })
+  canvas.add(core, ray(r * 4, r * 0.18), ray(r * 0.18, r * 1.6))
+}
+
+// Dòng phụ giãn chữ có gạch hai bên: "—— MV OFFICIAL ——"
+function ruledCaps(canvas, text, cx, y, size, theme, gap = 26, lineLen = 90) {
+  const t = glowText(canvas, text, { left: cx, top: y, fontFamily: FONT.caps, fontWeight: 600, fontSize: size, charSpacing: 380 }, theme)
+  const half = t.width / 2
+  for (const dir of [-1, 1]) {
+    const x0 = cx + dir * (half + gap), x1 = x0 + dir * lineLen
+    canvas.add(new Line([x0, y, x1, y], { stroke: theme.line, strokeWidth: 1.6, opacity: .9,
+      shadow: new Shadow({ color: theme.glow, blur: 8 }) }))
+  }
+}
+
+async function addImage(canvas, url, opts) {
+  const img = await FabricImage.fromURL(url)
+  img.set({ originX: 'left', originY: 'top', ...opts })
+  canvas.add(img)
+  return img
+}
+
+// ===== Bố cục 1: MV một bài — ca sĩ trái, chữ phải =====
+// Khối chữ xếp dọc: đo từng dòng ở cỡ chuẩn, co cả khối cho vừa khung (rộng + cao), rồi căn giữa theo chiều dọc.
+const VIS = { serif: 0.78, script: 0.62, caps: 0.80 }   // chiều cao nhìn thấy / cỡ chữ
+async function layoutSingle(canvas, d, theme) {
+  await addImage(canvas, d.bg, { left: 0, top: 0 })
+  const box = { cx: 990, left: 760, right: 1220, top: 118, bottom: 690 }
+  const W = box.right - box.left
+  const items = [{ kind: 'caps', text: d.kicker, size: 30, gapAfter: 34 }]
+  d.title.forEach((l, i) => items.push({ kind: l.role, text: l.text, size: l.role === 'script' ? 150 : 132,
+    gapAfter: l.role === 'script' ? 6 : 14 }))
+  items.push({ kind: 'swash', size: 0, h: 14, gapAfter: 34 })
+  items.push({ kind: 'caps', text: d.singer, size: 46, gapAfter: 0 })
+  const fam = { serif: [FONT.serif, 600], script: [FONT.script, 400], caps: [FONT.caps, 600] }
+  for (const it of items) if (it.text) {
+    const [ff, fw] = fam[it.kind]
+    const opt = { fontFamily: ff, fontWeight: fw, fontSize: it.size, charSpacing: it.kind === 'caps' ? 380 : 0 }
+    const maxW = it.kind === 'caps' ? W - 140 : W
+    it.size = fitWidth(it.text, opt, maxW)
+    it.h = it.size * VIS[it.kind]
+  }
+  const total = items.reduce((a, it) => a + it.h + it.gapAfter, 0)
+  const k = Math.min(1, (box.bottom - box.top) / total)
+  let y = box.top + ((box.bottom - box.top) - total * k) / 2
+  for (const it of items) {
+    const h = it.h * k, cy = y + h / 2
+    if (it.kind === 'caps') ruledCaps(canvas, it.text, box.cx, cy, it.size * k, theme, 22 * k, 80 * k)
+    else if (it.kind === 'swash') {
+      canvas.add(new Line([box.left + 20, cy + 5, box.right - 20, cy - 5], { stroke: theme.line, strokeWidth: 2,
+        shadow: new Shadow({ color: theme.glow, blur: 10 }) }))
+      sparkle(canvas, box.cx + 30, cy, 14, theme)
+    } else {
+      const isScript = it.kind === 'script'
+      glowText(canvas, it.text, { left: box.cx + (isScript ? -24 : 8), top: cy + (isScript ? -h * 0.08 : 0),
+        fontFamily: isScript ? FONT.script : FONT.serif, fontWeight: isScript ? 400 : 600, fontSize: it.size * k }, theme)
+    }
+    y += h + it.gapAfter * k
+  }
+  await addImage(canvas, d.logo, { left: 1172, top: 14, scaleX: 0.95, scaleY: 0.95, })
+}
+
+// ===== Bố cục 2: Album — chữ trái + danh sách 2 cột, ca sĩ phải =====
+async function layoutAlbum(canvas, d, theme) {
+  await addImage(canvas, d.bg, { left: 0, top: 0 })
+  const box = { cx: 330, left: 40, right: 640 }
+  glowText(canvas, 'Album', { left: box.cx - 150, top: 62, fontFamily: FONT.script, fontSize: 74 }, theme)
+  // Một dòng trộn 2 font bằng style từng ký tự: "TÌNH CA " in hoa + "Xưa" viết tay
+  const head = 'TÌNH CA Xưa', cut = head.indexOf('Xưa')
+  const styles = { 0: {} }
+  for (let i = cut; i < head.length; i++) styles[0][i] = { fontFamily: FONT.script, fontWeight: 400, fontSize: 150 }
+  let headOpts = { left: box.cx, top: 160, fontFamily: FONT.serif, fontWeight: 600, fontSize: 104, styles }
+  for (let k = 1; k > 0.5; k -= 0.04) {           // co cả dòng (kể cả phần chữ viết tay) cho vừa khung
+    const st = { 0: {} }; for (const i in styles[0]) st[0][i] = { ...styles[0][i], fontSize: 150 * k }
+    const t = new FabricText(head, { ...headOpts, fontSize: 104 * k, styles: st })
+    if (t.width <= box.right - box.left) { headOpts = { ...headOpts, fontSize: 104 * k, styles: st }; break }
+  }
+  const halo = new FabricText(head, { ...headOpts, originX: 'center', originY: 'center', fill: theme.glow, opacity: .55,
+    shadow: new Shadow({ color: theme.glow, blur: 38 }) })
+  const main = new FabricText(head, { ...headOpts, originX: 'center', originY: 'center', fill: chrome(theme),
+    shadow: new Shadow({ color: theme.glow, blur: 14 }) })
+  canvas.add(halo, main)
+  sparkle(canvas, box.cx + 170, 222, 12, theme)
+  ruledCaps(canvas, d.subtitle, box.cx, 252, 30, theme, 18, 40)
+
+  // Danh sách bài: tự chia 2 cột, tự co cỡ chữ cho vừa khung
+  const area = { x: 52, y: 300, w: 590, h: 395 }
+  const n = d.tracks.length, perCol = Math.ceil(n / 2)
+  const colW = area.w / 2 - 12
+  let size = Math.min(26, Math.floor(area.h / perCol / 1.32))
+  const longest = d.tracks.reduce((a, b) => (b.length > a.length ? b : a), '')
+  size = Math.min(size, fitWidth(`00.  ${longest.toUpperCase()}`, { fontFamily: FONT.caps, fontWeight: 600, fontSize: size, charSpacing: 40 }, colW))
+  const numW = fitWidth('00.', { fontFamily: FONT.caps, fontWeight: 600, fontSize: size }, 999) + size * 0.4
+  d.tracks.forEach((name, i) => {
+    const col = i < perCol ? 0 : 1, row = col ? i - perCol : i
+    const x = area.x + col * (colW + 24), y = area.y + row * size * 1.32
+    const st = { fontFamily: FONT.caps, fontWeight: 600, fontSize: size, originY: 'top',
+      fill: '#f4efff', shadow: new Shadow({ color: theme.glow, blur: 8 }) }
+    canvas.add(new FabricText(`${i + 1}.`, { ...st, left: x + numW - size * 0.4, originX: 'right', top: y }))
+    canvas.add(new FabricText(name.toUpperCase(), { ...st, left: x + numW, originX: 'left', top: y, charSpacing: 40 }))
+  })
+  await addImage(canvas, d.logo, { left: 1172, top: 14, scaleX: 0.95, scaleY: 0.95 })
+}
+
+async function main() {
+  const fams = ['600 80px "Playfair Display"', '80px "Pinyon Script"', '80px "Great Vibes"', '600 40px "Cormorant SC"']
+  await Promise.all(fams.map((f) => document.fonts.load(f, 'ÀẤỀỔỮĐ Xưa')))
+  cache.clearFontCache()
+
+  const c1 = new StaticCanvas('c1', { width: 1280, height: 720, enableRetinaScaling: false })
+  await layoutSingle(c1, { bg: 'bg_single.jpg', logo: 'logo.png', singer: 'THÚY LAN', kicker: 'MV OFFICIAL',
+    title: [{ text: 'Giọt', role: 'script' }, { text: 'NƯỚC', role: 'serif' }, { text: 'Mắt', role: 'script' }, { text: 'NGÀ', role: 'serif' }] }, THEMES.xanh)
+  c1.renderAll()
+
+  const c2 = new StaticCanvas('c2', { width: 1280, height: 720, enableRetinaScaling: false })
+  await layoutAlbum(c2, { bg: 'bg_album.jpg', logo: 'logo.png', subtitle: 'PHỐI MỚI AI TUYỆT ĐỈNH',
+    tracks: ['Chờ Đông', 'Rong Rêu', 'Giọt Nước Mắt Ngà', 'Nỗi Đau Muộn Màng', 'Mưa Chiều', 'Giọt Nắng Bên Thềm',
+      'Bản Tình Cuối', 'Khúc Thụy Du', 'Sang Ngang', 'Đâu Phải Bởi Mùa Thu', 'Thu Sầu', 'Giáng Ngọc',
+      'Anh Còn Nợ Em', 'Để Nhớ Một Thời Ta Đã Yêu', 'Biển Nhớ', 'Ru Ta Ngậm Ngùi', 'Tình Nhớ', 'Một Mai Em Đi',
+      'Diễm Xưa', 'Một Cõi Đi Về', 'Nắng Thủy Tinh', 'Cát Bụi'] }, THEMES.tim)
+  c2.renderAll()
+
+  window.__out = {
+    single: c1.toDataURL({ format: 'jpeg', quality: 0.92, multiplier: 1 }),
+    album: c2.toDataURL({ format: 'jpeg', quality: 0.92, multiplier: 1 }),
+    single2x: c1.toDataURL({ format: 'jpeg', quality: 0.9, multiplier: 1.5 }),
+  }
+  window.__done = true
+}
+main().catch((e) => { window.__err = String(e && e.stack || e); window.__done = true })
+</script>
+</body>
+</html>
