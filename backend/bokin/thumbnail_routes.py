@@ -1,0 +1,201 @@
+"""API trang Ảnh bìa YouTube (#/anh-bia). Logic ở thumbnails.py.
+
+Gắn vào app: app.include_router(thumbnail_routes.router) (đi qua middleware đăng nhập /api/* như mọi route khác:
+người duyệt chỉ xem; danh mục chữ và logo kênh chỉ quản trị sửa).
+
+- GET    /api/thumbnails?project_id=            danh sách (mới sửa trước)
+- POST   /api/thumbnails                        multipart: file, name?, project_id?   -> bản ghi
+- POST   /api/thumbnails/from-scene             JSON {project_id, scene_id?}           -> bản ghi (nền = ảnh cảnh đã duyệt)
+- GET    /api/thumbnails/catalog                {songs: [{title, composer}], singers: [], composers: []}
+- PUT    /api/thumbnails/catalog                (quản trị) cùng dạng
+- GET    /api/thumbnails/brand                  {logo_url}
+- POST   /api/thumbnails/brand/logo             (quản trị) multipart: file
+- DELETE /api/thumbnails/brand/logo             (quản trị)
+- GET    /api/thumbnails/youtube-status         {configured, status}
+- GET    /api/thumbnails/{id}                   bản ghi
+- PUT    /api/thumbnails/{id}                   JSON {name?, design?, base_rev?}       -> bản ghi (409 nếu base_rev cũ)
+- DELETE /api/thumbnails/{id}                   xóa mềm
+- POST   /api/thumbnails/{id}/background        multipart: file                        -> bản ghi
+- POST   /api/thumbnails/{id}/export            multipart: file (JPG trình duyệt xuất), design? (chuỗi JSON)
+- GET    /api/thumbnails/{id}/versions/{n}/download   tải về với tên tệp chuẩn
+- POST   /api/thumbnails/{id}/duplicate         JSON {name?}
+- POST   /api/thumbnails/{id}/youtube           JSON {video, version?}                 -> đặt ảnh bìa cho video có sẵn
+"""
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+
+from . import auth as _auth
+from . import service as S
+from . import thumbnails as T
+
+router = APIRouter(prefix="/api/thumbnails", tags=["thumbnails"])
+
+MAX_BACKGROUND_MB = 30
+MAX_LOGO_MB = 10
+
+
+def _read(f: UploadFile, max_bytes: int, too_big: str) -> bytes:
+    buf = bytearray()
+    while chunk := f.file.read(1024 * 1024):
+        buf += chunk
+        if len(buf) > max_bytes:
+            raise HTTPException(413, too_big)
+    if not buf:
+        raise HTTPException(400, "Tệp rỗng")
+    return bytes(buf)
+
+
+def _read_background(f: UploadFile) -> bytes:
+    return _read(f, MAX_BACKGROUND_MB * 1024 * 1024, f"Ảnh nền quá lớn (giới hạn {MAX_BACKGROUND_MB} MB)")
+
+
+def _username(request: Request) -> str | None:
+    u = _auth.current_user(request)
+    return u["username"] if u else None
+
+
+def _require_admin(request: Request) -> None:
+    if _auth.enabled():
+        u = _auth.current_user(request)
+        if not u or u["role"] != "admin":
+            raise HTTPException(403, "Chỉ quản trị được sửa")
+
+
+# ------------------------------------------------------------------ danh sách / tạo
+
+@router.get("")
+def list_thumbnails(project_id: str | None = None):
+    return {"items": T.list_items(project_id or None)}
+
+
+@router.post("")
+def create_thumbnail(request: Request, file: UploadFile = File(...), name: str | None = Form(None),
+                     project_id: str | None = Form(None)):
+    data = _read_background(file)
+    return T.record(T.create(data, file.filename, name, project_id or None, _username(request)))
+
+
+class FromSceneIn(BaseModel):
+    project_id: str
+    scene_id: str | None = None
+
+
+@router.post("/from-scene")
+def from_scene(body: FromSceneIn, request: Request):
+    return T.record(T.create_from_scene(body.project_id, body.scene_id or None, _username(request)))
+
+
+# ------------------------------------------------------------------ danh mục chữ, logo, YouTube (đặt TRƯỚC /{tid})
+
+@router.get("/catalog")
+def get_catalog():
+    return T.get_catalog()
+
+
+@router.put("/catalog")
+def put_catalog(body: dict[str, Any], request: Request):
+    _require_admin(request)
+    return T.save_catalog(body)
+
+
+@router.get("/brand")
+def get_brand():
+    return T.brand()
+
+
+@router.post("/brand/logo")
+def post_logo(request: Request, file: UploadFile = File(...)):
+    _require_admin(request)
+    return T.save_logo(_read(file, MAX_LOGO_MB * 1024 * 1024, f"Logo quá lớn (giới hạn {MAX_LOGO_MB} MB)"))
+
+
+@router.delete("/brand/logo")
+def delete_logo(request: Request):
+    _require_admin(request)
+    return T.delete_logo()
+
+
+@router.get("/youtube-status")
+def youtube_status():
+    from . import youtube
+    ok, msg = youtube.status()
+    return {"configured": ok, "status": msg}
+
+
+# ------------------------------------------------------------------ một ảnh bìa
+
+@router.get("/{tid}")
+def get_thumbnail(tid: str):
+    return T.record(T.get_row(tid))
+
+
+class ThumbPatch(BaseModel):
+    name: str | None = Field(None, max_length=200)
+    design: dict[str, Any] | None = None
+    base_rev: int | None = None
+
+
+@router.put("/{tid}")
+def put_thumbnail(tid: str, body: ThumbPatch):
+    patch: dict = {"name": body.name, "base_rev": body.base_rev}
+    if "design" in body.model_fields_set:  # gửi "design": null = xóa thiết kế; không gửi = giữ nguyên
+        patch["design"] = body.design
+    return T.record(T.update(tid, patch))
+
+
+@router.delete("/{tid}")
+def delete_thumbnail(tid: str):
+    T.delete(tid)
+    return {"ok": True}
+
+
+@router.post("/{tid}/background")
+def replace_background(tid: str, file: UploadFile = File(...)):
+    T.get_row(tid)
+    return T.record(T.replace_background(tid, _read_background(file)))
+
+
+@router.post("/{tid}/export")
+def export_version(tid: str, request: Request, file: UploadFile = File(...), design: str | None = Form(None)):
+    T.get_row(tid)
+    data = _read(file, T.MAX_EXPORT_BYTES, "Ảnh xuất vượt 2 MB — YouTube không nhận")
+    parsed = None
+    has_design = bool(design and design.strip())
+    if has_design:
+        try:
+            parsed = json.loads(design)
+        except ValueError as e:
+            raise S.BadRequest("Thiết kế gửi kèm không đọc được (JSON lỗi)") from e
+    version, row = T.add_version(tid, data, parsed, _username(request), has_design)
+    return {"version": version, "thumbnail": T.record(row)}
+
+
+@router.get("/{tid}/versions/{n}/download")
+def download_version(tid: str, n: int):
+    path, filename = T.version_file(tid, n)
+    return FileResponse(path, filename=filename, media_type="image/jpeg")
+
+
+class DuplicateIn(BaseModel):
+    name: str | None = Field(None, max_length=200)
+
+
+@router.post("/{tid}/duplicate")
+def duplicate(tid: str, request: Request, body: DuplicateIn | None = None):
+    return T.record(T.duplicate(tid, body.name if body else None, _username(request)))
+
+
+class YoutubeSetIn(BaseModel):
+    video: str = Field(..., max_length=500)
+    version: int | None = None
+
+
+@router.post("/{tid}/youtube")
+def set_youtube(tid: str, body: YoutubeSetIn, request: Request):
+    return T.set_youtube_thumbnail(tid, body.video, body.version, _username(request))

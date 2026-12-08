@@ -11,6 +11,41 @@
 > - **Đã chạy thử** 2 bố cục (MV một bài, album 22 bài) và đạt yêu cầu (mục 5).
 > - **Thời gian:** bản dùng được (GĐ0 + GĐ1) khoảng **2 tuần** cho 1 lập trình viên; đầy đủ kiểm tra tự động + gắn dự án thêm ~1 tuần.
 
+## Trạng thái triển khai (08/12/2026)
+
+**Đã làm GĐ1 + GĐ2** (mục 7): trang **Ảnh bìa YouTube** (`#/anh-bia`, nút ở trang chủ) và thẻ ở khu **Bàn giao**. Hướng dẫn
+dùng: [`HUONG_DAN_NHAN_VIEN.md`](HUONG_DAN_NHAN_VIEN.md) mục 1.4.
+
+| Ảnh MV một bài | Album, danh sách 2 cột |
+|---|---|
+| ![MV](anh_bia/cong_cu_mv.jpg) | ![Album](anh_bia/cong_cu_album.jpg) |
+
+- **Mã:**
+  - giao diện `frontend/src/thumbnail/` (bộ vẽ `engine/` bằng Fabric.js 7.4, tải riêng khi mở trang);
+  - máy chủ `backend/bokin/thumbnails.py`, `thumbnail_routes.py`;
+  - danh mục mặc định `backend/bokin/defaults/thumbnail_catalog.json`: 45 bài, 3 ca sĩ, 11 nhạc sĩ lấy từ tên video của kênh.
+    Quản trị sửa trong app.
+- **Kiểm thử:**
+  - `backend/tests/test_thumbnails.py` (26 ca);
+  - nghiệm thu giao diện `tools/nghiem_thu_anh_bia.js` (30 mục, Playwright).
+- **Khác kế hoạch:**
+  - 6 bố cục ở mục 2.1 = 3 mẫu (MV một bài, MV + Sáng tác, Album) × chữ bên trái / phải. Album tự chọn 1 hay 2 cột, chọn tay
+    được.
+  - Xuống dòng tên bài bằng nút **⏎** giữa hai từ, không kéo thả.
+  - Các dòng chữ xếp theo **nét mực thật** (đo bằng trình duyệt), không theo cỡ chữ. Lý do: Playfair Display đặt dấu thanh
+    **chồng lên dấu mũ** (Ề, Ấ, Ổ…), cao hơn chữ hoa gần nửa cỡ chữ; xếp theo cỡ chữ thì dấu bị dòng viết tay phía trên
+    che. Prata đặt dấu cạnh nhau, gọn hơn: chọn được ở **Tinh chỉnh → Chữ in hoa**.
+  - Khối chữ cùng phía logo bắt đầu dưới logo. Khối chữ MV dừng trên vùng giờ video.
+- **Tìm mặt:**
+  - OpenCV Haar có sẵn, chạy CPU, 0,2–0,4 giây / ảnh;
+  - trên 30 ảnh bìa của kênh: tìm đúng mặt ca sĩ chính 30/30, đúng bên 30/30, không nhận nhầm sau khi lọc.
+- **Chưa làm:**
+  - GĐ3: làm hàng loạt từ CSV, chữ sau tóc, chế độ *Thiết kế mẫu*, nhiều kênh;
+  - gói dự án `.bokin.zip` chưa mang theo ảnh bìa (sao lưu `scripts/backup.*` thì có);
+  - nghiệm thu 20 ảnh thật với người thiết kế (mục 8): cần công ty làm.
+- **Công ty cần gửi:** **logo gốc** PNG nền trong suốt. Logo mặc định tách từ ảnh bìa cũ nên độ phân giải thấp; quản trị
+  thay ở trang Ảnh bìa → **Logo kênh**.
+
 ---
 
 ## 1. Kênh mẫu làm ảnh bìa thế nào

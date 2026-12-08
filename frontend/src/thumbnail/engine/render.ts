@@ -1,0 +1,482 @@
+/** Bộ vẽ ảnh bìa trên Fabric.js 7: thiết kế JSON → canvas 1280×720 (xuất ×1.5 = 1920×1080).
+ *  Không phụ thuộc React để dùng lại cho làm hàng loạt (Chromium nền) sau này.
+ *  Lưu ý Fabric 7: điểm neo mặc định là TÂM — mọi đối tượng ở đây đặt originX/originY rõ ràng. */
+import { Circle, Ellipse, FabricImage, FabricText, Gradient, Line, Path, Rect, Shadow, StaticCanvas, cache } from 'fabric'
+import type { FabricObject } from 'fabric'
+import { CAPS_FONTS, SCRIPT_FONTS, SERIF_FONTS, THEMES, fontById } from './brand'
+import type { FontDef, Theme } from './brand'
+import { H, W } from './design'
+import type { Design, Side, TitleWord } from './design'
+
+export interface Face {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+export interface Box {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+export interface Assets {
+  bg: HTMLImageElement | null
+  logo: HTMLImageElement | null
+  /** khung mặt, chuẩn hóa 0–1 theo ảnh nền gốc */
+  faces: Face[]
+}
+export interface Placed {
+  role: 'title' | 'kicker' | 'singer' | 'credit' | 'album-label' | 'subtitle' | 'track' | 'logo'
+  box: Box
+  /** cỡ chữ (điểm ảnh khung 1280×720) */
+  size: number
+}
+export interface LayoutInfo {
+  placed: Placed[]
+  /** hợp các khối chữ (không gồm logo) */
+  block: Box | null
+  /** mặt ca sĩ trên khung 1280×720 */
+  faces: Box[]
+  /** cỡ chữ nhỏ nhất của tên bài */
+  titleMin: number
+  trackSize: number | null
+  trackCols: number
+}
+
+/** Khung đặt chữ khi chữ nằm bên PHẢI; bên trái thì lật gương. */
+const ZONES = {
+  mv: { x: 742, y: 44, w: 496, h: 598 }, // đáy 642: tránh vùng giờ video (y ≥ 650)
+  album: { x: 688, y: 26, w: 560, h: 628 },
+}
+const mirror = (b: Box, side: Side): Box => (side === 'right' ? b : { ...b, x: W - b.x - b.w })
+export const TIMESTAMP_ZONE: Box = { x: 1100, y: 650, w: 180, h: 70 }
+
+const nfc = (s: string) => s.normalize('NFC')
+const upper = (s: string) => nfc(s).toLocaleUpperCase('vi')
+/** Có dấu nằm trên chữ hoa không (huyền, sắc, mũ, ngã, trăng, hỏi) — cần chừa chỗ phía trên dòng. */
+const hasCapMarks = (s: string) => /[\u0300-\u0303\u0306\u0309]/.test(upper(s).normalize('NFD'))
+
+function chrome(theme: Theme) {
+  return new Gradient({
+    type: 'linear', gradientUnits: 'percentage', coords: { x1: 0, y1: 0, x2: 0, y2: 1 },
+    colorStops: theme.stops.map((c, i) => ({ offset: i / (theme.stops.length - 1), color: c })),
+  })
+}
+
+function measure(text: string, opts: Record<string, unknown>): number {
+  return new FabricText(text, { ...opts }).width
+}
+
+interface Ctx {
+  d: Design
+  theme: Theme
+  serif: FontDef
+  script: FontDef
+  caps: FontDef
+  objs: FabricObject[]
+  placed: Placed[]
+}
+
+/** Chữ ánh kim + 2 lớp phát sáng (mỗi đối tượng Fabric chỉ có 1 bóng nên chồng 2 bản). */
+function glowText(c: Ctx, text: string, opts: Record<string, unknown>, role: Placed['role'], size: number, vert?: [number, number]) {
+  const g = c.d.style.glow
+  const base = { originX: 'center', originY: 'center', fill: chrome(c.theme), objectCaching: false, ...opts }
+  if (g > 0) {
+    c.objs.push(new FabricText(text, { ...base, fill: c.theme.glow, opacity: Math.min(0.75, 0.5 * g),
+      shadow: new Shadow({ color: c.theme.glow, blur: 36 * g, offsetX: 0, offsetY: 0 }) } as any))
+  }
+  const main = new FabricText(text, { ...base,
+    shadow: g > 0 ? new Shadow({ color: c.theme.glow, blur: 12 * g, offsetX: 0, offsetY: 0 }) : undefined } as any)
+  c.objs.push(main)
+  const r = main.getBoundingRect()
+  // vert: đỉnh / đáy nét mực thật (khung dòng của Fabric cao hơn nét chữ) — để kiểm tra đè mặt / vùng giờ cho đúng
+  c.placed.push({ role, box: { x: r.left, y: vert ? vert[0] : r.top, w: r.width, h: vert ? vert[1] - vert[0] : r.height }, size })
+  return main
+}
+
+/** Một dòng tên bài: chữ in hoa (serif) và chữ viết tay (script) có thể trộn trong cùng dòng (style từng ký tự). */
+function titleLine(c: Ctx, words: TitleWord[], serifSize: number, scriptSize: number) {
+  const hasSerif = words.some((w) => w.style === 'serif')
+  const hasScript = words.some((w) => w.style === 'script')
+  const baseFont = hasSerif ? c.serif : c.script
+  const baseSize = hasSerif ? serifSize : scriptSize
+  let text = ''
+  const lineStyles: Record<number, Record<string, unknown>> = {}
+  let n = 0
+  words.forEach((w, i) => {
+    const t = w.style === 'serif' ? upper(w.text) : nfc(w.text)
+    if (i) {
+      // chữ viết tay có nét hoa vươn sang trái: chừa rộng hơn khi đứng sau chữ IN HOA
+      const sp = w.style === 'script' && words[i - 1].style === 'serif' ? '  ' : ' '
+      text += sp
+      n += sp.length
+    }
+    for (const ch of Array.from(t)) {
+      if (hasSerif && w.style === 'script') lineStyles[n] = { fontFamily: c.script.family, fontWeight: c.script.weight, fontSize: scriptSize }
+      text += ch
+      n++
+    }
+  })
+  const opts = { fontFamily: baseFont.family, fontWeight: baseFont.weight, fontSize: baseSize, styles: hasSerif && hasScript ? { 0: lineStyles } : {} }
+  const vis = Math.max(hasSerif ? serifSize * c.serif.vis : 0, hasScript ? scriptSize * c.script.vis : 0)
+  return { text, opts, vis, onlyScript: !hasSerif }
+}
+
+function fitLine(c: Ctx, words: TitleWord[], serif: number, script: number, maxW: number) {
+  let l = titleLine(c, words, serif, script)
+  const w = measure(l.text, l.opts)
+  if (w > maxW) {
+    const k = maxW / w
+    l = titleLine(c, words, serif * k, script * k)
+    return { ...l, serif: serif * k, script: script * k }
+  }
+  return { ...l, serif, script }
+}
+
+/** Dòng nhỏ in hoa giãn chữ, có gạch hai bên: "—— MV OFFICIAL ——" */
+function capsSpec(c: Ctx, text: string, size: number, maxW: number, rules: boolean) {
+  const t = upper(text)
+  const tracking = 380
+  const gap = 22, len = 78
+  const extra = rules ? 2 * (gap + len) * (size / 40) : 0
+  const opts = { fontFamily: c.caps.family, fontWeight: c.caps.weight, charSpacing: tracking }
+  const w = measure(t, { ...opts, fontSize: size }) + extra
+  const s = w > maxW ? size * (maxW / w) : size
+  return { t, opts, size: s, vis: s * c.caps.vis, rules, gap: gap * (s / 40), len: len * (s / 40) }
+}
+
+function drawCaps(c: Ctx, spec: ReturnType<typeof capsSpec>, cx: number, cy: number, role: Placed['role'], vert?: [number, number]) {
+  const t = glowText(c, spec.t, { ...spec.opts, fontSize: spec.size, left: cx, top: cy }, role, spec.size, vert)
+  if (spec.rules) {
+    const half = t.width / 2
+    const pl = c.placed[c.placed.length - 1]
+    pl.box = { ...pl.box, x: cx - half - spec.gap - spec.len, w: 2 * (half + spec.gap + spec.len) }
+    for (const dir of [-1, 1]) {
+      const x0 = cx + dir * (half + spec.gap), x1 = x0 + dir * spec.len
+      c.objs.push(new Line([x0, cy, x1, cy], { stroke: c.theme.line, strokeWidth: Math.max(1.2, spec.size / 22), opacity: 0.9,
+        originX: 'center', originY: 'center', shadow: new Shadow({ color: c.theme.glow, blur: 8 * c.d.style.glow }) }))
+    }
+  }
+}
+
+function sparkle(c: Ctx, x: number, y: number, r: number) {
+  const radial = (inner: string) => new Gradient({ type: 'radial', gradientUnits: 'percentage',
+    coords: { x1: 0.5, y1: 0.5, r1: 0, x2: 0.5, y2: 0.5, r2: 0.5 },
+    colorStops: [{ offset: 0, color: 'rgba(255,255,255,1)' }, { offset: 0.3, color: inner }, { offset: 1, color: 'rgba(255,255,255,0)' }] })
+  const common = { left: x, top: y, originX: 'center', originY: 'center', globalCompositeOperation: 'lighter' } as const
+  c.objs.push(new Circle({ ...common, radius: r, fill: radial(c.theme.glow) }))
+  c.objs.push(new Ellipse({ ...common, rx: r * 4.2, ry: r * 0.16, fill: radial('rgba(255,255,255,0.7)') }))
+  c.objs.push(new Ellipse({ ...common, rx: r * 0.16, ry: r * 1.7, fill: radial('rgba(255,255,255,0.7)') }))
+}
+
+function swash(c: Ctx, x0: number, x1: number, y: number) {
+  const mid = (x0 + x1) / 2
+  c.objs.push(new Path(`M ${x0} ${y + 6} Q ${mid} ${y - 10} ${x1} ${y - 2}`, { fill: '', stroke: c.theme.line, strokeWidth: 2,
+    strokeLineCap: 'round', opacity: 0.95, objectCaching: false, shadow: new Shadow({ color: c.theme.glow, blur: 10 * c.d.style.glow }) }))
+  if (c.d.style.sparkle) sparkle(c, mid + (x1 - x0) * 0.08, y - 3, 13)
+}
+
+/** Fabric 7, chữ 1 dòng, originY 'center': đường chân chữ nằm dưới tâm khung 0,314 × cỡ chữ
+ *  (khung cao 1,13 × cỡ chữ; chân chữ cách đỉnh khung 1,13 × (1 − 0,222) × cỡ chữ). */
+const BASELINE = 0.314
+let inkCtx: CanvasRenderingContext2D | null = null
+/** Chiều cao nét mực thật trên / dưới đường chân chữ (gồm cả dấu tiếng Việt: Ề, Ộ…). */
+function ink(text: string, font: FontDef, size: number): { asc: number; desc: number } {
+  if (!text.trim()) return { asc: 0, desc: 0 }
+  inkCtx ??= document.createElement('canvas').getContext('2d')
+  if (!inkCtx) return { asc: size * 0.8, desc: size * 0.1 }
+  inkCtx.font = `${font.weight} ${size}px "${font.family}"`
+  const m = inkCtx.measureText(text)
+  return { asc: m.actualBoundingBoxAscent, desc: m.actualBoundingBoxDescent }
+}
+
+/** Nét mực một dòng tên bài, tách phần IN HOA và phần viết tay. */
+function lineInk(c: Ctx, words: TitleWord[], serifSize: number, scriptSize: number) {
+  const serifTxt = words.filter((w) => w.style === 'serif').map((w) => upper(w.text)).join(' ')
+  const scriptTxt = words.filter((w) => w.style === 'script').map((w) => nfc(w.text)).join(' ')
+  return { serif: ink(serifTxt, c.serif, serifSize), script: ink(scriptTxt, c.script, scriptSize), hasMarks: hasCapMarks(serifTxt) }
+}
+
+type Item =
+  | { kind: 'title'; words: TitleWord[] }
+  | { kind: 'caps'; text: string; size: number; role: Placed['role'] }
+  | { kind: 'credit' }
+  | { kind: 'swash' }
+  | { kind: 'label' }
+
+/** Xếp tầng một khối chữ trong khung theo nét mực thật của từng dòng: co từng dòng cho vừa bề ngang, co cả khối cho vừa
+ *  chiều cao. Nét hoa viết tay được phép lấn nhẹ sang dòng IN HOA bên cạnh (như kênh), nhưng không đè lên dấu tiếng Việt. */
+function stack(c: Ctx, box: Box, items: Item[], valign: 'center' | 'top', maxH: number) {
+  const s = c.d.style.textScale
+  const f = c.d.fields
+  const cx = box.x + box.w / 2
+  // up / down: phần chiếm chỗ phía trên / dưới đường chân chữ; draw(baseline, k) vẽ khi cả khối co theo hệ số k
+  type Ink = { asc: number; desc: number }
+  type Built = { kind: Item['kind']; up: number; down: number; gap: number; marks: boolean; draw: (base: number, k: number) => void
+    line?: { serif: Ink; script: Ink; scriptSize: number; hasSerif: boolean } }
+  const built: Built[] = []
+  const titleCount = items.filter((i) => i.kind === 'title').length
+  const serif0 = (c.d.template === 'album' ? 104 : titleCount >= 4 ? 124 : 136) * s
+  const script0 = (c.d.template === 'album' ? 150 : titleCount >= 4 ? 140 : 156) * s
+  for (const it of items) {
+    if (it.kind === 'title') {
+      const l = fitLine(c, it.words, serif0, script0, box.w)
+      const m = lineInk(c, it.words, l.serif, l.script)
+      const dx = c.d.template === 'album' ? 0 : l.onlyScript ? -box.w * 0.05 : box.w * 0.015
+      const maxFs = l.onlyScript ? l.script : Math.max(l.serif, it.words.some((w) => w.style === 'script') ? l.script : 0)
+      built.push({ kind: 'title', up: Math.max(m.serif.asc, m.script.asc), down: Math.max(m.serif.desc, m.script.desc), gap: 6 * s,
+        marks: m.hasMarks, line: { serif: m.serif, script: m.script, scriptSize: l.script, hasSerif: !l.onlyScript },
+        draw: (base, k) => {
+          const ll = k === 1 ? l : titleLine(c, it.words, l.serif * k, l.script * k)
+          glowText(c, ll.text, { ...ll.opts, left: cx + dx, top: base - BASELINE * maxFs * k }, 'title',
+            Math.min(l.onlyScript ? Infinity : l.serif * k, l.script * k),
+            [base - Math.max(m.serif.asc, m.script.asc) * k, base + Math.max(m.serif.desc, m.script.desc) * k])
+        } })
+    } else if (it.kind === 'caps') {
+      if (!it.text.trim()) continue
+      const sp = capsSpec(c, it.text, it.size * s, box.w, c.d.style.rules)
+      const m = ink(sp.t, c.caps, sp.size)
+      built.push({ kind: 'caps', up: m.asc, down: m.desc, gap: 22 * s, marks: false,
+        draw: (base, k) => drawCaps(c, k === 1 ? sp : capsSpec(c, it.text, sp.size * k, box.w, c.d.style.rules), cx, base - BASELINE * sp.size * k, it.role,
+          [base - m.asc * k, base + m.desc * k]) })
+    } else if (it.kind === 'credit') {
+      if (!f.composer.trim() && !f.creditLabel.trim()) continue
+      const lab = nfc(f.creditLabel), name = upper(f.composer)
+      const ls = 44 * s, ns = 34 * s
+      const lo = { fontFamily: c.script.family, fontWeight: c.script.weight }
+      const no = { fontFamily: c.caps.family, fontWeight: c.caps.weight, charSpacing: 160 }
+      const gapPx = 16 * s
+      const total = measure(lab, { ...lo, fontSize: ls }) + gapPx + measure(name, { ...no, fontSize: ns })
+      const k0 = total > box.w ? box.w / total : 1
+      const ml = ink(lab, c.script, ls * k0), mn = ink(name, c.caps, ns * k0)
+      built.push({ kind: 'credit', up: Math.max(ml.asc, mn.asc), down: Math.max(ml.desc * 0.5, mn.desc), gap: 22 * s, marks: false, draw: (base, k) => {
+        const kk = k0 * k
+        const lw = measure(lab, { ...lo, fontSize: ls * kk }), nw = measure(name, { ...no, fontSize: ns * kk })
+        const x0 = cx - (lw + gapPx * kk + nw) / 2
+        if (lab) glowText(c, lab, { ...lo, fontSize: ls * kk, left: x0 + lw / 2, top: base - BASELINE * ls * kk }, 'credit', ls * kk,
+          [base - ml.asc * k, base + ml.desc * k])
+        if (name) glowText(c, name, { ...no, fontSize: ns * kk, left: x0 + lw + gapPx * kk + nw / 2, top: base - BASELINE * ns * kk }, 'credit', ns * kk,
+          [base - mn.asc * k, base + mn.desc * k])
+      } })
+    } else if (it.kind === 'swash') {
+      if (!c.d.style.swash) continue
+      built.push({ kind: 'swash', up: 10, down: 8, gap: 22 * s, marks: false, draw: (base) => swash(c, box.x + 24, box.x + box.w - 24, base) })
+    } else if (it.kind === 'label') {
+      if (!f.albumLabel.trim()) continue
+      const size = 70 * s
+      const m = ink(nfc(f.albumLabel), c.script, size)
+      // chữ "Album" đặt lệch trái, chồng nhẹ lên đầu tiêu đề như ảnh bìa kênh
+      built.push({ kind: 'label', up: m.asc, down: -size * 0.12, gap: 0, marks: false, draw: (base, k) => {
+        glowText(c, nfc(f.albumLabel), { fontFamily: c.script.family, fontWeight: c.script.weight, fontSize: size * k,
+          left: cx - box.w * 0.27, top: base - BASELINE * size * k }, 'album-label', size * k, [base - m.asc * k, base + m.desc * k])
+      } })
+    }
+  }
+  if (!built.length) return box.y
+  // Nét viết tay lấn sang dòng tên bài kề bên: nét hoa lên tối đa ~1/3, nét móc xuống tối đa ~0,1 cỡ chữ
+  // (dòng dưới có dấu tiếng Việt thì không cho móc xuống đè lên dấu).
+  built.forEach((b, i) => {
+    const nx = built[i + 1]
+    if (b.kind === 'title' && nx?.kind === 'caps') b.gap = 16 * s
+    if (b.kind === 'label' && nx?.marks) b.down = 0 // không chồng chữ "Album" lên dấu của dòng tiêu đề
+    if (!b.line) return
+    const { serif, script, scriptSize } = b.line
+    const prev = built[i - 1]?.line, next = built[i + 1]
+    let up = script.asc, down = script.desc
+    if (prev?.hasSerif) up = Math.min(up, scriptSize * 0.52)
+    if (next?.line?.hasSerif) down = Math.min(down, next.marks ? scriptSize * 0.2 : scriptSize * 0.1)
+    b.up = Math.max(serif.asc, up)
+    b.down = Math.max(serif.desc, down)
+  })
+  const total = built.reduce((a, b, i) => a + b.up + b.down + (i < built.length - 1 ? b.gap : 0), 0)
+  const k = Math.min(1, maxH / total)
+  let y = valign === 'center' ? box.y + (box.h - total * k) / 2 : box.y
+  built.forEach((b, i) => {
+    y += b.up * k
+    b.draw(y, k)
+    y += b.down * k + (i < built.length - 1 ? b.gap * k : 0)
+  })
+  return y
+}
+
+function trackList(c: Ctx, area: Box): { size: number; cols: number } | null {
+  const tracks = c.d.fields.tracks.map((t) => upper(t)).filter(Boolean)
+  if (!tracks.length || area.h < 40) return null
+  const n = tracks.length
+  const cols = c.d.fields.columns === 'auto' ? (n <= 12 ? 1 : 2) : c.d.fields.columns
+  const perCol = Math.ceil(n / cols)
+  const rowF = 1.36
+  const colGap = 28
+  const font = { fontFamily: c.caps.family, fontWeight: c.caps.weight }
+  let size = Math.min(28 * c.d.style.textScale, area.h / (perCol * rowF))
+  const colW = (area.w - colGap * (cols - 1)) / cols
+  const numText = n >= 10 ? '00.' : '0.'
+  for (let guard = 0; guard < 40; guard++) {
+    const numW = measure(numText, { ...font, fontSize: size }) + size * 0.45
+    const widest = Math.max(...tracks.map((t) => measure(t, { ...font, fontSize: size, charSpacing: 40 })))
+    if (numW + widest <= colW || size <= 9) break
+    size *= 0.95
+  }
+  const numW = measure(numText, { ...font, fontSize: size }) + size * 0.45
+  const colWidths = Array.from({ length: cols }, (_, ci) => {
+    const part = tracks.slice(ci * perCol, (ci + 1) * perCol)
+    return numW + Math.max(0, ...part.map((t) => measure(t, { ...font, fontSize: size, charSpacing: 40 })))
+  })
+  const blockW = colWidths.reduce((a, b) => a + b, 0) + colGap * (cols - 1)
+  let x = area.x + Math.max(0, (area.w - blockW) / 2)
+  const st = { ...font, fontSize: size, originY: 'top', fill: c.theme.listFill, objectCaching: false,
+    shadow: new Shadow({ color: c.theme.glow, blur: 7 * c.d.style.glow, offsetX: 0, offsetY: 0 }) }
+  for (let ci = 0; ci < cols; ci++) {
+    for (let r = 0; r < perCol; r++) {
+      const i = ci * perCol + r
+      if (i >= n) break
+      const y = area.y + r * size * rowF
+      c.objs.push(new FabricText(`${i + 1}.`, { ...st, left: x + numW - size * 0.45, originX: 'right', top: y } as any))
+      const t = new FabricText(tracks[i], { ...st, left: x + numW, originX: 'left', top: y, charSpacing: 40 } as any)
+      c.objs.push(t)
+      const b = t.getBoundingRect()
+      c.placed.push({ role: 'track', box: { x: x, y: b.top, w: numW + b.width, h: b.height }, size })
+    }
+    x += colWidths[ci] + colGap
+  }
+  return { size, cols }
+}
+
+/** Khung ảnh nền "phủ kín" 16:9 theo phóng / dời. */
+export function bgRect(img: { width: number; height: number }, bg: Design['bg']) {
+  const s = Math.max(W / img.width, H / img.height) * Math.max(1, bg.zoom)
+  const w = img.width * s, h = img.height * s
+  const cl = (v: number) => Math.max(-1, Math.min(1, v))
+  return { s, x: (W - w) / 2 - cl(bg.x) * (w - W) / 2, y: (H - h) / 2 - cl(bg.y) * (h - H) / 2, w, h }
+}
+
+function union(boxes: Box[]): Box | null {
+  if (!boxes.length) return null
+  const x0 = Math.min(...boxes.map((b) => b.x)), y0 = Math.min(...boxes.map((b) => b.y))
+  const x1 = Math.max(...boxes.map((b) => b.x + b.w)), y1 = Math.max(...boxes.map((b) => b.y + b.h))
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+}
+
+/** Vẽ toàn bộ ảnh bìa lên canvas Fabric, trả về vị trí các khối chữ để kiểm tra. */
+export function renderDesign(canvas: StaticCanvas, d: Design, a: Assets): LayoutInfo {
+  cache.clearFontCache()
+  const theme = THEMES[d.theme] ?? THEMES.tim
+  const c: Ctx = { d, theme, serif: fontById(SERIF_FONTS, d.style.serif), script: fontById(SCRIPT_FONTS, d.style.script),
+    caps: fontById(CAPS_FONTS, d.style.caps), objs: [], placed: [] }
+  const faces: Box[] = []
+
+  // 1. ảnh nền
+  if (a.bg) {
+    const r = bgRect(a.bg, d.bg)
+    c.objs.push(new FabricImage(a.bg, { left: r.x, top: r.y, scaleX: r.s, scaleY: r.s, originX: 'left', originY: 'top', objectCaching: false }))
+    for (const f of a.faces) faces.push({ x: r.x + f.x * r.w, y: r.y + f.y * r.h, w: f.w * r.w, h: f.h * r.h })
+  } else {
+    c.objs.push(new Rect({ left: 0, top: 0, width: W, height: H, originX: 'left', originY: 'top',
+      fill: new Gradient({ type: 'linear', gradientUnits: 'percentage', coords: { x1: 0, y1: 0, x2: 1, y2: 1 },
+        colorStops: [{ offset: 0, color: '#120c2a' }, { offset: 1, color: '#3a2470' }] }) }))
+  }
+  // 2. làm tối nền phía sau chữ cho dễ đọc
+  if (d.style.shade > 0) {
+    const right = d.side === 'right'
+    c.objs.push(new Rect({ left: 0, top: 0, width: W, height: H, originX: 'left', originY: 'top',
+      fill: new Gradient({ type: 'linear', gradientUnits: 'percentage', coords: { x1: right ? 0.38 : 0.62, y1: 0, x2: right ? 1 : 0, y2: 0 },
+        colorStops: [{ offset: 0, color: 'rgba(0,0,0,0)' }, { offset: 0.55, color: `rgba(6,4,18,${(d.style.shade * 0.75).toFixed(3)})` },
+          { offset: 1, color: `rgba(6,4,18,${d.style.shade.toFixed(3)})` }] }) }))
+  }
+
+  // 3. khối chữ — logo cùng phía với chữ thì khối chữ bắt đầu dưới logo
+  const f = d.fields
+  const logoPos = !a.logo || d.style.logo === 'none' ? null : d.style.logo === 'auto' ? d.side : d.style.logo
+  const logoW = 96, logoH = a.logo ? a.logo.height * (logoW / a.logo.width) : 0
+  const underLogo = (z: Box): Box => {
+    if (logoPos !== d.side) return z
+    const top = Math.max(z.y, 12 + logoH + 4)
+    return { ...z, y: top, h: z.y + z.h - top }
+  }
+  let trackInfo: { size: number; cols: number } | null = null
+  if (d.template === 'album') {
+    const z = underLogo(mirror(ZONES.album, d.side))
+    const box = { ...z, x: z.x + d.offset.x, y: z.y + d.offset.y }
+    const hasTracks = f.tracks.some((t) => t.trim())
+    const items: Item[] = [{ kind: 'label' }, ...f.title.filter((l) => l.length).map((words) => ({ kind: 'title' as const, words })),
+      { kind: 'caps', text: f.subtitle, size: 30, role: 'subtitle' }]
+    const headH = hasTracks ? box.h * 0.46 : box.h
+    const bottom = stack(c, { ...box, h: headH }, items, hasTracks ? 'top' : 'center', headH)
+    if (d.style.sparkle && f.subtitle.trim()) sparkle(c, box.x + box.w * 0.72, bottom - 44 * d.style.textScale, 11)
+    if (hasTracks) trackInfo = trackList(c, { x: box.x, y: bottom + 18, w: box.w, h: box.y + box.h - bottom - 18 })
+  } else {
+    const z = underLogo(mirror(ZONES.mv, d.side))
+    const box = { ...z, x: z.x + d.offset.x, y: z.y + d.offset.y }
+    const title = f.title.filter((l) => l.length).map((words) => ({ kind: 'title' as const, words }))
+    const items: Item[] = d.template === 'mv'
+      ? [{ kind: 'caps', text: f.kicker, size: 30, role: 'kicker' }, ...title, { kind: 'swash' }, { kind: 'caps', text: f.singer, size: 46, role: 'singer' }]
+      : [...title, { kind: 'swash' }, { kind: 'credit' }, { kind: 'caps', text: f.kicker, size: 24, role: 'kicker' }]
+    stack(c, box, items, 'center', box.h)
+  }
+
+  // 4. logo
+  if (a.logo && logoPos) {
+    const s = logoW / a.logo.width
+    const x = logoPos === 'right' ? W - 14 - logoW : 14
+    c.objs.push(new FabricImage(a.logo, { left: x, top: 12, scaleX: s, scaleY: s, originX: 'left', originY: 'top', objectCaching: false }))
+    c.placed.push({ role: 'logo', box: { x, y: 12, w: logoW, h: logoH }, size: 0 })
+  }
+
+  canvas.clear()
+  canvas.backgroundColor = '#000'
+  canvas.add(...c.objs)
+  canvas.renderAll()
+
+  const titles = c.placed.filter((p) => p.role === 'title')
+  return {
+    placed: c.placed,
+    block: union(c.placed.filter((p) => p.role !== 'logo').map((p) => p.box)),
+    faces,
+    titleMin: titles.length ? Math.min(...titles.map((t) => t.size)) : 0,
+    trackSize: trackInfo?.size ?? null,
+    trackCols: trackInfo?.cols ?? 0,
+  }
+}
+
+export function createCanvas(el: HTMLCanvasElement): StaticCanvas {
+  return new StaticCanvas(el, { width: W, height: H, enableRetinaScaling: false, renderOnAddRemove: false })
+}
+
+/** Xuất JPG: mặc định 1920×1080; tự hạ chất lượng nếu vượt 2 MB. */
+export async function exportJpeg(canvas: StaticCanvas, width: 1280 | 1920): Promise<Blob> {
+  const multiplier = width / W
+  for (const q of [0.92, 0.86, 0.8, 0.72, 0.62]) {
+    const url = canvas.toDataURL({ format: 'jpeg', quality: q, multiplier, enableRetinaScaling: false })
+    const blob = await (await fetch(url)).blob()
+    if (blob.size <= 1.9 * 1024 * 1024) return blob
+  }
+  throw new Error('Ảnh xuất vẫn vượt 2 MB — giảm phóng ảnh nền rồi thử lại')
+}
+
+/** Gợi ý tông màu theo màu nền ở bên đặt chữ: ấm → vàng, tím → tím, còn lại xanh. */
+export function suggestTheme(img: HTMLImageElement, side: Side): 'tim' | 'xanh' | 'vang' {
+  const cv = document.createElement('canvas')
+  cv.width = 64
+  cv.height = 36
+  const ctx = cv.getContext('2d', { willReadFrequently: true })
+  if (!ctx) return 'tim'
+  const r = bgRect(img, { zoom: 1, x: 0, y: 0 })
+  ctx.drawImage(img, r.x / 20, r.y / 20, r.w / 20, r.h / 20)
+  const data = ctx.getImageData(side === 'right' ? 34 : 0, 0, 30, 36).data
+  let R = 0, G = 0, B = 0, n = 0
+  for (let i = 0; i < data.length; i += 4) {
+    const wgt = Math.max(data[i], data[i + 1], data[i + 2]) + 1
+    R += data[i] * wgt; G += data[i + 1] * wgt; B += data[i + 2] * wgt; n += wgt
+  }
+  R /= n; G /= n; B /= n
+  if (R > B * 1.05 && R >= G * 0.95) return 'vang'
+  return R / Math.max(B, 1) > 0.62 ? 'tim' : 'xanh'
+}
+
+/** Gợi ý bên đặt chữ: phía không có mặt ca sĩ (mặt lớn nhất). */
+export function suggestSide(faces: Face[]): Side {
+  if (!faces.length) return 'right'
+  const f = [...faces].sort((a, b) => b.w * b.h - a.w * a.h)[0]
+  return f.x + f.w / 2 < 0.5 ? 'right' : 'left'
+}

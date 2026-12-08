@@ -63,6 +63,7 @@ export default function Home() {
         <span className="grow" />
         <button className="ghost" disabled={busy || !auth.canEdit} onClick={() => importRef.current?.click()}>Mở gói dự án (.bokin.zip)…</button>
         <input ref={importRef} type="file" accept=".zip" hidden onChange={(e) => e.target.files?.[0] && doImport(e.target.files[0])} />
+        <a className="btn ghost" href="#/anh-bia">Ảnh bìa YouTube</a>
         <a className="btn ghost" href="#/thong-ke">Số liệu thí điểm</a>
         <a className="btn ghost" href="#/cai-dat">Cài đặt dịch vụ</a>
         <UserMenu />

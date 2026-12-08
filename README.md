@@ -248,6 +248,7 @@ tạo cảnh biểu diễn + hát nhép → nghe/xem/sửa từng câu ở 1× �
 | Bước 3–6 | **Kiểm tra chất lượng**: đếm khuôn mặt, độ giống ảnh tham chiếu nhân vật, khung đen, đứng hình → cảnh báo trên thẻ cảnh. **Hát nhép** (ảnh + đúng đoạn nhạc của cảnh). **Nối tiếp từ khung cuối** khi clip ngắn hơn cảnh. Chuyển cảnh **mờ từ đen / về đen**. Vùng cắt riêng cho từng tỷ lệ khung. |
 | Bước 7 | Xuất **16:9 / 9:16 dọc / 1:1**; **in chữ karaoke** (chữ đã hát đổi màu); luôn kèm `.srt`. **Ngân sách dự án** (quản trị đặt; yêu cầu tính phí vượt ngân sách bị chặn). **Đăng YouTube** (tiêu đề/mô tả điền sẵn, thumbnail 1280×720 từ ảnh cảnh, phụ đề tiếng Việt, mặc định riêng tư). |
 | Mọi bước | Nút **Góp ý**: góp ý gắn **mốc thời gian** (hiện dấu ✎ trên timeline), đánh dấu đã xử lý; thẻ **Nhật ký** ghi ai làm gì, lúc nào. |
+| Trang chủ → **Ảnh bìa YouTube** | Ghép chữ lên ảnh nền theo phong cách kênh (font OFL tự lưu, 3 tông ánh kim, logo): mẫu MV / MV + Sáng tác / Album, tự tìm mặt ca sĩ để đặt chữ bên kia, gợi ý tông màu, kiểm tra tự động (đè mặt, vùng giờ video, sai dấu theo danh mục), xuất JPG 1920×1080 ≤ 2 MB có phiên bản, xuất 3 tông màu để thử A/B, đặt ảnh bìa cho video đã đăng. Cũng mở được từ khu **Bàn giao** (lấy ảnh cảnh đã duyệt). Xem [`docs/KE_HOACH_ANH_BIA.md`](docs/KE_HOACH_ANH_BIA.md). |
 | Trang chủ | **Tài khoản** (quản trị): Quản trị / Người dựng / Người duyệt. **Số liệu thí điểm**: giờ từ ý tưởng đến MV, tỷ lệ duyệt ảnh đầu, lượt tạo lại, giây video/phút MV, chi phí/phút MV; **báo cáo chi phí theo tháng** (CSV). |
 | Cài đặt dịch vụ | **Kiểm tra workflow ComfyUI** với máy chủ GPU thật (nút có tồn tại, đủ file model, thông số hợp lệ). |
 
@@ -267,6 +268,7 @@ python tools/project_fingerprint.py snapshot|diff ...    # dấu vân tay dự �
 python tools/nghiem_thu_14.py ...                        # nghiệm thu 1.4 trên BẢN SAO dữ liệu (docs/VAN_HANH.md mục 10.5)
 node tools/nghiem_thu_14_giao_dien.js ...                # nghiệm thu giao diện 1.4 (Playwright)
 node tools/nghiem_thu_15_giao_dien.js ...                # kiểm tra giao diện 1.5: 4 khu, Bàn giao, không còn hát nhép
+node tools/nghiem_thu_anh_bia.js <url> <ảnh nền.jpg> <thư mục ảnh> [kết quả.json] [mã dự án]   # nghiệm thu Ảnh bìa YouTube
 cd backend && .venv/bin/python -m bokin.admin_cli danh-sach|tao|dat-lai-mat-khau|khoa|mo-khoa   # tài khoản từ máy chủ
 ```
 
@@ -277,11 +279,13 @@ backend/bokin/   main.py (API) · service.py (nghiệp vụ) · jobs.py (hàng �
                  audio.py (ffprobe, waveform, nhịp) · lyrics.py · segmentation.py · prompts.py · bundle.py · db.py (SQLite)
                  karaoke.py (ASS/SRT, căn lời) · qa.py · library.py · metrics.py (KPI, chi phí) · auth.py (tài khoản,
                  phân quyền, nhật ký) · youtube.py · worker.py (hàng đợi ở tiến trình riêng, tùy chọn)
+                 thumbnails.py + thumbnail_routes.py (Ảnh bìa YouTube: lưu thiết kế / phiên bản, tìm mặt OpenCV, danh mục)
                  1.4: review.py (duyệt toàn bài) · assignments.py (lượt giao, trả sửa, phiếu việc, dịch chỉ dẫn)
                  look.py (bộ ảnh chuẩn, thử 3 cảnh, diễn biến cảm xúc) · ops.py (đo lường, chi phí lô) · admin_cli.py
                  providers/ script_template · script_llm (OpenAI-compatible, Claude) · image_basic (phác thảo, CPU)
                             remote (ComfyUI, ElevenLabs Flows, hát nhép) · video_local · comfy_check
 frontend/src/    pages/ steps/ editor/ components/ (Player, Timeline, SceneStrip, MotionDialog, JobsPanel, CropEditor)
+                 thumbnail/ (Ảnh bìa YouTube: engine/ vẽ chữ bằng Fabric.js, tải riêng khi mở #/anh-bia)
 workflows/comfyui/  Qwen-Image, Qwen-Image-Edit-2509 (ảnh tham chiếu), Wan2.2 TI2V-5B (ảnh→video), Wan2.2 S2V (hát nhép)
 deploy/          Caddyfile (HTTPS), dịch vụ systemd, gpu/ (cài ComfyUI + model)
 scripts/         cài đặt/khởi động Linux + Windows, backup/restore (.sh + .ps1)

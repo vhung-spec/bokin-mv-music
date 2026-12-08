@@ -1,0 +1,142 @@
+/** Kiểm tra trước khi xuất (kế hoạch mục 2.3). Chỉ cảnh báo, không chặn xuất — trừ khi thiếu tên bài. */
+import { H, W, plain, titleText } from './design'
+import type { Design } from './design'
+import { TIMESTAMP_ZONE } from './render'
+import type { Box, LayoutInfo } from './render'
+
+export interface Issue {
+  level: 'error' | 'warn' | 'info'
+  text: string
+  /** gợi ý sửa một chạm (vd. sửa dấu theo danh mục) */
+  fix?: { label: string; apply: (d: Design) => Design }
+}
+export interface Catalog {
+  songs: { title: string; composer?: string }[]
+  singers: string[]
+  composers: string[]
+}
+
+const area = (b: Box) => Math.max(0, b.w) * Math.max(0, b.h)
+function inter(a: Box, b: Box): number {
+  const x = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x))
+  const y = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y))
+  return x * y
+}
+
+/** Tìm tên chuẩn trong danh mục khi chỉ khác dấu / hoa thường: "Mua chieu" → "Mưa Chiều". */
+function canonical(name: string, list: string[]): { exact: boolean; match: string | null } {
+  const n = name.normalize('NFC').trim()
+  const p = plain(n)
+  if (!p) return { exact: true, match: null }
+  for (const x of list) if (x.normalize('NFC').toLocaleLowerCase('vi') === n.toLocaleLowerCase('vi')) return { exact: true, match: x }
+  const hit = list.find((x) => plain(x) === p)
+  return { exact: false, match: hit ?? null }
+}
+
+/** Độ sáng trung bình của ảnh đã vẽ trong một vùng (0–1). */
+export function regionLuma(canvasEl: HTMLCanvasElement, b: Box): number {
+  const ctx = canvasEl.getContext('2d', { willReadFrequently: true })
+  if (!ctx) return 0
+  const sx = canvasEl.width / W
+  const x = Math.max(0, Math.floor(b.x * sx)), y = Math.max(0, Math.floor(b.y * sx))
+  const w = Math.min(canvasEl.width - x, Math.ceil(b.w * sx)), h = Math.min(canvasEl.height - y, Math.ceil(b.h * sx))
+  if (w <= 0 || h <= 0) return 0
+  const data = ctx.getImageData(x, y, w, h).data
+  let sum = 0, n = 0
+  for (let i = 0; i < data.length; i += 16) {
+    sum += 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]
+    n++
+  }
+  return n ? sum / n / 255 : 0
+}
+
+export function runChecks(d: Design, info: LayoutInfo, catalog: Catalog | null, bgLuma: number | null): Issue[] {
+  const out: Issue[] = []
+  const texts = info.placed.filter((p) => p.role !== 'logo')
+  const title = titleText(d.fields.title).trim()
+
+  if (!title) out.push({ level: 'error', text: 'Chưa có tên bài / tiêu đề' })
+
+  // chữ đè mặt ca sĩ
+  for (const f0 of info.faces) {
+    // khung mặt từ máy chủ khá sát (trán → cằm): nới thêm tóc và hai bên má
+    const f = { x: f0.x - f0.w * 0.15, y: f0.y - f0.h * 0.25, w: f0.w * 1.3, h: f0.h * 1.35 }
+    const hit = texts.reduce((a, t) => a + inter(t.box, f), 0)
+    if (hit > area(f) * 0.08) {
+      out.push({ level: 'warn', text: 'Chữ đè lên mặt ca sĩ — đổi bên chữ hoặc kéo khối chữ ra xa',
+        fix: { label: `Đưa chữ sang ${d.side === 'right' ? 'trái' : 'phải'}`, apply: (x) => ({ ...x, side: x.side === 'right' ? 'left' : 'right', offset: { x: 0, y: 0 } }) } })
+      break
+    }
+  }
+  // vùng giờ video + sát mép
+  if (texts.some((t) => inter(t.box, TIMESTAMP_ZONE) > 0))
+    out.push({ level: 'warn', text: 'Chữ nằm trong góc dưới phải — YouTube đè thời lượng video lên chỗ này' })
+  const m = 16
+  if (texts.some((t) => t.box.x < m || t.box.y < m * 0.5 || t.box.x + t.box.w > W - m || t.box.y + t.box.h > H - m * 0.5))
+    out.push({ level: 'warn', text: 'Chữ sát mép hoặc tràn ra ngoài khung',
+      fix: { label: 'Về vị trí chuẩn', apply: (x) => ({ ...x, offset: { x: 0, y: 0 } }) } })
+  const logo = info.placed.find((p) => p.role === 'logo')
+  if (logo && texts.some((t) => inter(t.box, logo.box) > area(logo.box) * 0.02))
+    out.push({ level: 'warn', text: 'Chữ chạm vào logo kênh',
+      fix: { label: `Đưa logo sang ${d.side === 'right' ? 'trái' : 'phải'}`, apply: (x) => ({ ...x, style: { ...x.style, logo: x.side === 'right' ? 'left' : 'right' } }) } })
+
+  // đọc được ở cỡ nhỏ: cỡ 168×94 ("Video tiếp theo") — chữ hoa cao ~0,7 cỡ chữ
+  if (title && info.titleMin > 0) {
+    const px = info.titleMin * 0.7 * (168 / W)
+    if (px < 5.5) out.push({ level: 'warn', text: `Tên bài nhỏ khi xem ở cỡ 168×94 (chữ cao ~${px.toFixed(1)} px) — bớt chữ hoặc tăng cỡ` })
+  }
+  if (info.trackSize !== null && info.trackSize < 13)
+    out.push({ level: 'info', text: `Danh sách bài cỡ ${Math.round(info.trackSize)} px — trên điện thoại chỉ đọc được khi phóng to (bình thường với ảnh album dài)` })
+
+  // nền sáng sau chữ
+  if (bgLuma !== null && bgLuma > 0.55)
+    out.push({ level: 'warn', text: 'Nền sau chữ khá sáng, chữ ánh bạc khó đọc',
+      fix: { label: 'Làm tối nền sau chữ', apply: (x) => ({ ...x, style: { ...x.style, shade: Math.min(0.8, x.style.shade + 0.25) } }) } })
+
+  // tên bài lặp trong danh sách
+  if (d.template === 'album') {
+    const seen = new Map<string, number>()
+    d.fields.tracks.forEach((t, i) => {
+      const k = plain(t)
+      if (!k) return
+      if (seen.has(k)) out.push({ level: 'warn', text: `Tên bài lặp: "${t.toLocaleUpperCase('vi')}" ở số ${seen.get(k)! + 1} và ${i + 1}`,
+        fix: { label: `Bỏ số ${i + 1}`, apply: (x) => ({ ...x, fields: { ...x.fields, tracks: x.fields.tracks.filter((_, j) => j !== i) } }) } })
+      else seen.set(k, i)
+    })
+  }
+
+  // chính tả theo danh mục
+  if (catalog) {
+    const songs = catalog.songs.map((s) => s.title)
+    const checkName = (name: string, list: string[], what: string, apply: (x: Design, v: string) => Design) => {
+      if (!name.trim()) return
+      const r = canonical(name, list)
+      if (!r.exact && r.match) out.push({ level: 'warn', text: `${what} "${name}" có thể sai dấu — danh mục ghi "${r.match}"`,
+        fix: { label: `Sửa thành "${r.match}"`, apply: (x) => apply(x, r.match!) } })
+    }
+    if (d.template !== 'album') {
+      const r = canonical(title, songs)
+      if (!r.exact && r.match) {
+        const fixed = r.match
+        out.push({ level: 'warn', text: `Tên bài "${title}" có thể sai dấu — danh mục ghi "${fixed}"`,
+          fix: { label: `Sửa thành "${fixed}"`, apply: (x) => ({ ...x, fields: { ...x.fields, title: respell(x.fields.title, fixed) } }) } })
+      } else if (!r.match && title && catalog.songs.length)
+        out.push({ level: 'info', text: `"${title}" chưa có trong danh mục bài hát — kiểm tra lại chính tả` })
+      checkName(d.fields.singer, catalog.singers, 'Ca sĩ', (x, v) => ({ ...x, fields: { ...x.fields, singer: v } }))
+      if (d.template === 'mv-credit') checkName(d.fields.composer, catalog.composers, 'Nhạc sĩ', (x, v) => ({ ...x, fields: { ...x.fields, composer: v } }))
+    } else {
+      d.fields.tracks.forEach((t, i) => checkName(t, songs, `Bài số ${i + 1}`, (x, v) => ({ ...x, fields: { ...x.fields,
+        tracks: x.fields.tracks.map((y, j) => (j === i ? v : y)) } })))
+    }
+  }
+  return out
+}
+
+/** Giữ nguyên cách chia dòng và kiểu chữ, chỉ thay chữ theo tên chuẩn (cùng số từ). */
+function respell(lines: Design['fields']['title'], fixed: string): Design['fields']['title'] {
+  const words = fixed.split(/\s+/)
+  let i = 0
+  const total = lines.reduce((a, l) => a + l.length, 0)
+  if (total !== words.length) return lines
+  return lines.map((l) => l.map((w) => ({ ...w, text: words[i++] })))
+}

@@ -1,0 +1,85 @@
+import { useEffect, useRef, useState } from 'react'
+import { splitTitle, titleText } from './engine/design'
+import type { TitleLines, TitleWord, WordStyle } from './engine/design'
+
+/** Tiêu đề album mặc định một dòng, chữ cuối viết tay: "TÌNH CA Xưa"; dài hơn 3 từ thì 2 dòng. */
+export function splitAlbum(raw: string): TitleLines {
+  const cap = (w: string) => w.charAt(0).toLocaleUpperCase('vi') + w.slice(1)
+  const words = raw.trim().split(/\s+/).filter(Boolean).map(cap)
+  if (!words.length) return []
+  const mk = (ws: string[], lastScript: boolean): TitleWord[] =>
+    ws.map((t, i) => ({ text: t, style: (lastScript && i === ws.length - 1 && ws.length > 1 ? 'script' : 'serif') as WordStyle }))
+  if (words.length <= 3) return [mk(words, true)]
+  const half = Math.ceil(words.length / 2)
+  return [mk(words.slice(0, half), false), mk(words.slice(half), true)]
+}
+
+interface Flat { w: TitleWord; br: boolean }
+const flatten = (lines: TitleLines): Flat[] => lines.flatMap((l, li) => l.map((w, wi) => ({ w, br: wi === l.length - 1 && li < lines.length - 1 })))
+function rebuild(flat: Flat[]): TitleLines {
+  const out: TitleLines = [[]]
+  flat.forEach((f, i) => {
+    out[out.length - 1].push(f.w)
+    if (f.br && i < flat.length - 1) out.push([])
+  })
+  return out.filter((l) => l.length)
+}
+
+/** Ô tên bài: gõ chữ → tự chia dòng xen kẽ; bấm từng từ để đổi viết tay ⇄ in hoa; bấm ⏎ giữa hai từ để xuống / nối dòng. */
+export default function TitleEditor(props: {
+  value: TitleLines
+  onChange: (v: TitleLines) => void
+  album?: boolean
+  suggestions?: string[]
+  placeholder?: string
+}) {
+  const { value, onChange, album } = props
+  const [raw, setRaw] = useState(titleText(value))
+  const focused = useRef(false)
+  useEffect(() => {
+    if (!focused.current) setRaw(titleText(value))
+  }, [value])
+  const flat = flatten(value)
+  const set = (i: number, patch: Partial<Flat>) => onChange(rebuild(flat.map((f, j) => (j === i ? { ...f, ...patch } : f))))
+  const listId = album ? 'thumb-album-titles' : 'thumb-song-titles'
+  return (
+    <div className="title-editor">
+      <input
+        value={raw}
+        placeholder={props.placeholder}
+        list={props.suggestions?.length ? listId : undefined}
+        onFocus={() => (focused.current = true)}
+        onBlur={() => (focused.current = false)}
+        onChange={(e) => {
+          const v = e.target.value.normalize('NFC')
+          setRaw(v)
+          onChange(album ? splitAlbum(v) : splitTitle(v))
+        }}
+      />
+      {props.suggestions?.length ? (
+        <datalist id={listId}>{props.suggestions.map((s) => <option key={s} value={s} />)}</datalist>
+      ) : null}
+      {flat.length > 0 && (
+        <div className="word-chips" aria-label="Kiểu chữ từng từ">
+          {flat.map((f, i) => (
+            <span key={i} className="chip-wrap">
+              <button
+                type="button"
+                className={`word-chip ${f.w.style}`}
+                title={f.w.style === 'script' ? 'Đang: chữ viết tay — bấm để đổi sang IN HOA' : 'Đang: IN HOA — bấm để đổi sang chữ viết tay'}
+                onClick={() => set(i, { w: { ...f.w, style: f.w.style === 'script' ? 'serif' : 'script' } })}
+              >
+                {f.w.style === 'serif' ? f.w.text.toLocaleUpperCase('vi') : f.w.text}
+              </button>
+              {i < flat.length - 1 && (
+                <button type="button" className={`br-toggle ${f.br ? 'on' : ''}`} title={f.br ? 'Đang xuống dòng — bấm để nối' : 'Bấm để xuống dòng ở đây'}
+                  onClick={() => set(i, { br: !f.br })}>⏎</button>
+              )}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="muted small">Bấm vào từ để đổi <i>viết tay</i> ⇄ <b>IN HOA</b>; bấm ⏎ giữa hai từ để xuống dòng / nối dòng.</div>
+    </div>
+  )
+}

@@ -26,6 +26,7 @@ JSON_COLS = {
     "assignments": {"source", "ticket", "history"},
     "tool_presets": {"data"},
     "cost_entries": {"clip_ids"},
+    "thumbnails": {"faces", "design", "hints", "versions", "youtube"},  # bảng tạo ở thumbnails.ensure_schema()
 }
 
 SCHEMA = """

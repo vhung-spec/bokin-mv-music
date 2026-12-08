@@ -7,6 +7,7 @@ import { copyText, flowApi } from '../flowApi'
 import OpsCard from '../components/OpsCard'
 import { STATE_TEXT } from '../editor/ReviewArea'
 import { BudgetCard, ExportCard } from './StepExport'
+import HandoffThumbCard from '../thumbnail/HandoffThumbCard'
 
 /** 1.5 — khu 4 "Bàn giao": app dừng ở ảnh. Tải gói bàn giao (ảnh + prompt + nhạc từng cảnh) và bộ Premiere ảnh tĩnh
  *  cho người làm chuyển động / dựng MV ngoài app. App không nhận clip về, không hát nhép, không xuất MV hoàn chỉnh. */
@@ -136,6 +137,8 @@ export default function StepHandoff() {
           </div>
         )}
       </section>
+
+      <HandoffThumbCard pid={pid} scenes={scenes} />
 
       <section className="card">
         <h3>Các bản đã xuất</h3>
