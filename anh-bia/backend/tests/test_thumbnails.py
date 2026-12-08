@@ -1,14 +1,13 @@
-"""Ảnh bìa YouTube (#/anh-bia): ảnh nền, thiết kế + kiểm tra phiên bản khi lưu, các bản xuất JPG, nhân bản / xóa,
-tạo từ ảnh cảnh đã duyệt, danh mục chữ, logo kênh, đặt ảnh bìa cho video YouTube có sẵn, phân quyền + nhật ký."""
+"""Ảnh bìa YouTube: ảnh nền, gợi ý chữ, thiết kế + kiểm tra phiên bản khi lưu, các bản xuất JPG, nhân bản / xóa,
+danh mục chữ, logo kênh, đặt ảnh bìa cho video YouTube có sẵn. (Phân quyền + nhật ký: test_auth.py.)"""
 import io
 import json
-import uuid
+import unicodedata
 from pathlib import Path
 
 import httpx
 import numpy as np
 import pytest
-from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
 
 NAME = "Giọt Nước Mắt Ngà"
@@ -52,11 +51,12 @@ def data_dir(client) -> Path:
 def test_create_get_list(client):
     t = create(client)
     tid = t["id"]
-    assert tid.startswith("thb_") and t["name"] == NAME and t["project_id"] is None and t["scene_id"] is None
+    assert tid.startswith("thb_") and t["name"] == NAME and "project_id" not in t and "scene_id" not in t
     bg = t["background"]
     assert bg["url"].startswith(f"/media/thumbnails/{tid}/background.jpg?v=") and (bg["width"], bg["height"]) == (1920, 1080)
     assert isinstance(t["faces"], list) and all(set(f) == {"x", "y", "w", "h", "score"} for f in t["faces"])
-    assert t["design"] is None and t["hints"] == {} and t["rev"] == 0 and t["versions"] == [] and t["youtube"] == []
+    assert t["design"] is None and t["hints"] == {"title": NAME} and t["rev"] == 0 and t["versions"] == []
+    assert t["youtube"] == [] and t["ai"] == {}
     assert t["created_at"] and t["updated_at"] and "created_by" in t
     r = client.get(bg["url"])
     assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
@@ -64,9 +64,28 @@ def test_create_get_list(client):
     items = client.get("/api/thumbnails").json()["items"]
     assert items[0]["id"] == tid  # mới nhất trước
     it = items[0]
-    assert it == {"id": tid, "name": NAME, "project_id": None, "background_url": bg["url"], "latest_url": None,
+    assert it == {"id": tid, "name": NAME, "background_url": bg["url"], "latest_url": None,
                   "versions": 0, "updated_at": t["updated_at"], "created_by": t["created_by"]}
-    assert not client.get("/api/thumbnails", params={"project_id": "pj_khong_co"}).json()["items"]
+
+
+def test_hints(client):
+    nfd = unicodedata.normalize("NFD", "Thúy  Lan ")
+    t = create(client, name=None, filename="image.png", singer=nfd, composer="  ")
+    assert t["name"] == "Ảnh bìa mới" and t["hints"] == {"singer": "Thúy Lan"}  # tên lấy từ tệp không thành gợi ý
+    t = create(client, singer="Thúy Lan", composer="Ngô Thụy Miên")
+    assert t["hints"] == {"title": NAME, "singer": "Thúy Lan", "composer": "Ngô Thụy Miên"}
+    tid = t["id"]
+    # sửa gợi ý: gộp theo khóa, "" / null = xóa, cắt 120 ký tự, không cần base_rev và không tăng rev
+    r = client.put(f"/api/thumbnails/{tid}", json={"hints": {"singer": "  Linh   Anh ", "composer": ""}})
+    assert r.status_code == 200 and r.json()["hints"] == {"title": NAME, "singer": "Linh Anh"} and r.json()["rev"] == 0
+    r = client.put(f"/api/thumbnails/{tid}", json={"hints": {"title": None, "composer": "x" * 300}})
+    assert r.json()["hints"] == {"singer": "Linh Anh", "composer": "x" * 120} and r.json()["rev"] == 0
+    # thiết kế lưu với base_rev cũ vẫn được (đổi gợi ý không làm "người khác sửa")
+    r = client.put(f"/api/thumbnails/{tid}", json={"design": {"template": "mv"}, "base_rev": 0})
+    assert r.status_code == 200 and r.json()["rev"] == 1 and r.json()["hints"]["singer"] == "Linh Anh"
+    assert client.put(f"/api/thumbnails/{tid}", json={"hints": {"singer": "A"}, "base_rev": 0}).status_code == 409
+    # nhân bản giữ gợi ý
+    assert client.post(f"/api/thumbnails/{tid}/duplicate").json()["hints"] == r.json()["hints"]
 
 
 def test_background_normalized(client):
@@ -88,8 +107,8 @@ def test_create_rejects(client):
     assert r.status_code == 400
     r = client.post("/api/thumbnails", files={"file": ("x.gif", img_bytes(fmt="GIF"), "image/gif")})
     assert r.status_code == 400
-    r = client.post("/api/thumbnails", files={"file": ("nen.jpg", img_bytes(), "image/jpeg")}, data={"project_id": "pj_khong_co"})
-    assert r.status_code == 404
+    r = client.post("/api/thumbnails", files={"file": ("rong.jpg", b"", "image/jpeg")})
+    assert r.status_code == 400 and r.json()["detail"] == "Tệp rỗng"
     r = client.get("/api/thumbnails/thb_khongco")
     assert r.status_code == 404 and r.json()["detail"] == "Không có ảnh bìa này"
 
@@ -230,7 +249,7 @@ def test_brand_logo(client):
     ("abc", None), ("https://example.com/watch?v=dQw4w9WgXcQ", None), ("https://www.youtube.com/@nhactrinhtanthoi", None),
     ("", None)])
 def test_parse_video_id(text, vid):
-    from bokin.thumbnails import parse_video_id
+    from anhbia.thumbnails import parse_video_id
     assert parse_video_id(text) == vid
 
 
@@ -267,104 +286,18 @@ def test_youtube_set(client, mock_url, monkeypatch):
     assert [(h["video_id"], h["version"]) for h in hist] == [("dQw4w9WgXcQ", 2), ("AbCdEfGhIj0", 1)] and all(h["at"] for h in hist)
 
 
-def test_from_scene(client):
-    pid = client.post("/api/projects", json={"name": NAME, "brief": {"composer": "Ngô Thụy Miên"}}).json()["project"]["id"]
-    client.patch(f"/api/projects/{pid}", json={"settings": {"singer": {"name": "Thúy Lan"}}})
-    r = client.post("/api/thumbnails/from-scene", json={"project_id": pid})
-    assert r.status_code == 400 and r.json()["detail"] == "Dự án chưa có ảnh cảnh nào đã duyệt"
-    assert client.post("/api/thumbnails/from-scene", json={"project_id": "pj_khong_co"}).status_code == 404
-    st = client.post(f"/api/projects/{pid}/scenes", json={}).json()
-    st = client.post(f"/api/projects/{pid}/scenes", json={}).json()
-    s1, s2 = st["scenes"][0]["id"], st["scenes"][1]["id"]
-    for sid in (s1, s2):
-        st = client.post(f"/api/projects/{pid}/scenes/{sid}/images/upload",
-                         files={"file": ("canh.jpg", img_bytes(1920, 1080), "image/jpeg")}).json()
-    im2 = next(s for s in st["scenes"] if s["id"] == s2)["images"][-1]["id"]
-    assert client.post(f"/api/projects/{pid}/scenes/{s2}/images/{im2}/approve").status_code == 200
-    r = client.post("/api/thumbnails/from-scene", json={"project_id": pid, "scene_id": s1})
-    assert r.status_code == 400 and r.json()["detail"] == "Cảnh này chưa có ảnh đã duyệt"
-    assert client.post("/api/thumbnails/from-scene", json={"project_id": pid, "scene_id": "sc_khong_co"}).status_code == 404
-    r = client.post("/api/thumbnails/from-scene", json={"project_id": pid, "scene_id": None})
-    assert r.status_code == 200, r.text
-    t = r.json()
-    assert t["name"] == NAME and t["project_id"] == pid and t["scene_id"] == s2
-    assert t["hints"] == {"title": NAME, "singer": "Thúy Lan", "composer": "Ngô Thụy Miên"}
-    assert (t["background"]["width"], t["background"]["height"]) == (1920, 1080) and isinstance(t["faces"], list)
-    assert [i["id"] for i in client.get("/api/thumbnails", params={"project_id": pid}).json()["items"]] == [t["id"]]
-    # tải ảnh nền lên kèm dự án: cũng có gợi ý chữ từ dự án
-    t2 = create(client, name=None, project_id=pid)
-    assert t2["project_id"] == pid and t2["hints"]["singer"] == "Thúy Lan"
+def test_media_only_serves_images(client):
+    t = create(client)
+    assert client.get(t["background"]["url"]).status_code == 200
+    for p in ("/media/anhbia.db", "/media/secret.key", "/media/thumbnails/../anhbia.db", "/media/%2e%2e/config.toml",
+              f"/media/thumbnails/{t['id']}/khong-co.jpg", "/media/"):
+        assert client.get(p).status_code == 404, p
 
 
-def test_audit_action_names():
-    from bokin.auth import action_name
-    cases = {
-        ("POST", "/api/thumbnails"): "Tạo ảnh bìa",
-        ("POST", "/api/thumbnails/from-scene"): "Tạo ảnh bìa từ ảnh cảnh",
-        ("PUT", "/api/thumbnails/thb_1a2b3c4d5e"): "Lưu ảnh bìa",
-        ("DELETE", "/api/thumbnails/thb_1a2b3c4d5e"): "Xóa ảnh bìa",
-        ("POST", "/api/thumbnails/thb_1a2b3c4d5e/background"): "Đổi nền ảnh bìa",
-        ("POST", "/api/thumbnails/thb_1a2b3c4d5e/export"): "Xuất ảnh bìa",
-        ("POST", "/api/thumbnails/thb_1a2b3c4d5e/duplicate"): "Nhân bản ảnh bìa",
-        ("POST", "/api/thumbnails/thb_1a2b3c4d5e/youtube"): "Đặt ảnh bìa YouTube",
-        ("PUT", "/api/thumbnails/catalog"): "Sửa danh mục ảnh bìa",
-        ("POST", "/api/thumbnails/brand/logo"): "Sửa logo ảnh bìa",
-        ("DELETE", "/api/thumbnails/brand/logo"): "Xóa logo ảnh bìa",
-        # tên cũ của dự án không đổi
-        ("POST", "/api/projects/pj_1/youtube"): "Đăng YouTube",
-        ("POST", "/api/projects/pj_1/export"): "Xuất",
-        ("DELETE", "/api/projects/pj_1/scenes/sc_1"): "Xóa sửa cảnh",
-    }
-    for (method, path), name in cases.items():
-        assert action_name(method, path) == name, (method, path)
-
-
-def test_roles_and_audit(client):
-    from bokin import auth
-    from bokin.config import get_settings
-    from bokin.db import get_db
-    from bokin.main import app
-    sfx = uuid.uuid4().hex[:6]
-    users = {r: auth.create_user(f"thb_{r}_{sfx}", "matkhau123", r) for r in ("admin", "editor", "reviewer")}
-    s = get_settings()
-    s.data["auth"]["enabled"] = True
-    try:
-        c = {}
-        for r, u in users.items():
-            c[r] = TestClient(app)
-            assert c[r].post("/api/auth/login", json={"username": u["username"], "password": "matkhau123"}).status_code == 200
-        ed, rv, ad = c["editor"], c["reviewer"], c["admin"]
-        assert TestClient(app).get("/api/thumbnails").status_code == 401
-        pid = ed.post("/api/projects", json={"name": "Chờ Đông"}).json()["project"]["id"]
-        t = create(ed, name="Chờ Đông", project_id=pid)
-        assert t["created_by"] == users["editor"]["username"]
-        r = export(ed, t["id"])
-        assert r.status_code == 200 and r.json()["version"]["created_by"] == users["editor"]["username"]
-        # người duyệt: xem / tải về được, không sửa được
-        assert rv.get(f"/api/thumbnails/{t['id']}").status_code == 200
-        assert rv.get(r.json()["version"]["download_url"]).status_code == 200
-        assert rv.put(f"/api/thumbnails/{t['id']}", json={"name": "x"}).status_code == 403
-        assert rv.post("/api/thumbnails", files={"file": ("nen.jpg", img_bytes(), "image/jpeg")}).status_code == 403
-        # danh mục chữ + logo: chỉ quản trị sửa; ai cũng đọc được
-        cat = ed.get("/api/thumbnails/catalog").json()
-        r = ed.put("/api/thumbnails/catalog", json=cat)
-        assert r.status_code == 403 and r.json()["detail"] == "Chỉ quản trị được sửa"
-        logo = {"file": ("logo.png", img_bytes(800, 200, fmt="PNG", mode="RGBA"), "image/png")}
-        assert ed.post("/api/thumbnails/brand/logo", files=logo).status_code == 403
-        assert ed.delete("/api/thumbnails/brand/logo").status_code == 403
-        assert ad.put("/api/thumbnails/catalog", json=cat).status_code == 200
-        assert ad.post("/api/thumbnails/brand/logo", files=logo).status_code == 200
-        assert ad.delete("/api/thumbnails/brand/logo").json() == {"logo_url": None}
-        # nhật ký: tên thao tác tiếng Việt; thao tác trên ảnh bìa gắn dự án hiện ở nhật ký dự án
-        acts = {(a["username"], a["action"]) for a in ad.get(f"/api/projects/{pid}/audit").json()}
-        assert (users["editor"]["username"], "Xuất ảnh bìa") in acts
-        rows = get_db().all("audit", "path LIKE '/api/thumbnails%' AND username LIKE ?", (f"thb_%_{sfx}",))
-        got = {(a["username"].split("_")[1], a["action"]) for a in rows}
-        assert {("editor", "Tạo ảnh bìa"), ("editor", "Xuất ảnh bìa"), ("admin", "Sửa danh mục ảnh bìa"),
-                ("admin", "Sửa logo ảnh bìa"), ("admin", "Xóa logo ảnh bìa")} <= got
-        assert not any(u == "reviewer" or a.startswith(("PUT", "POST", "DELETE")) for u, a in got)
-    finally:
-        s.data["auth"]["enabled"] = False
-        for u in users.values():  # xóa hẳn: test khác cần "chưa có tài khoản nào"
-            get_db().delete("users", u["id"])
-        (data_dir(client) / "thumbnail_catalog.json").unlink(missing_ok=True)
+def test_health_and_spa(client):
+    assert client.get("/api/health").json() == {"ok": True, "app": "anh-bia"}
+    assert client.get("/api/khong-co").status_code == 404
+    r = client.get("/anh-bia/abc")  # đường dẫn của giao diện: trả index.html (hoặc 503 khi chưa build)
+    assert r.status_code in (200, 503)
+    if r.status_code == 200:
+        assert r.headers["content-type"].startswith("text/html")

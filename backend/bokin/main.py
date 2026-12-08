@@ -58,11 +58,10 @@ def _register_handlers() -> None:
 async def lifespan(app: FastAPI):
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     get_db()
-    from . import auth, flow_agent_api, library, thumbnails
+    from . import auth, flow_agent_api, library
     library.ensure_schema()
     auth.ensure_schema()
     flow_agent_api.ensure_schema()
-    thumbnails.ensure_schema()
     _register_handlers()
     if get_settings().get("workers", "embedded", default=True):
         get_manager().start()
@@ -83,10 +82,6 @@ app.include_router(_flow_agent_api.router)
 from . import flow_routes as _flow_routes  # noqa: E402
 
 app.include_router(_flow_routes.router)  # mã lượt Flow, khớp tệp nhập, xếp hạng theo hình
-
-from . import thumbnail_routes as _thumbnail_routes  # noqa: E402
-
-app.include_router(_thumbnail_routes.router)  # trang Ảnh bìa YouTube (#/anh-bia)
 
 
 @app.get("/api/flow-agent-status")

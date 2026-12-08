@@ -26,8 +26,9 @@ const ok = (what, cond, detail) => {
 
 (async () => {
   const b = await chromium.launch();
+  let state; // phiên đăng nhập dùng lại cho các cửa sổ sau
   const page = async (w, h) => {
-    const ctx = await b.newContext({ viewport: { width: w, height: h }, acceptDownloads: true });
+    const ctx = await b.newContext({ viewport: { width: w, height: h }, acceptDownloads: true, ...(state ? { storageState: state } : {}) });
     const p = await ctx.newPage();
     p.on('console', (m) => m.type() === 'error' && res.loi_console.push(m.text()));
     p.on('pageerror', (e) => res.loi_console.push(String(e)));
@@ -79,6 +80,7 @@ const ok = (what, cond, detail) => {
     await p.click('button:has-text("Đăng nhập")');
   }
   await p.waitForSelector('text=Làm ảnh bìa mới', { timeout: 15000 });
+  state = await p.context().storageState();
   ok('Mở app → trang danh sách ảnh bìa' + (authOn ? ' (sau khi đăng nhập)' : ''), true);
   await shot(p, '01_danh_sach');
 
@@ -204,7 +206,7 @@ const ok = (what, cond, detail) => {
   ].join('\n');
   await ta.focus();
   await p.evaluate((txt) => {
-    const el = document.querySelector('.thumb-panel textarea');
+    const el = document.querySelector('.thumb-panel fieldset textarea');
     const dt = new DataTransfer();
     dt.setData('text/plain', txt);
     el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));

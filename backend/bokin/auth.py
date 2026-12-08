@@ -191,16 +191,7 @@ REVIEWER_WRITE = (re.compile(r"^/api/projects/[^/]+/comments$"), re.compile(r"^/
                   re.compile(r"^/api/assignments/[^/]+/(approve|return)$"))
 ADMIN_ONLY = (re.compile(r"^/api/users"),)
 
-# Mục thứ ba (nếu có) = chỉ áp dụng cho phương thức đó. Ảnh bìa đặt đầu danh sách: "/export$", "/youtube$" ở dưới
-# là của dự án.
 ACTIONS = [
-    (r"^/api/thumbnails/[^/]+/suggest$", "Claude đề xuất ảnh bìa"),
-    (r"^/api/thumbnails/[^/]+/export$", "Xuất ảnh bìa"), (r"^/api/thumbnails/[^/]+/youtube$", "Đặt ảnh bìa YouTube"),
-    (r"^/api/thumbnails/catalog$", "Sửa danh mục ảnh bìa"), (r"^/api/thumbnails/brand/logo$", "Xóa logo ảnh bìa", "DELETE"),
-    (r"^/api/thumbnails/brand", "Sửa logo ảnh bìa"), (r"^/api/thumbnails/from-scene$", "Tạo ảnh bìa từ ảnh cảnh"),
-    (r"^/api/thumbnails/[^/]+/background$", "Đổi nền ảnh bìa"), (r"^/api/thumbnails/[^/]+/duplicate$", "Nhân bản ảnh bìa"),
-    (r"^/api/thumbnails$", "Tạo ảnh bìa"), (r"^/api/thumbnails/[^/]+$", "Xóa ảnh bìa", "DELETE"),
-    (r"^/api/thumbnails/[^/]+$", "Lưu ảnh bìa"),
     (r"/images/[^/]+/approve$", "Duyệt ảnh"), (r"/unlock$", "Mở khóa ảnh"), (r"/clips/approve$", "Chọn clip"),
     (r"/images/generate$", "Tạo ảnh"), (r"/images/upload$", "Tải ảnh lên"), (r"/motion/generate$", "Tạo chuyển động"),
     (r"/clips/[^/]+/extend$", "Tạo clip nối tiếp"), (r"/clips/upload$", "Tải clip lên"), (r"/export$", "Xuất"),
@@ -226,9 +217,7 @@ ACTIONS = [
 
 
 def action_name(method: str, path: str) -> str:
-    for pat, name, *only in ACTIONS:
-        if only and only[0] != method:
-            continue
+    for pat, name in ACTIONS:
         if re.search(pat, path):
             return ("Xóa " + name.lower()) if method == "DELETE" and not name.startswith("Xóa") else name
     return f"{method} {path}"
@@ -246,9 +235,6 @@ def audit(user: dict | None, method: str, path: str, status: int, detail: dict |
     am = re.match(r"^/api/assignments/([^/]+)", path)
     if am and (a := get_db().get("assignments", am.group(1))):
         pid, sid = a["project_id"], a.get("scene_id")
-    tm = re.match(r"^/api/thumbnails/(thb_[^/]+)", path)
-    if tm and (t := get_db().get("thumbnails", tm.group(1))):
-        pid, sid = t.get("project_id"), t.get("scene_id")
     get_db().insert("audit", {"id": new_id("au"), "at": now(), "user_id": user["id"] if user else None,
                               "username": user["username"] if user else None, "action": action_name(method, path),
                               "method": method, "path": path, "project_id": pid,

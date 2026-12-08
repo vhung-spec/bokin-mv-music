@@ -38,10 +38,8 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from . import ai
-from . import auth
+from . import ai, auth, youtube
 from . import thumbnails as T
-from . import youtube
 from .errors import BadRequest
 
 router = APIRouter(prefix="/api/thumbnails", tags=["thumbnails"])

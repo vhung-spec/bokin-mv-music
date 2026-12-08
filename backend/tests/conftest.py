@@ -59,8 +59,6 @@ base_url = "{mock_url}"
 base_url = "{mock_url}/v1"
 [script.openai]
 base_url = "{mock_url}/v1"
-[thumbnail_ai]
-base_url = "{mock_url}"
 [flow_agent]
 enabled = true
 [auth]

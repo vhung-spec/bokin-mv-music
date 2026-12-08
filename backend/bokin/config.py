@@ -74,10 +74,6 @@ DEFAULTS: dict[str, Any] = {
         # 1.4: đơn giá MỘT credit của công cụ làm clip ngoài app (quy credit ra tiền trong báo cáo chi phí). 0 = chưa biết.
         "credit_unit_price": {"flow": 0, "kling": 0, "runway": 0, "hailuo": 0, "hedra": 0, "khac_ai": 0},
     },
-    # "Claude đề xuất" ở trang Ảnh bìa (thumbnail_ai.py). Đơn giá chỉ để ghi chi phí ước tính.
-    "thumbnail_ai": {"model": "claude-opus-5-5", "api_key_env": "ANTHROPIC_API_KEY", "base_url": "https://api.anthropic.com",
-                     "effort": "medium", "timeout": 180, "max_tokens": 16000, "price_in_per_mtok": 4.0,
-                     "price_out_per_mtok": 20.0, "est_cost_per_call": 0.1},
     "workers": {"local": 1, "remote": 4, "embedded": True},
     "auth": {"enabled": True},
     "flow_agent": {"enabled": False, "token_env": "BOKIN_FLOW_AGENT_TOKEN", "stale_seconds": 240},

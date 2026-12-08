@@ -1,13 +1,13 @@
-"""Ảnh bìa — "✨ Claude đề xuất": gọi Claude API (máy chủ giả lập tools/mock_services.py) với ảnh nền + thông tin bài,
-làm sạch 3 phương án, lưu ở mục "ai" của bản ghi (không đổi thiết kế / rev), tính chi phí vào ngân sách dự án, báo lỗi
-rõ ràng khi thiếu khóa / bị từ chối / bị cắt / giới hạn tốc độ."""
+"""Ảnh bìa — "✨ Claude đề xuất": gọi Claude API (máy chủ giả lập tests/mock_services.py) với ảnh nền + thông tin bài,
+làm sạch 3 phương án, lưu ở mục "ai" của bản ghi (không đổi thiết kế / rev), ghi chi phí, báo lỗi rõ ràng khi thiếu
+khóa / bị từ chối / bị cắt / giới hạn tốc độ."""
 import unicodedata
 
 import httpx
 import pytest
 from test_thumbnails import NAME, create, img_bytes
 
-from bokin import thumbnail_ai as A
+from anhbia import ai as A
 
 
 @pytest.fixture()
@@ -48,12 +48,12 @@ def test_not_configured(client, monkeypatch, mock_url):
 
 
 def test_suggest(client, key, mock, mock_url):
-    pid = client.post("/api/projects", json={"name": NAME, "brief": {"composer": "Ngô Thụy Miên", "idea": "Hoài niệm"}}
-                      ).json()["project"]["id"]
-    client.patch(f"/api/projects/{pid}", json={"settings": {"singer": {"name": "Thúy Lan"}}})
-    t = create(client, project_id=pid, content=img_bytes(3000, 1688))
+    t = create(client, content=img_bytes(3000, 1688), singer="Thúy Lan", composer="Ngô Thụy Miên")
     tid = t["id"]
-    design = {"v": 1, "template": "mv", "side": "right", "theme": "tim", "fields": {"tracks": []}}
+    title = [[{"text": "Giọt", "style": "script"}], [{"text": "Nước", "style": "serif"}],
+             [{"text": "Mắt  Ngà", "style": "script"}]]
+    design = {"v": 1, "template": "mv", "side": "right", "theme": "tim",
+              "fields": {"title": title, "singer": "Thúy Lan", "composer": " ", "kicker": "MV OFFICIAL", "tracks": []}}
     t = client.put(f"/api/thumbnails/{tid}", json={"design": design, "base_rev": t["rev"]}).json()
     rev = t["rev"]
 
@@ -73,15 +73,18 @@ def test_suggest(client, key, mock, mock_url):
     assert out["cost_usd"] == pytest.approx((2400 * 4 + 1500 * 20) / 1e6, abs=1e-4)
     assert out["calls"] == 1 and out["model"] == "claude-opus-5-5" and out["note"] == "muốn tông ấm"
 
-    # yêu cầu gửi Claude: ảnh nền thu nhỏ ≤ 1280, effort, fallback, bối cảnh có gợi ý / dự án / danh mục / ghi chú
+    # yêu cầu gửi Claude: ảnh nền thu nhỏ ≤ 1280, effort, fallback, bối cảnh có gợi ý / thiết kế / danh mục / ghi chú
     req = claude_requests(mock_url)[-1]
     assert tuple(req["image_size"]) == (1280, 720)
     assert req["effort"] == "medium" and "server-side-fallback" in (req["beta"] or "") and req["fallbacks"] == "default"
     assert "Nhạc Trịnh Tân Thời" in req["system"]
     ctx = req["context"]
-    assert ctx["goi_y_san"]["title"] == NAME and ctx["goi_y_san"]["singer"] == "Thúy Lan"
-    assert ctx["du_an"]["ten_du_an"] == NAME and ctx["du_an"]["y_tuong"] == "Hoài niệm"
-    assert ctx["thiet_ke_hien_tai"]["mau"] == "mv" and ctx["ghi_chu_cua_nhan_vien"] == "muốn tông ấm"
+    assert ctx["goi_y_san"] == {"title": NAME, "singer": "Thúy Lan", "composer": "Ngô Thụy Miên"}
+    assert "du_an" not in ctx and ctx["ten_anh_bia"] == NAME
+    # chữ nhân viên đã gõ trong khung sửa: tên bài ghép từ các dòng, bỏ mục trống (nhạc sĩ chỉ có khoảng trắng)
+    assert ctx["thiet_ke_hien_tai"] == {"mau": "mv", "chu_ben": "right", "tong": "tim", "ten_bai": NAME,
+                                        "ca_si": "Thúy Lan", "dong_nho": "MV OFFICIAL", "so_bai_trong_danh_sach": 0}
+    assert ctx["ghi_chu_cua_nhan_vien"] == "muốn tông ấm"
     assert ctx["danh_muc"]["bai_hat"] and ctx["danh_muc"]["ca_si"]
 
     # lưu ở bản ghi, KHÔNG đổi thiết kế / rev (không đụng bản nhân viên đang sửa)
@@ -91,14 +94,14 @@ def test_suggest(client, key, mock, mock_url):
     out2 = client.post(f"/api/thumbnails/{tid}/suggest").json()
     assert out2["calls"] == 2 and out2["total_cost_usd"] == pytest.approx(2 * out["cost_usd"], abs=1e-4)
 
-    # chi phí tính vào ngân sách dự án; vượt ngân sách thì chặn TRƯỚC khi gọi Claude
-    from bokin import service as S
-    assert S.budget_status(pid)["spent"] >= 2 * out["cost_usd"] - 1e-4
-    client.patch(f"/api/projects/{pid}", json={"settings": {"budget": 0.12}})
-    n = len(claude_requests(mock_url))
-    r = client.post(f"/api/thumbnails/{tid}/suggest")
-    assert r.status_code == 400 and "Vượt ngân sách" in r.json()["detail"], r.text
-    assert len(claude_requests(mock_url)) == n
+
+def test_suggest_without_hints(client, key, mock, mock_url):
+    # không có gợi ý, không có thiết kế: Claude vẫn nhận tên ảnh bìa; bối cảnh không có mục rỗng
+    t = create(client, name=None, filename="mua_chieu.jpg")
+    assert client.post(f"/api/thumbnails/{t['id']}/suggest").status_code == 200
+    ctx = claude_requests(mock_url)[-1]["context"]
+    assert ctx["ten_anh_bia"] == "Mua chieu" and "goi_y_san" not in ctx and "thiet_ke_hien_tai" not in ctx
+    assert "ghi_chu_cua_nhan_vien" not in ctx
 
 
 @pytest.mark.parametrize("mode,msg", [
