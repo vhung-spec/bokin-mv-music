@@ -79,6 +79,26 @@ export function runChecks(d: Design, info: LayoutInfo, catalog: Catalog | null, 
 
   if (!title) out.push({ level: 'error', text: 'Chưa có tên bài / tiêu đề' })
 
+  // các dòng chữ chồng lên nhau (nét mực thật, kể cả dấu tiếng Việt và nét hoa viết tay)
+  const lines = texts.filter((t) => t.role !== 'track')
+  let overlap = false
+  for (let i = 0; i < lines.length && !overlap; i++) for (let j = i + 1; j < lines.length; j++) {
+    const a = lines[i].box, b = lines[j].box
+    if (inter(a, b) > Math.min(area(a), area(b)) * 0.04) {
+      overlap = true
+      break
+    }
+  }
+  if (overlap) out.push({ level: 'warn', text: 'Có hai dòng chữ chồng lên nhau',
+    fix: { label: 'Giãn dòng thêm', apply: (x) => ({ ...x, style: { ...x.style, lineGap: Math.min(3, (x.style.lineGap ?? 1) + 0.6) } }) } })
+  if (info.personCut?.length)
+    out.push({ level: 'warn', text: `Ảnh gốc cắt ngang ca sĩ ở mép ${info.personCut.join(', ')} — đường cắt đang lộ ra: kéo ca sĩ sát mép đó, phóng to, hoặc về chỗ cũ`,
+      fix: { label: 'Ca sĩ về chỗ cũ', apply: (x) => ({ ...x, person: { ...x.person, x: 0, y: 0, scale: 1 } }) } })
+  // dời ca sĩ ra hẳn ngoài khung
+  if (person && person.cx === null && d.person?.swap)
+    out.push({ level: 'warn', text: 'Ca sĩ đã ra ngoài khung ảnh',
+      fix: { label: 'Ca sĩ về chỗ cũ', apply: (x) => ({ ...x, person: { ...x.person, x: 0, y: 0, scale: 1 } }) } })
+
   // chữ đè mặt ca sĩ (chữ nằm sau ca sĩ thì xét phần bị che ở dưới)
   let faceHit = false
   for (const f0 of behind ? [] : info.faces) {

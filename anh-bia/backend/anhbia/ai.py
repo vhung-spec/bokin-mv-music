@@ -31,8 +31,10 @@ log = logging.getLogger("anhbia.ai")
 
 TEMPLATES = ("mv", "mv-credit", "album")
 THEMES = ("tim", "xanh", "vang")
-SERIF_FONTS = ("playfair", "playfair-bold", "prata")
-SCRIPT_FONTS = ("great-vibes", "pinyon", "alex-brush", "imperial")
+SERIF_FONTS = ("playfair", "playfair-bold", "prata", "noto-display", "cormorant", "eb-garamond", "old-standard", "lora",
+               "yeseva", "philosopher", "montserrat", "josefin", "lobster")
+SCRIPT_FONTS = ("great-vibes", "pinyon", "alex-brush", "imperial", "allura", "corinthia", "ms-madi", "meow", "lavishly",
+                "mea-culpa", "italianno", "ephesis", "moon-dance", "send-flowers", "birthstone", "hurricane", "dancing", "charm")
 IMAGE_MAX_W = 1280          # ảnh gửi Claude: đủ nhìn rõ mặt / vùng trống, ~1,6 nghìn token
 MAX_NOTE = 500
 
@@ -63,7 +65,12 @@ thì viết đúng như danh mục. Viết chữ thường có hoa đầu từ (
 - Mỗi dòng tên bài là một mảng từ; một dòng có thể trộn hai kiểu nhưng thường mỗi dòng một kiểu. Tên 2 từ thường 2 dòng; \
 tên dài gom 2–3 từ một dòng, tối đa 4 dòng.
 - Font: chữ in hoa "playfair" (mặc định, đậm, sang), "playfair-bold" (đậm hơn), "prata" (thanh hơn, dấu thanh đặt cạnh \
-dấu mũ nên gọn với tên nhiều chữ Ề, Ấ, Ổ, Ỗ). Viết tay "great-vibes" (mặc định), "pinyon", "alex-brush", "imperial".
+dấu mũ nên gọn với tên nhiều chữ Ề, Ấ, Ổ, Ỗ), "noto-display" (sang, tương phản cao), "cormorant" / "eb-garamond" / \
+"old-standard" (cổ điển, thanh mảnh), "lora" / "yeseva" (đậm), "philosopher" / "montserrat" / "josefin" (không chân, hiện \
+đại — ít dùng cho nhạc xưa), "lobster" (vui, nghiêng). Viết tay "great-vibes" (mặc định), "pinyon", "alex-brush", \
+"imperial", "allura", "corinthia", "ms-madi", "meow", "lavishly" / "mea-culpa" (rất bay bướm, chỉ cho chữ ngắn), \
+"italianno" / "ephesis" / "moon-dance" / "send-flowers" / "birthstone" / "hurricane" (thanh mảnh), "dancing" / "charm" (dễ \
+đọc ở cỡ nhỏ). Ưu tiên font mặc định của kênh; đổi font khi muốn phương án khác hẳn.
 - Nếu có "nguoi_tach_nen" (ca sĩ đã được tách khỏi nền): "khung" là khung người (0–1 theo ảnh), "luoi_16x9" là 9 hàng (trên xuống), mỗi hàng 16 chữ số 0–9 = mức người che ô đó (9 = kín). Dùng nó để biết chính xác tóc, vai, tay, micro nằm đâu và đặt chữ vào vùng trống. Khi có, được dùng thêm 3 hiệu ứng: background_dim 0–0,6 = làm tối riêng nền, ca sĩ giữ nguyên độ sáng (tăng khi nền rối / sáng, ca sĩ cần nổi bật); rim_light 0–1 = viền sáng màu chữ quanh ca sĩ (0,3–0,6 khi ca sĩ chìm vào nền tối; 0 khi ca sĩ đã nổi rõ); person_behind = true để chữ nằm SAU ca sĩ (tóc / vai che nhẹ mép chữ, kiểu bìa tạp chí) — chỉ khi khối chữ ở phía chữ thật sự chạm mép người và người che không quá 1/4 chữ. Không có "nguoi_tach_nen" thì person_behind = false, rim_light = 0, background_dim = 0.
 - text_scale 0,85–1,15 (1 là chuẩn); glow 0,6–1,3 (độ sáng chữ); shade 0–0,6 (làm tối nền sau chữ: tăng khi nền phía \
 chữ sáng hoặc rối); sparkle = ngôi sao lấp lánh; swash = nét lượn dưới tên bài.

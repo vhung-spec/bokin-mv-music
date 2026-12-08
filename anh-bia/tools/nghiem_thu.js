@@ -241,6 +241,24 @@ const ok = (what, cond, detail) => {
   ok('Ghép ca sĩ lên nền mới: tải nền mới → nền đổi, ca sĩ giữ nguyên chỗ', !!rec.backdrop && rec.design.person.swap === true && moved > 30,
     { backdrop: rec.backdrop && rec.backdrop.width, truoc: beforeSwap, sau: afterSwap });
   await shot(p, '02e_ghep_nen_moi');
+  // nền có sẵn + dời / phóng ca sĩ
+  await pc.locator('.scene button[title="Sân khấu đèn rọi"]').click();
+  rec = await waitSaved(p, id, (r) => r.design.person.scene === 'san-khau');
+  await p.click('button:has-text("👤 Dời ca sĩ")');
+  {
+    const bb = await p.locator('.stage').boundingBox();
+    await p.mouse.move(bb.x + bb.width * 0.5, bb.y + bb.height * 0.5);
+    await p.mouse.down();
+    await p.mouse.move(bb.x + bb.width * 0.4, bb.y + bb.height * 0.55, { steps: 5 });
+    await p.mouse.up();
+    await p.keyboard.press('-');
+  }
+  rec = await waitSaved(p, id, (r) => r.design.person.x < -60 && r.design.person.scale < 1);
+  ok('Nền có sẵn "Sân khấu đèn rọi" + kéo / thu nhỏ ca sĩ trên ảnh', rec.design.person.swap && rec.design.person.x < -60 && rec.design.person.y > 20 && rec.design.person.scale < 1, rec.design.person);
+  await shot(p, '02f_nen_co_san_doi_ca_si');
+  ok('Thu nhỏ / dời ca sĩ làm lộ đường cắt mép ảnh gốc → cảnh báo', /cắt ngang ca sĩ ở mép/.test(await text(p)), rec.cutout && rec.cutout.bbox);
+  await pc.locator('button:has-text("Về chỗ cũ")').click();
+  rec = await waitSaved(p, id, (r) => r.design.person.x === 0 && r.design.person.scale === 1);
   await pc.locator('label:has-text("Ghép ca sĩ lên nền mới") input').uncheck();
   await setRange(pc.locator('.slider:has-text("Làm tối nền (trừ ca sĩ)") input'), 0.3);
   await setRange(pc.locator('.slider:has-text("Viền sáng quanh ca sĩ") input'), 0.5);
@@ -297,6 +315,18 @@ const ok = (what, cond, detail) => {
   const t1 = await text(p);
   ok('Kiểm tra tự động: không lỗi chặn với bố cục chuẩn', !(await p.$('.checks li.error')), t1.match(/Kiểm tra[\s\S]{0,300}/)?.[0]);
   await shot(p, '02_mv_don');
+  // các dòng chữ không chồng lên nhau, kể cả khi đổi bộ font phối sẵn
+  {
+    const over = [];
+    for (const pair of ['Kênh (mặc định)', 'Phòng trà', 'Hiện đại']) {
+      await p.click(`.font-pairs button:has-text("${pair}")`);
+      await p.waitForTimeout(1200);
+      if ((await text(p)).includes('chồng lên nhau')) over.push(pair);
+    }
+    ok('Các dòng chữ không chồng lên nhau (3 bộ font phối sẵn)', over.length === 0, over);
+    await p.click('.font-pairs button:has-text("Kênh (mặc định)")');
+    await p.waitForTimeout(800);
+  }
 
   // sai dấu theo danh mục → cảnh báo + nút sửa
   await titleInput.fill('Mua Chieu');

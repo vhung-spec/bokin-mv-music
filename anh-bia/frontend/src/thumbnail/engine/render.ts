@@ -27,9 +27,12 @@ export interface Assets {
   faces: Face[]
   /** ca sĩ đã tách nền (cùng khung hình với ảnh nền, có thể nhỏ hơn) — xem makePerson */
   person?: HTMLCanvasElement | null
-  /** "nền mới" để ghép ca sĩ lên */
-  backdrop?: HTMLImageElement | null
+  /** "nền mới" để ghép ca sĩ lên (ảnh tải lên hoặc nền có sẵn đã vẽ) */
+  backdrop?: Src | null
+  /** khung người trong mặt nạ (0–1) — điểm tựa khi dời / phóng / lật ca sĩ */
+  personBox?: Face | null
 }
+export type Src = HTMLImageElement | HTMLCanvasElement
 /** Mặt nạ người trên khung 1280×720 (thu nhỏ 1/4) — để kiểm tra chữ đè người. */
 export interface PersonMap {
   w: number
@@ -55,6 +58,8 @@ export interface LayoutInfo {
   titleMin: number
   trackSize: number | null
   trackCols: number
+  /** ca sĩ dời / thu nhỏ làm lộ đường cắt ở mép ảnh gốc (tóc / vai bị cắt thẳng) */
+  personCut: ('trên' | 'dưới' | 'trái' | 'phải')[]
 }
 
 /** Khung đặt chữ khi chữ nằm bên PHẢI; bên trái thì lật gương. */
@@ -117,11 +122,19 @@ function titleLine(c: Ctx, words: TitleWord[], serifSize: number, scriptSize: nu
   let text = ''
   const lineStyles: Record<number, Record<string, unknown>> = {}
   let n = 0
+  const wt = (w: TitleWord) => (w.style === 'serif' ? upper(w.text) : nfc(w.text))
+  const wf = (w: TitleWord): [FontDef, number] => (w.style === 'serif' ? [c.serif, serifSize] : [c.script, scriptSize])
   words.forEach((w, i) => {
-    const t = w.style === 'serif' ? upper(w.text) : nfc(w.text)
+    const t = wt(w)
     if (i) {
-      // chữ viết tay có nét hoa vươn sang trái: chừa rộng hơn khi đứng sau chữ IN HOA
-      const sp = w.style === 'script' && words[i - 1].style === 'serif' ? '  ' : ' '
+      // đổi kiểu chữ giữa dòng: nét hoa viết tay vươn ra ngoài bề rộng chữ -> chừa thêm khoảng trắng cho khỏi chạm nhau
+      let sp = ' '
+      if (w.style !== words[i - 1].style) {
+        const space = inkH(' ', baseFont, baseSize).w || baseSize * 0.25
+        const a = inkH(wt(words[i - 1]), ...wf(words[i - 1])), b = inkH(t, ...wf(w))
+        const need = space + a.r + b.l
+        sp = ' '.repeat(Math.max(1, Math.min(6, Math.ceil(need / space - 0.2))))
+      }
       text += sp
       n += sp.length
     }
@@ -203,6 +216,14 @@ function ink(text: string, font: FontDef, size: number): { asc: number; desc: nu
   const m = inkCtx.measureText(text)
   return { asc: m.actualBoundingBoxAscent, desc: m.actualBoundingBoxDescent }
 }
+/** Bề rộng chữ (w) và phần nét mực thò ra ngoài bên trái (l) / phải (r) — nét hoa của chữ viết tay. */
+function inkH(text: string, font: FontDef, size: number): { w: number; l: number; r: number } {
+  inkCtx ??= document.createElement('canvas').getContext('2d')
+  if (!inkCtx || !text) return { w: 0, l: 0, r: 0 }
+  inkCtx.font = `${font.weight} ${size}px "${font.family}"`
+  const m = inkCtx.measureText(text)
+  return { w: m.width, l: Math.max(0, m.actualBoundingBoxLeft), r: Math.max(0, m.actualBoundingBoxRight - m.width) }
+}
 
 /** Nét mực một dòng tên bài, tách phần IN HOA và phần viết tay. */
 function lineInk(c: Ctx, words: TitleWord[], serifSize: number, scriptSize: number) {
@@ -218,16 +239,16 @@ type Item =
   | { kind: 'swash' }
   | { kind: 'label' }
 
-/** Xếp tầng một khối chữ trong khung theo nét mực thật của từng dòng: co từng dòng cho vừa bề ngang, co cả khối cho vừa
- *  chiều cao. Nét hoa viết tay được phép lấn nhẹ sang dòng IN HOA bên cạnh (như kênh), nhưng không đè lên dấu tiếng Việt. */
+/** Xếp tầng một khối chữ trong khung theo nét mực thật của từng dòng (gồm nét hoa viết tay và dấu tiếng Việt): co từng
+ *  dòng cho vừa bề ngang, co cả khối cho vừa chiều cao. Các dòng KHÔNG chồng lên nhau: dòng sau bắt đầu dưới nét mực
+ *  thấp nhất của dòng trước, cách thêm một khoảng theo "Giãn dòng". */
 function stack(c: Ctx, box: Box, items: Item[], valign: 'center' | 'top', maxH: number) {
   const s = c.d.style.textScale
+  const lg = Math.max(0, c.d.style.lineGap ?? 1)
   const f = c.d.fields
   const cx = box.x + box.w / 2
   // up / down: phần chiếm chỗ phía trên / dưới đường chân chữ; draw(baseline, k) vẽ khi cả khối co theo hệ số k
-  type Ink = { asc: number; desc: number }
-  type Built = { kind: Item['kind']; up: number; down: number; gap: number; marks: boolean; draw: (base: number, k: number) => void
-    line?: { serif: Ink; script: Ink; scriptSize: number; hasSerif: boolean } }
+  type Built = { kind: Item['kind']; up: number; down: number; gap: number; draw: (base: number, k: number) => void }
   const built: Built[] = []
   const titleCount = items.filter((i) => i.kind === 'title').length
   const serif0 = (c.d.template === 'album' ? 104 : titleCount >= 4 ? 124 : 136) * s
@@ -238,8 +259,7 @@ function stack(c: Ctx, box: Box, items: Item[], valign: 'center' | 'top', maxH: 
       const m = lineInk(c, it.words, l.serif, l.script)
       const dx = c.d.template === 'album' ? 0 : l.onlyScript ? -box.w * 0.05 : box.w * 0.015
       const maxFs = l.onlyScript ? l.script : Math.max(l.serif, it.words.some((w) => w.style === 'script') ? l.script : 0)
-      built.push({ kind: 'title', up: Math.max(m.serif.asc, m.script.asc), down: Math.max(m.serif.desc, m.script.desc), gap: 6 * s,
-        marks: m.hasMarks, line: { serif: m.serif, script: m.script, scriptSize: l.script, hasSerif: !l.onlyScript },
+      built.push({ kind: 'title', up: Math.max(m.serif.asc, m.script.asc), down: Math.max(m.serif.desc, m.script.desc), gap: 12 * s * lg,
         draw: (base, k) => {
           const ll = k === 1 ? l : titleLine(c, it.words, l.serif * k, l.script * k)
           glowText(c, ll.text, { ...ll.opts, left: cx + dx, top: base - BASELINE * maxFs * k }, 'title',
@@ -250,7 +270,7 @@ function stack(c: Ctx, box: Box, items: Item[], valign: 'center' | 'top', maxH: 
       if (!it.text.trim()) continue
       const sp = capsSpec(c, it.text, it.size * s, box.w, c.d.style.rules)
       const m = ink(sp.t, c.caps, sp.size)
-      built.push({ kind: 'caps', up: m.asc, down: m.desc, gap: 22 * s, marks: false,
+      built.push({ kind: 'caps', up: m.asc, down: m.desc, gap: 22 * s * lg,
         draw: (base, k) => drawCaps(c, k === 1 ? sp : capsSpec(c, it.text, sp.size * k, box.w, c.d.style.rules), cx, base - BASELINE * sp.size * k, it.role,
           [base - m.asc * k, base + m.desc * k]) })
     } else if (it.kind === 'credit') {
@@ -259,11 +279,12 @@ function stack(c: Ctx, box: Box, items: Item[], valign: 'center' | 'top', maxH: 
       const ls = 44 * s, ns = 34 * s
       const lo = { fontFamily: c.script.family, fontWeight: c.script.weight }
       const no = { fontFamily: c.caps.family, fontWeight: c.caps.weight, charSpacing: 160 }
-      const gapPx = 16 * s
+      // nét hoa cuối "Sáng tác:" và đầu tên nhạc sĩ thò ra ngoài bề rộng chữ: cộng vào khoảng cách cho khỏi chạm
+      const gapPx = 16 * s + inkH(lab, c.script, ls).r + inkH(name, c.caps, ns).l
       const total = measure(lab, { ...lo, fontSize: ls }) + gapPx + measure(name, { ...no, fontSize: ns })
       const k0 = total > box.w ? box.w / total : 1
       const ml = ink(lab, c.script, ls * k0), mn = ink(name, c.caps, ns * k0)
-      built.push({ kind: 'credit', up: Math.max(ml.asc, mn.asc), down: Math.max(ml.desc * 0.5, mn.desc), gap: 22 * s, marks: false, draw: (base, k) => {
+      built.push({ kind: 'credit', up: Math.max(ml.asc, mn.asc), down: Math.max(ml.desc, mn.desc), gap: 22 * s * lg, draw: (base, k) => {
         const kk = k0 * k
         const lw = measure(lab, { ...lo, fontSize: ls * kk }), nw = measure(name, { ...no, fontSize: ns * kk })
         const x0 = cx - (lw + gapPx * kk + nw) / 2
@@ -274,33 +295,21 @@ function stack(c: Ctx, box: Box, items: Item[], valign: 'center' | 'top', maxH: 
       } })
     } else if (it.kind === 'swash') {
       if (!c.d.style.swash) continue
-      built.push({ kind: 'swash', up: 10, down: 8, gap: 22 * s, marks: false, draw: (base) => swash(c, box.x + 24, box.x + box.w - 24, base) })
+      built.push({ kind: 'swash', up: 12, down: 10, gap: 22 * s * lg, draw: (base) => swash(c, box.x + 24, box.x + box.w - 24, base) })
     } else if (it.kind === 'label') {
       if (!f.albumLabel.trim()) continue
       const size = 70 * s
       const m = ink(nfc(f.albumLabel), c.script, size)
-      // chữ "Album" đặt lệch trái, chồng nhẹ lên đầu tiêu đề như ảnh bìa kênh
-      built.push({ kind: 'label', up: m.asc, down: -size * 0.12, gap: 0, marks: false, draw: (base, k) => {
+      // chữ "Album" đặt lệch trái, phía trên tiêu đề
+      built.push({ kind: 'label', up: m.asc, down: m.desc, gap: 6 * s * lg, draw: (base, k) => {
         glowText(c, nfc(f.albumLabel), { fontFamily: c.script.family, fontWeight: c.script.weight, fontSize: size * k,
           left: cx - box.w * 0.27, top: base - BASELINE * size * k }, 'album-label', size * k, [base - m.asc * k, base + m.desc * k])
       } })
     }
   }
   if (!built.length) return box.y
-  // Nét viết tay lấn sang dòng tên bài kề bên: nét hoa lên tối đa ~1/3, nét móc xuống tối đa ~0,1 cỡ chữ
-  // (dòng dưới có dấu tiếng Việt thì không cho móc xuống đè lên dấu).
   built.forEach((b, i) => {
-    const nx = built[i + 1]
-    if (b.kind === 'title' && nx?.kind === 'caps') b.gap = 16 * s
-    if (b.kind === 'label' && nx?.marks) b.down = 0 // không chồng chữ "Album" lên dấu của dòng tiêu đề
-    if (!b.line) return
-    const { serif, script, scriptSize } = b.line
-    const prev = built[i - 1]?.line, next = built[i + 1]
-    let up = script.asc, down = script.desc
-    if (prev?.hasSerif) up = Math.min(up, scriptSize * 0.52)
-    if (next?.line?.hasSerif) down = Math.min(down, next.marks ? scriptSize * 0.2 : scriptSize * 0.1)
-    b.up = Math.max(serif.asc, up)
-    b.down = Math.max(serif.desc, down)
+    if (b.kind === 'title' && built[i + 1]?.kind === 'caps') b.gap = 18 * s * lg
   })
   const total = built.reduce((a, b, i) => a + b.up + b.down + (i < built.length - 1 ? b.gap : 0), 0)
   const k = Math.min(1, maxH / total)
@@ -376,15 +385,74 @@ export function makePerson(bg: HTMLImageElement, mask: HTMLImageElement): HTMLCa
   return cv
 }
 
-/** Mặt nạ người đặt lên khung 1280×720 theo cách cắt ảnh nền hiện tại (thu nhỏ 1/4). */
-export function personMap(mask: HTMLImageElement, src: { width: number; height: number }, bg: Design['bg']): PersonMap {
+/** Khung người trong mặt nạ (0–1 theo ảnh), null nếu mặt nạ trống. */
+export function maskBox(mask: CanvasImageSource & { width: number; height: number }): Face | null {
+  const w = 160, h = Math.max(1, Math.round(160 * (mask.height / mask.width)))
+  const cv = document.createElement('canvas')
+  cv.width = w
+  cv.height = h
+  const ctx = cv.getContext('2d', { willReadFrequently: true })
+  if (!ctx) return null
+  ctx.drawImage(mask, 0, 0, w, h)
+  const px = ctx.getImageData(0, 0, w, h).data
+  let x0 = w, y0 = h, x1 = -1, y1 = -1
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (px[(y * w + x) * 4 + 3] < 128) continue
+    if (x < x0) x0 = x
+    if (x > x1) x1 = x
+    if (y < y0) y0 = y
+    if (y > y1) y1 = y
+  }
+  return x1 < 0 ? null : { x: x0 / w, y: y0 / h, w: (x1 + 1 - x0) / w, h: (y1 + 1 - y0) / h }
+}
+
+/** Dời / phóng / lật ca sĩ: p' = neo + (±s, s)·(p − neo) + dời. Neo = giữa mép dưới khung người (ca sĩ "đứng" yên khi phóng). */
+export interface PersonXf {
+  ax: number
+  ay: number
+  s: number
+  f: 1 | -1
+  ox: number
+  oy: number
+}
+export const NO_XF: PersonXf = { ax: 0, ay: 0, s: 1, f: 1, ox: 0, oy: 0 }
+
+/** Ca sĩ có đang được ghép lên nền mới không (chỉ khi đó mới dời / phóng / lật được). */
+export const isSwapped = (d: Design, a: { bg: unknown; person?: unknown; backdrop?: unknown }) => !!(d.person?.swap && a.bg && a.person && a.backdrop)
+
+export function personXf(d: Design, src: { width: number; height: number }, pbox: Face | null | undefined, swapped: boolean): PersonXf {
+  const p = d.person
+  if (!swapped || !p) return NO_XF
+  const r = bgRect(src, d.bg)
+  const b = pbox ?? { x: 0, y: 0, w: 1, h: 1 }
+  return { ax: r.x + (b.x + b.w / 2) * r.w, ay: r.y + (b.y + b.h) * r.h, s: Math.max(0.3, Math.min(3, p.scale || 1)),
+    f: p.flip ? -1 : 1, ox: p.x || 0, oy: p.y || 0 }
+}
+export const xfPoint = (t: PersonXf, x: number, y: number): [number, number] =>
+  [t.ax + t.f * t.s * (x - t.ax) + t.ox, t.ay + t.s * (y - t.ay) + t.oy]
+export function xfBox(t: PersonXf, b: Box): Box {
+  const [x0, y0] = xfPoint(t, b.x, b.y), [x1, y1] = xfPoint(t, b.x + b.w, b.y + b.h)
+  return { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0) }
+}
+/** Vẽ ảnh khớp khung ảnh nền r (khung 1280×720) đã dời / phóng / lật lên ctx có tỉ lệ k so với khung. */
+export function drawXf(ctx: CanvasRenderingContext2D, img: CanvasImageSource, r: Box, t: PersonXf, k: number) {
+  ctx.save()
+  ctx.translate(k * (t.ax + t.ox), k * (t.ay + t.oy))
+  ctx.scale(t.f * t.s, t.s)
+  ctx.translate(-k * t.ax, -k * t.ay)
+  ctx.drawImage(img, k * r.x, k * r.y, k * r.w, k * r.h)
+  ctx.restore()
+}
+
+/** Mặt nạ người đặt lên khung 1280×720 theo cách cắt ảnh nền hiện tại (thu nhỏ 1/4), đã dời / phóng / lật nếu có. */
+export function personMap(mask: HTMLImageElement, src: { width: number; height: number }, bg: Design['bg'], t: PersonXf = NO_XF): PersonMap {
   const w = W / 4, h = H / 4
   const cv = document.createElement('canvas')
   cv.width = w
   cv.height = h
   const ctx = cv.getContext('2d', { willReadFrequently: true })!
   const r = bgRect(src, bg)
-  ctx.drawImage(mask, r.x / 4, r.y / 4, r.w / 4, r.h / 4)
+  drawXf(ctx, mask, r, t, 1 / 4)
   const px = ctx.getImageData(0, 0, w, h).data
   const a = new Uint8ClampedArray(w * h)
   let sx = 0, n = 0
@@ -415,25 +483,40 @@ export function renderDesign(canvas: StaticCanvas, d: Design, a: Assets): Layout
   const c: Ctx = { d, theme, serif: fontById(SERIF_FONTS, d.style.serif), script: fontById(SCRIPT_FONTS, d.style.script),
     caps: fontById(CAPS_FONTS, d.style.caps), objs: [], placed: [] }
   const faces: Box[] = []
+  const personCut: LayoutInfo['personCut'] = []
 
   // 1. ảnh nền (hoặc "nền mới" khi ghép ca sĩ lên nền khác)
-  const px = d.person ?? { keep: false, dim: 0, rim: 0, behind: false, swap: false }
+  const px = d.person ?? { keep: false, dim: 0, rim: 0, behind: false, swap: false, scene: 'upload', x: 0, y: 0, scale: 1, flip: false }
   const person = a.bg && a.person ? a.person : null
+  const swapped = isSwapped(d, a)
   let personObj: ((shadow?: Shadow) => FabricImage) | null = null
   let ps = 1
   if (a.bg) {
     const r = bgRect(a.bg, d.bg)
-    if (px.swap && person && a.backdrop) {
+    if (swapped && a.backdrop) {
       const b = coverRect(a.backdrop)
       c.objs.push(new FabricImage(a.backdrop, { left: b.x, top: b.y, scaleX: b.s, scaleY: b.s, originX: 'left', originY: 'top', objectCaching: false }))
     } else {
       c.objs.push(new FabricImage(a.bg, { left: r.x, top: r.y, scaleX: r.s, scaleY: r.s, originX: 'left', originY: 'top', objectCaching: false }))
     }
-    for (const f of a.faces) faces.push({ x: r.x + f.x * r.w, y: r.y + f.y * r.h, w: f.w * r.w, h: f.h * r.h })
+    const t = personXf(d, a.bg, a.personBox, swapped)
+    if (person && swapped && a.personBox) {
+      // ca sĩ chạm mép ảnh gốc ở cạnh nào thì cạnh đó là đường cắt thẳng: lộ ra nếu đã nằm trong khung
+      const pb = a.personBox, tb = xfBox(t, r), e = 0.01, m = 3
+      const flip = t.f < 0
+      if (pb.y <= e && tb.y > m) personCut.push('trên')
+      if (pb.y + pb.h >= 1 - e && tb.y + tb.h < H - m) personCut.push('dưới')
+      const leftCut = pb.x <= e, rightCut = pb.x + pb.w >= 1 - e
+      if ((flip ? rightCut : leftCut) && tb.x > m) personCut.push('trái')
+      if ((flip ? leftCut : rightCut) && tb.x + tb.w < W - m) personCut.push('phải')
+    }
+    for (const f of a.faces) faces.push(xfBox(t, { x: r.x + f.x * r.w, y: r.y + f.y * r.h, w: f.w * r.w, h: f.h * r.h }))
     if (person) {
       ps = r.w / person.width
-      personObj = (shadow) => new FabricImage(person, { left: r.x, top: r.y, scaleX: ps, scaleY: ps, originX: 'left', originY: 'top',
-        objectCaching: false, shadow })
+      const [mx, my] = xfPoint(t, r.x + r.w / 2, r.y + r.h / 2)
+      personObj = (shadow) => new FabricImage(person, { left: mx, top: my, scaleX: ps * t.s, scaleY: ps * t.s, flipX: t.f < 0,
+        originX: 'center', originY: 'center', objectCaching: false, shadow })
+      ps *= t.s
     }
   } else {
     c.objs.push(new Rect({ left: 0, top: 0, width: W, height: H, originX: 'left', originY: 'top',
@@ -452,7 +535,7 @@ export function renderDesign(canvas: StaticCanvas, d: Design, a: Assets): Layout
   }
 
   // 2b. ca sĩ phía trên lớp làm tối (+ viền sáng màu chữ). Bóng Fabric nhân theo tỉ lệ ảnh -> chia lại cho đúng px khung.
-  if (personObj && (px.keep || px.swap || px.dim > 0 || px.rim > 0)) {
+  if (personObj && (px.keep || swapped || px.dim > 0 || px.rim > 0)) {
     if (px.rim > 0) {
       c.objs.push(personObj(new Shadow({ color: theme.glow, blur: (46 * px.rim) / ps, offsetX: 0, offsetY: 0 })))
       c.objs.push(personObj(new Shadow({ color: theme.glow, blur: (12 * px.rim) / ps, offsetX: 0, offsetY: 0 })))
@@ -513,6 +596,7 @@ export function renderDesign(canvas: StaticCanvas, d: Design, a: Assets): Layout
     titleMin: titles.length ? Math.min(...titles.map((t) => t.size)) : 0,
     trackSize: trackInfo?.size ?? null,
     trackCols: trackInfo?.cols ?? 0,
+    personCut,
   }
 }
 

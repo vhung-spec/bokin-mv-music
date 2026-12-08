@@ -32,6 +32,8 @@ export interface Design {
     script: string
     caps: string
     textScale: number
+    /** giãn cách giữa các dòng (0 = sát nhau nhưng không chồng, 1 = chuẩn) */
+    lineGap: number
     glow: number
     shade: number
     sparkle: boolean
@@ -56,11 +58,20 @@ export interface PersonFx {
   rim: number
   /** chữ nằm SAU ca sĩ: tóc / vai che nhẹ chữ */
   behind: boolean
-  /** ghép ca sĩ lên "nền mới" (ảnh tải lên riêng) */
+  /** ghép ca sĩ lên "nền mới" (ảnh tải lên riêng, hoặc nền có sẵn — xem scene) */
   swap: boolean
+  /** nền mới: 'upload' = ảnh tải lên; còn lại là mã nền có sẵn (engine/scenes.ts) */
+  scene: string
+  /** dời ca sĩ (điểm ảnh khung 1280×720) — chỉ khi ghép lên nền mới (trên ảnh gốc, chỗ cũ vẫn còn ca sĩ) */
+  x: number
+  y: number
+  /** phóng ca sĩ 0,5–2 quanh chân (giữa mép dưới khung người) */
+  scale: number
+  /** lật ngang ca sĩ */
+  flip: boolean
 }
 
-export const DEFAULT_PERSON: PersonFx = { keep: true, dim: 0, rim: 0, behind: false, swap: false }
+export const DEFAULT_PERSON: PersonFx = { keep: true, dim: 0, rim: 0, behind: false, swap: false, scene: 'upload', x: 0, y: 0, scale: 1, flip: false }
 
 export const W = 1280
 export const H = 720
@@ -72,7 +83,7 @@ export const TEMPLATE_LABELS: Record<TemplateId, string> = {
 }
 
 export const DEFAULT_STYLE: Design['style'] = {
-  serif: 'playfair', script: 'great-vibes', caps: 'cormorant-sc', textScale: 1, glow: 1, shade: 0.25,
+  serif: 'playfair', script: 'great-vibes', caps: 'cormorant-sc', textScale: 1, lineGap: 1, glow: 1, shade: 0.25,
   sparkle: true, swash: true, rules: true, logo: 'auto',
 }
 

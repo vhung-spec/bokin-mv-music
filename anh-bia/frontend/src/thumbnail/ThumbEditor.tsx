@@ -3,12 +3,14 @@ import type { StaticCanvas } from 'fabric'
 import { ApiError } from '../api'
 import { UserMenu, useAuth } from '../auth'
 import { timeAgo, useDebounced, useToast } from '../util'
-import { CAPS_FONTS, DEFAULT_LOGO, SCRIPT_FONTS, SERIF_FONTS, THEMES, ensureFonts } from './engine/brand'
+import { CAPS_FONTS, DEFAULT_LOGO, FONT_PAIRS, SCRIPT_FONTS, SERIF_FONTS, THEMES, designFonts, ensureFonts, fontsLoaded } from './engine/brand'
 import type { ThemeId } from './engine/brand'
 import { DEFAULT_PERSON, DEFAULT_STYLE, H, TEMPLATE_LABELS, W, defaultDesign, parseTracks, splitTitle, titleText } from './engine/design'
 import type { Design, LogoPos, Side, TemplateId } from './engine/design'
-import { bgRect, createCanvas, exportJpeg, makePerson, personMap, renderDesign, suggestSide, suggestTheme, TIMESTAMP_ZONE } from './engine/render'
-import type { Assets, Box, LayoutInfo } from './engine/render'
+import { bgRect, createCanvas, drawXf, exportJpeg, isSwapped, makePerson, maskBox, personMap, personXf, renderDesign, suggestSide, suggestTheme, TIMESTAMP_ZONE } from './engine/render'
+import type { Assets, Box, LayoutInfo, Src } from './engine/render'
+import { sceneCanvas } from './engine/scenes'
+import FontPicker from './FontPicker'
 import { runChecks } from './engine/checks'
 import type { Catalog, Issue } from './engine/checks'
 import { loadImage, thumbApi } from './thumbApi'
@@ -31,7 +33,7 @@ function migrate(d: Partial<Design>, fallback: Design): Design {
 }
 
 /** Độ sáng ảnh nền (đã cắt; hoặc nền mới khi ghép ca sĩ) trong một vùng của khung 1280×720. */
-function bgLuma(img: HTMLImageElement, d: Design, b: Box, backdrop: boolean, dim: number): number {
+function bgLuma(img: Src, d: Design, b: Box, backdrop: boolean, dim: number): number {
   const cv = document.createElement('canvas')
   cv.width = 128
   cv.height = 72
@@ -48,6 +50,8 @@ function bgLuma(img: HTMLImageElement, d: Design, b: Box, backdrop: boolean, dim
   return s / (px.length / 4) / 255 * (1 - d.style.shade * 0.85) * (1 - dim)
 }
 
+const MODE_LABEL = { text: 'khối chữ', bg: 'ảnh nền', person: 'ca sĩ' } as const
+
 const kb = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(2)} MB` : `${Math.round(n / 1024)} KB`)
 
 const sameJson = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
@@ -63,14 +67,14 @@ export default function ThumbEditor({ id }: { id: string }) {
   const [design, setDesign] = useState<Design | null>(null)
   const designRef = useRef<Design | null>(null)
   const [err, setErr] = useState('')
-  const [fontsOk, setFontsOk] = useState(false)
+  const [fontTick, setFontTick] = useState(0)
   const [bg, setBg] = useState<HTMLImageElement | null>(null)
   const [logo, setLogo] = useState<HTMLImageElement | null>(null)
   const [catalog, setCatalog] = useState<Catalog | null>(null)
   const [yt, setYt] = useState<{ configured: boolean; status: string } | null>(null)
   const [info, setInfo] = useState<LayoutInfo | null>(null)
   const [issues, setIssues] = useState<Issue[]>([])
-  const [mode, setMode] = useState<'text' | 'bg'>('text')
+  const [mode, setMode] = useState<'text' | 'bg' | 'person'>('text')
   const [guides, setGuides] = useState(true)
   const [busy, setBusy] = useState('')
   const [size, setSize] = useState<1920 | 1280>(1920)
@@ -91,6 +95,7 @@ export default function ThumbEditor({ id }: { id: string }) {
   const inflight = useRef(0)
   const conflictRef = useRef(false)
   const bgFile = useRef<HTMLInputElement>(null)
+  const stageEl = useRef<HTMLDivElement>(null)
   const ro = !auth.canEdit
 
   // ---------- nạp dữ liệu
@@ -102,7 +107,7 @@ export default function ThumbEditor({ id }: { id: string }) {
       setRec(r)
       loadImage(r.background.url).then((im) => !dead && setBg(im)).catch((e) => setErr(e.message))
     }).catch((e) => setErr(e.message))
-    ensureFonts().then(() => !dead && setFontsOk(true))
+    ensureFonts().then(() => !dead && setFontTick((t) => t + 1))
     thumbApi.brand().then((b) => loadImage(b.logo_url || DEFAULT_LOGO)).catch(() => loadImage(DEFAULT_LOGO))
       .then((im) => !dead && setLogo(im)).catch(() => setLogo(null))
     thumbApi.catalog().then((c) => !dead && setCatalog(c)).catch(() => setCatalog(null))
@@ -162,7 +167,28 @@ export default function ThumbEditor({ id }: { id: string }) {
   }, [rec, seg])
   // ca sĩ đã cắt khỏi nền — mặt nạ phải đúng là của ảnh nền đang hiện (đổi ảnh nền thì máy chủ bỏ mặt nạ cũ)
   const person = useMemo(() => (bg && mask ? makePerson(bg, mask) : null), [bg, mask])
-  const assets: Assets = useMemo(() => ({ bg, logo, faces: rec?.faces ?? [], person, backdrop }), [bg, logo, rec?.faces, person, backdrop])
+  const personBox = useMemo(() => (mask ? maskBox(mask) : null), [mask])
+  const source = useMemo(() => (bg && mask ? { bg, mask } : null), [bg, mask])
+  // nền mới để ghép ca sĩ: ảnh tải lên, hoặc nền có sẵn (vẽ bằng mã, 1920×1080)
+  const scene = design?.person.scene ?? 'upload'
+  const sceneImg = useMemo(() => (scene === 'upload' ? backdrop : sceneCanvas(scene, 1920, 1080, source)), [scene, backdrop, source])
+  const assets: Assets = useMemo(() => ({ bg, logo, faces: rec?.faces ?? [], person, backdrop: sceneImg, personBox }),
+    [bg, logo, rec?.faces, person, sceneImg, personBox])
+  // font của thiết kế: chỉ tải font đang dùng (app có hơn 30 font); chưa tải xong thì giữ hình cũ, chưa vẽ lại
+  const fontKey = design ? `${design.style.serif}|${design.style.script}|${design.style.caps}` : ''
+  useEffect(() => {
+    if (!design) return
+    let dead = false
+    ensureFonts(designFonts(design.style)).then(() => !dead && setFontTick((t) => t + 1))
+    return () => {
+      dead = true
+    }
+  }, [fontKey])
+  const fontsOk = !!design && fontTick > 0 && fontsLoaded(designFonts(design.style))
+  const swapped = !!design && isSwapped(design, assets)
+  useEffect(() => {
+    if (mode === 'person' && !swapped) setMode('text')
+  }, [mode, swapped])
 
   // thiết kế: mở bản đã lưu, hoặc tạo mặc định theo gợi ý (mặt ca sĩ → bên chữ, màu nền → tông)
   useEffect(() => {
@@ -207,11 +233,11 @@ export default function ThumbEditor({ id }: { id: string }) {
       if (!fc.current) return
       const li = renderDesign(fc.current, design, assets)
       setInfo(li)
-      const pm = mask && bg ? personMap(mask, bg, design.bg) : null
-      const swapped = !!(design.person.swap && person && backdrop)
-      const lumaImg = swapped ? backdrop : bg
+      const sw = isSwapped(design, assets)
+      const pm = mask && bg ? personMap(mask, bg, design.bg, personXf(design, bg, personBox, sw)) : null
+      const lumaImg = sw ? assets.backdrop! : bg
       setIssues(runChecks(design, li, catalog,
-        lumaImg && li.block ? bgLuma(lumaImg, design, li.block, swapped, person ? design.person.dim : 0) : null, pm))
+        lumaImg && li.block ? bgLuma(lumaImg, design, li.block, sw, person ? design.person.dim : 0) : null, pm))
 
       for (const [el, label] of [[phoneEl.current, true], [tinyEl.current, false]] as const) {
         if (!el || !canvasEl.current) continue
@@ -230,7 +256,7 @@ export default function ThumbEditor({ id }: { id: string }) {
       }
     })
     return () => cancelAnimationFrame(raf)
-  }, [design, assets, fontsOk, catalog, mask])
+  }, [design, assets, fontsOk, fontTick, catalog, mask])
 
   // khung xem vùng ca sĩ (bật "Hiện khung mặt / ca sĩ / vùng giờ")
   const hasInfo = !!info
@@ -242,12 +268,12 @@ export default function ThumbEditor({ id }: { id: string }) {
     pc.clearRect(0, 0, el.width, el.height)
     if (!mask || !bg || !design) return
     const r = bgRect(bg, design.bg)
-    pc.drawImage(mask, r.x * k, r.y * k, r.w * k, r.h * k)
+    drawXf(pc, mask, r, personXf(design, bg, personBox, swapped), k)
     pc.globalCompositeOperation = 'source-in'
     pc.fillStyle = 'rgba(46, 214, 180, 0.32)'
     pc.fillRect(0, 0, el.width, el.height)
     pc.globalCompositeOperation = 'source-over'
-  }, [mask, bg, design?.bg, guides, hasInfo])
+  }, [mask, bg, design?.bg, design?.person, personBox, swapped, guides, hasInfo])
 
   // ---------- lưu tự động (tuần tự, chống ghi đè)
   const doSave = useCallback((d: Design) => {
@@ -338,6 +364,8 @@ export default function ThumbEditor({ id }: { id: string }) {
     if (ro) return
     if (mode === 'text') {
       update((d) => ({ ...d, offset: { x: Math.round(d.offset.x + dx), y: Math.round(d.offset.y + dy) } }))
+    } else if (mode === 'person') {
+      update((d) => ({ ...d, person: { ...d.person, x: Math.round(d.person.x + dx), y: Math.round(d.person.y + dy) } }))
     } else if (bg) {
       update((d) => {
         const r = bgRect(bg, d.bg)
@@ -360,8 +388,17 @@ export default function ThumbEditor({ id }: { id: string }) {
     } else if (e.key === 'Home' && mode === 'text') {
       e.preventDefault()
       update((x) => ({ ...x, offset: { x: 0, y: 0 } }))
+    } else if (e.key === 'Home' && mode === 'person') {
+      e.preventDefault()
+      update((x) => ({ ...x, person: { ...x.person, x: 0, y: 0, scale: 1, flip: false } }))
+    } else if (mode === 'person' && ['+', '=', '-', '_'].includes(e.key)) {
+      e.preventDefault()
+      const k = e.key === '+' || e.key === '=' ? 1.05 : 1 / 1.05
+      update((x) => ({ ...x, person: { ...x.person, scale: Math.max(0.5, Math.min(2, Math.round(x.person.scale * k * 100) / 100)) } }))
     } else if (e.key === 't' || e.key === 'b') {
       setMode(e.key === 't' ? 'text' : 'bg')
+    } else if (e.key === 'c' && swapped) {
+      setMode('person')
     }
   }
 
@@ -405,6 +442,7 @@ export default function ThumbEditor({ id }: { id: string }) {
       // ghi đè thiết kế người khác vừa sửa
       const { made, last, list } = await serial(async () => {
         const cur = designRef.current!
+        await ensureFonts(designFonts(cur.style))
         const list = themes ?? [cur.theme]
         const made: number[] = []
         let last: string | null = null
@@ -470,6 +508,16 @@ export default function ThumbEditor({ id }: { id: string }) {
     }
   }
 
+  // mẫu chữ trong ô chọn font: lấy chính chữ trên ảnh bìa
+  const fontSample = useMemo(() => {
+    const words = design?.fields.title.flat() ?? []
+    const of = (st: string) => words.filter((w) => w.style === st).map((w) => w.text).join(' ')
+    return {
+      serif: of('serif') || 'Cõi Về',
+      script: of('script') || 'Một Đi Về',
+      caps: (design?.template === 'mv-credit' ? design.fields.composer : design?.fields.singer) || 'Trịnh Công Sơn',
+    }
+  }, [design?.fields.title, design?.template, design?.fields.singer, design?.fields.composer])
   const songTitles = useMemo(() => (catalog?.songs ?? []).map((s) => s.title), [catalog])
   const tracksText = design?.fields.tracks.join('\n') ?? ''
 
@@ -497,19 +545,36 @@ export default function ThumbEditor({ id }: { id: string }) {
             <div className="seg">
               <button aria-pressed={mode === 'text'} className={mode === 'text' ? 'on' : ''} onClick={() => setMode('text')} title="Kéo trên ảnh (hoặc bấm vào ảnh rồi dùng phím mũi tên) để dời cả khối chữ">✥ Dời khối chữ</button>
               <button aria-pressed={mode === 'bg'} className={mode === 'bg' ? 'on' : ''} onClick={() => setMode('bg')} title="Kéo trên ảnh để chọn phần ảnh nền (cần phóng > 100%)">🖼 Dời ảnh nền</button>
+              <button aria-pressed={mode === 'person'} className={mode === 'person' ? 'on' : ''} disabled={!swapped} onClick={() => setMode('person')}
+                title={swapped ? 'Kéo trên ảnh để dời ca sĩ; phím + / − đổi cỡ' : 'Ghép ca sĩ lên nền mới (thẻ "Ca sĩ") để dời được ca sĩ'}>👤 Dời ca sĩ</button>
             </div>
-            <label className="inline small">Phóng ảnh nền
-              <input type="range" min={1} max={3} step={0.01} value={d?.bg.zoom ?? 1} disabled={ro}
-                onChange={(e) => update((x) => ({ ...x, bg: { ...x.bg, zoom: Number(e.target.value) } }))} />
-              <span>{pct(d?.bg.zoom ?? 1)}</span>
-            </label>
-            <button className="ghost small" disabled={ro} onClick={() => update((x) => ({ ...x, offset: { x: 0, y: 0 } }))}>Khối chữ về chỗ chuẩn</button>
+            {mode === 'person' && d ? (
+              <>
+                <label className="inline small">Cỡ ca sĩ
+                  <input type="range" min={0.5} max={2} step={0.01} value={d.person.scale} disabled={ro}
+                    onChange={(e) => update((x) => ({ ...x, person: { ...x.person, scale: Number(e.target.value) } }))} />
+                  <span>{pct(d.person.scale)}</span>
+                </label>
+                <label className="inline small"><input type="checkbox" checked={d.person.flip} disabled={ro}
+                  onChange={(e) => update((x) => ({ ...x, person: { ...x.person, flip: e.target.checked } }))} /> Lật ngang</label>
+                <button className="ghost small" disabled={ro} onClick={() => update((x) => ({ ...x, person: { ...x.person, x: 0, y: 0, scale: 1, flip: false } }))}>Ca sĩ về chỗ cũ</button>
+              </>
+            ) : (
+              <>
+                <label className="inline small">Phóng ảnh nền
+                  <input type="range" min={1} max={3} step={0.01} value={d?.bg.zoom ?? 1} disabled={ro}
+                    onChange={(e) => update((x) => ({ ...x, bg: { ...x.bg, zoom: Number(e.target.value) } }))} />
+                  <span>{pct(d?.bg.zoom ?? 1)}</span>
+                </label>
+                <button className="ghost small" disabled={ro} onClick={() => update((x) => ({ ...x, offset: { x: 0, y: 0 } }))}>Khối chữ về chỗ chuẩn</button>
+              </>
+            )}
             <span className="grow" />
             <label className="inline small"><input type="checkbox" checked={guides} onChange={(e) => setGuides(e.target.checked)} /> Hiện khung mặt / ca sĩ / vùng giờ</label>
           </div>
-          <div className={`stage ${mode}`} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
+          <div ref={stageEl} className={`stage ${mode}`} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
             tabIndex={ro ? -1 : 0} onKeyDown={onKey} role="application"
-            aria-label={`Khung xem trước ảnh bìa. Phím mũi tên dời ${mode === 'text' ? 'khối chữ' : 'ảnh nền'} (Shift: bước lớn), T: dời chữ, B: dời nền, Home: chữ về chỗ chuẩn`}>
+            aria-label={`Khung xem trước ảnh bìa. Phím mũi tên dời ${MODE_LABEL[mode]} (Shift: bước lớn), T: dời chữ, B: dời nền, C: dời ca sĩ, + / −: cỡ ca sĩ, Home: về chỗ chuẩn`}>
             <canvas ref={canvasEl} />
             {guides && info && (
               <div className="guides">
@@ -519,7 +584,7 @@ export default function ThumbEditor({ id }: { id: string }) {
               </div>
             )}
             {(!fontsOk || !d) && <div className="stage-wait">Đang tải font và ảnh nền…</div>}
-            {!ro && <div className="key-hint">← ↑ → ↓ dời {mode === 'text' ? 'khối chữ' : 'ảnh nền'} · Shift: bước lớn · T / B: chữ / nền · Home: chữ về chỗ chuẩn</div>}
+            {!ro && <div className="key-hint">← ↑ → ↓ dời {MODE_LABEL[mode]} · Shift: bước lớn · T / B{swapped ? ' / C' : ''}: chữ / nền{swapped ? ' / ca sĩ' : ''}{mode === 'person' ? ' · + / −: cỡ ca sĩ' : ''} · Home: về chỗ chuẩn</div>}
           </div>
           <div className="previews">
             <figure>
@@ -633,12 +698,18 @@ export default function ThumbEditor({ id }: { id: string }) {
                 <datalist id="thumb-composers">{catalog?.composers.map((s) => <option key={s} value={s} />)}</datalist>
               </div>
 
-              {rec && <PersonCard rec={rec} d={d} seg={seg} update={update} onRec={onRec} serialRec={serialRec}
+              {rec && <PersonCard rec={rec} d={d} seg={seg} update={update} onRec={onRec} serialRec={serialRec} source={source}
+                onMoveMode={() => {
+                  setMode('person')
+                  stageEl.current?.focus()
+                }}
                 onCut={(r) => setRec((old) => (old ? { ...old, cutout: r.cutout } : old))} />}
 
               <div className="card">
                 <h3>Tinh chỉnh</h3>
                 <Slider label="Cỡ chữ" min={0.7} max={1.3} value={d.style.textScale} onChange={(v) => setStyle('textScale', v)} />
+                <Slider label="Giãn dòng" min={0} max={3} value={d.style.lineGap} onChange={(v) => setStyle('lineGap', v)}
+                  title="Khoảng cách giữa các dòng chữ — 0: sát nhau nhưng không chồng lên nhau" />
                 <Slider label="Độ sáng chữ" min={0} max={1.5} value={d.style.glow} onChange={(v) => setStyle('glow', v)} />
                 <Slider label="Làm tối nền sau chữ" min={0} max={0.8} value={d.style.shade} onChange={(v) => setStyle('shade', v)} />
                 <div className="checks-row">
@@ -654,9 +725,17 @@ export default function ThumbEditor({ id }: { id: string }) {
                     ))}
                   </div>
                 </div>
-                <label>Chữ in hoa<select value={d.style.serif} onChange={(e) => setStyle('serif', e.target.value)}>{SERIF_FONTS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</select></label>
-                <label>Chữ viết tay<select value={d.style.script} onChange={(e) => setStyle('script', e.target.value)}>{SCRIPT_FONTS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</select></label>
-                <label>Dòng nhỏ / danh sách<select value={d.style.caps} onChange={(e) => setStyle('caps', e.target.value)}>{CAPS_FONTS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</select></label>
+                <div className="row"><span className="lbl">Bộ font phối sẵn</span></div>
+                <div className="font-pairs">
+                  {FONT_PAIRS.map((p) => {
+                    const on = d.style.serif === p.serif && d.style.script === p.script && d.style.caps === p.caps
+                    return <button key={p.label} className={`small ${on ? 'on' : 'ghost'}`} aria-pressed={on}
+                      onClick={() => update((x) => ({ ...x, style: { ...x.style, serif: p.serif, script: p.script, caps: p.caps } }))}>{p.label}</button>
+                  })}
+                </div>
+                <FontPicker label="Chữ in hoa" list={SERIF_FONTS} value={d.style.serif} upper sample={fontSample.serif} onChange={(v) => setStyle('serif', v)} />
+                <FontPicker label="Chữ viết tay" list={SCRIPT_FONTS} value={d.style.script} sample={fontSample.script} onChange={(v) => setStyle('script', v)} />
+                <FontPicker label="Dòng nhỏ / danh sách" list={CAPS_FONTS} value={d.style.caps} upper sample={fontSample.caps} onChange={(v) => setStyle('caps', v)} />
                 <div className="row">
                   <button className="ghost small" disabled={busy === 'bg'} onClick={() => bgFile.current?.click()}>{busy === 'bg' ? 'Đang tải…' : 'Đổi ảnh nền…'}</button>
                   <input ref={bgFile} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => e.target.files?.[0] && replaceBg(e.target.files[0])} />

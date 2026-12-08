@@ -182,3 +182,20 @@ def test_config_with_bom_and_bad_toml(tmp_path):
     p.write_text("[server\nport = 1\n", encoding="utf-8")
     with pytest.raises(ConfigError, match="viết sai"):
         Settings(str(p))
+
+
+# ------------------------------------------------------------------ font Claude chọn = font giao diện có
+
+def test_ai_font_ids_match_frontend():
+    """Claude chỉ được chọn font mà trình sửa có (frontend/src/thumbnail/engine/brand.ts)."""
+    import re
+    from pathlib import Path
+
+    from anhbia import ai
+    src = (Path(__file__).resolve().parents[2] / "frontend/src/thumbnail/engine/brand.ts").read_text(encoding="utf-8")
+
+    def ids(name):
+        block = src.split(f"export const {name}: FontDef[] = [", 1)[1].split("\n]", 1)[0]
+        return set(re.findall(r"\{ id: '([^']+)'", block))
+    assert set(ai.SERIF_FONTS) == ids("SERIF_FONTS")
+    assert set(ai.SCRIPT_FONTS) == ids("SCRIPT_FONTS")

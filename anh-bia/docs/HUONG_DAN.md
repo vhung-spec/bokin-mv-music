@@ -54,23 +54,37 @@ cho nhân viên.
    - **Viền sáng quanh ca sĩ**: viền phát sáng cùng màu chữ, tách ca sĩ khỏi nền tối;
    - **Chữ nằm sau ca sĩ**: tóc / vai che nhẹ mép chữ, kiểu bìa tạp chí. Kéo khối chữ chạm vào ca sĩ mới thấy tác dụng; đừng
      để ca sĩ che quá nhiều chữ (app sẽ cảnh báo);
-   - **Ghép ca sĩ lên nền khác…**: tải một ảnh nền mới (16:9, không có người), ca sĩ giữ nguyên chỗ, chỉ thay phần nền
-     phía sau. Bỏ chọn *Ghép ca sĩ lên nền mới* để về ảnh gốc. Ghép lên nền khác màu hẳn có thể lộ viền màu nền cũ ở
-     tóc: chọn nền cùng tông màu, thêm *Viền sáng* sẽ đỡ hơn;
+   - **Ghép ca sĩ lên nền mới**: bấm một ô trong bảng nền ngay dưới — **nền có sẵn** (Tím lung linh, Xanh đêm, Phòng trà
+     vàng, Sân khấu đèn rọi, Đêm trăng, Hoa rơi, Mưa đêm phố, Khói sương tím, **Ảnh gốc làm mờ** = chính ảnh nền đã xóa
+     ca sĩ và làm mờ), hoặc ô **＋ Tải ảnh nền…** để dùng ảnh của bạn (16:9, không có người). Bỏ chọn *Ghép ca sĩ lên nền
+     mới* để về ảnh gốc. Ghép lên nền khác màu hẳn có thể lộ viền màu nền cũ ở tóc: chọn nền cùng tông, thêm *Viền sáng*
+     sẽ đỡ hơn;
+   - **Dời ca sĩ** (khi đã ghép lên nền mới): bấm **👤 Dời ca sĩ** trên thanh công cụ (hoặc **👤 Kéo ca sĩ trên ảnh**
+     trong thẻ) rồi kéo ca sĩ trên ảnh; thanh **Cỡ ca sĩ** (50–200 %) phóng / thu quanh chân ca sĩ; **Lật ngang** để ca sĩ
+     quay sang phía kia; **Về chỗ cũ** để đặt lại. Trên ảnh nền gốc thì không dời được ca sĩ (chỗ cũ vẫn còn ca sĩ);
    - tách chưa khéo (mất micro, dính mảng nền): bấm **Tách lại**, hoặc nhờ quản trị đổi sang model đẹp hơn. Nếu thẻ báo
      *Tách nền đang tắt*: báo quản trị.
 
    ![Ghép ca sĩ lên nền mới](anh/ghep_nen_moi.jpg)
+
+   ![Nền có sẵn, dời và thu nhỏ ca sĩ](anh/ca_si_nen_co_san.jpg)
 8. **Chỉnh nhẹ** (nếu cần):
    - kéo trên ảnh để **dời khối chữ**; chọn **🖼 Dời ảnh nền** + kéo thanh **Phóng ảnh nền** để chọn phần ảnh;
-   - dùng **bàn phím** cũng được: bấm vào ảnh, rồi **phím mũi tên** dời 10 điểm ảnh (giữ **Shift**: 60), **T** / **B**
-     chuyển giữa dời chữ / dời nền, **Home** đưa khối chữ về chỗ chuẩn;
-   - **Tinh chỉnh**: cỡ chữ, độ sáng chữ, làm tối nền sau chữ, ngôi sao / nét lượn / gạch hai bên, vị trí logo, đổi font
-     trong bộ font đã duyệt. **Về mặc định** để làm lại.
+   - dùng **bàn phím** cũng được: bấm vào ảnh, rồi **phím mũi tên** dời 10 điểm ảnh (giữ **Shift**: 60), **T** / **B** /
+     **C** chuyển giữa dời chữ / dời nền / dời ca sĩ, **+** / **−** đổi cỡ ca sĩ, **Home** đưa về chỗ chuẩn;
+   - **Tinh chỉnh**: cỡ chữ, **giãn dòng** (0 = các dòng sát nhau nhưng không bao giờ chồng lên nhau), độ sáng chữ, làm tối
+     nền sau chữ, ngôi sao / nét lượn / gạch hai bên, vị trí logo. **Về mặc định** để làm lại;
+   - **Font**: bấm một **bộ font phối sẵn** (Kênh, Cổ điển thanh, Sang trọng, Phòng trà, Trữ tình, Hiện đại, Mềm mại, Đậm
+     nét), hoặc chọn riêng từng font — ô chọn hiện mẫu bằng chính chữ trên ảnh bìa. Có 13 font in hoa, 18 font viết tay,
+     9 font dòng nhỏ; tất cả đủ dấu tiếng Việt, giấy phép SIL OFL, chạy được không cần mạng.
+
+   ![Bộ font phối sẵn và ô chọn font có xem trước](anh/chon_font.jpg)
 9. Xem **bản nhỏ** dưới ảnh (cỡ điện thoại và cỡ cột "Video tiếp theo", có ô giờ `4:32` giả như YouTube) và khung
    **Kiểm tra**. App cảnh báo khi:
    - chữ đè mặt ca sĩ; đã tách nền thì cả **chữ đè người** (tóc, vai, micro) theo đúng hình ca sĩ, hoặc ca sĩ che mất nhiều
      chữ khi để *chữ sau ca sĩ*;
+   - hai dòng chữ chồng lên nhau (nút sửa: *Giãn dòng thêm*); ca sĩ bị dời ra ngoài khung; dời / thu nhỏ ca sĩ làm lộ
+     **đường cắt thẳng** ở chỗ ảnh gốc cắt ngang tóc / vai (kéo ca sĩ sát mép đó hoặc phóng to);
    - chữ nằm ở góc dưới phải (YouTube đè giờ video lên đó), sát mép, chạm logo;
    - tên bài quá nhỏ ở cỡ cột "Video tiếp theo" (168×94), nền sau chữ quá sáng;
    - **sai dấu** so với danh mục bài hát / ca sĩ / nhạc sĩ (ví dụ `Mua chieu` → `Mưa Chiều`), bài trùng trong danh sách.

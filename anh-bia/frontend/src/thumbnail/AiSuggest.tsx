@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../auth'
 import { timeAgo, useToast } from '../util'
-import { THEMES } from './engine/brand'
+import { THEMES, designFonts, ensureFonts } from './engine/brand'
 import { TEMPLATE_LABELS } from './engine/design'
 import type { Design } from './engine/design'
 import { createCanvas, renderDesign } from './engine/render'
@@ -98,17 +98,26 @@ export default function AiSuggest({ rec, design, assets, fontsOk, onApply, onRun
   // vẽ thử 3 phương án (khung 480×270) trên một canvas ẩn
   useEffect(() => {
     if (!run || !bg || !fontsOk) return
-    const el = document.createElement('canvas')
-    const c = createCanvas(el)
-    try {
-      setImgs(run.result.proposals.map((p) => {
-        renderDesign(c, proposalToDesign(p, designRef.current), assets)
-        return c.toDataURL({ format: 'jpeg', quality: 0.85, multiplier: 0.375, enableRetinaScaling: false })
-      }))
-    } catch {
-      setImgs([])
-    } finally {
-      c.dispose()
+    let dead = false
+    const designs = run.result.proposals.map((p) => proposalToDesign(p, designRef.current))
+    // mỗi phương án có thể dùng font khác: tải xong mới vẽ
+    Promise.all(designs.map((d) => ensureFonts(designFonts(d.style)))).then(() => {
+      if (dead) return
+      const el = document.createElement('canvas')
+      const c = createCanvas(el)
+      try {
+        setImgs(designs.map((d) => {
+          renderDesign(c, d, assets)
+          return c.toDataURL({ format: 'jpeg', quality: 0.85, multiplier: 0.375, enableRetinaScaling: false })
+        }))
+      } catch {
+        setImgs([])
+      } finally {
+        c.dispose()
+      }
+    })
+    return () => {
+      dead = true
     }
   }, [run, assets, fontsOk])
 

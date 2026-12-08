@@ -117,6 +117,10 @@ khi có bảng này: mọi người đăng nhập lại một lần.
   chỉ dùng trên máy mạnh); `auto = false` để chỉ tách khi nhân viên bấm; `enabled = false` để tắt hẳn.
 - Claude đề xuất nhận thêm **vùng ca sĩ** (khung + lưới 16×9) nên đặt chữ tránh tóc / vai / micro chính xác hơn và có
   thể đề xuất chữ sau ca sĩ, viền sáng, làm tối nền.
+- Ghép ca sĩ lên **nền có sẵn** (8 nền vẽ bằng mã trong `frontend/src/thumbnail/engine/scenes.ts`: gradient, đèn rọi,
+  bokeh, hoa rơi, mưa — không dùng ảnh có bản quyền; vẽ lần nào cũng y hệt) hoặc **ảnh gốc làm mờ** (xóa ca sĩ, lấp bằng
+  màu xung quanh, làm mờ), hoặc ảnh tải lên; sau đó dời / phóng / lật ca sĩ (lưu trong `design.person`: `scene`, `x`, `y`,
+  `scale`, `flip`).
 - Giấy phép: rembg MIT, trọng số ISNet Apache-2.0, BiRefNet MIT.
 
 ## Đặt ảnh bìa cho video YouTube (tùy chọn)

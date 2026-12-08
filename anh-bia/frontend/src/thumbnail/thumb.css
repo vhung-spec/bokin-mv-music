@@ -122,3 +122,26 @@
 .trash-list li { display: flex; align-items: center; gap: 12px; padding: 6px; border: 1px solid var(--line, #333); border-radius: 8px; }
 .trash-list img { width: 128px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 4px; flex: none; }
 .trash-list .grow { flex: 1; min-width: 0; }
+.person-card .backdrop-head { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; margin-top: 6px; }
+.person-card .scene-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 6px; }
+.person-card .scene button { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 2px; border: 2px solid transparent;
+  background: none; border-radius: 6px; cursor: pointer; color: var(--text); font-size: 11px; line-height: 1.2; text-align: center; }
+.person-card .scene button:hover:not(:disabled) { border-color: var(--line); }
+.person-card .scene.on button { border-color: var(--accent, #8a5cf0); }
+.person-card .scene img, .person-card .scene i, .person-card .scene-add b { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 4px; }
+.person-card .scene i { background: repeating-linear-gradient(45deg, #222 0 6px, #2a2a2a 6px 12px); }
+.person-card .scene-add b { display: grid; place-items: center; border: 1px dashed var(--line); font-size: 22px; font-weight: 400; }
+.person-card .person-move { display: flex; flex-direction: column; gap: 4px; }
+.font-pick { position: relative; }
+.font-pick > button { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; }
+.font-pick > button .sample { font-size: 22px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.font-pick .font-pop { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); max-height: 380px; overflow: auto;
+  background: var(--panel, #1b1830); border: 1px solid var(--line); border-radius: 8px; padding: 4px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+.font-pick .font-pop h5 { margin: 6px 6px 2px; font-size: 11px; font-weight: 600; color: var(--muted, #999); text-transform: uppercase; letter-spacing: .05em; }
+.font-pick .font-pop button { display: flex; width: 100%; justify-content: space-between; align-items: baseline; gap: 10px; background: none;
+  border: 0; border-radius: 6px; padding: 4px 8px; color: var(--text); cursor: pointer; text-align: left; }
+.font-pick .font-pop button:hover, .font-pick .font-pop button.on { background: rgba(234, 106, 42, .22); }
+.font-pick .font-pop .sample { font-size: 26px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.font-pick .font-pop small { color: var(--muted, #999); white-space: nowrap; font-size: 11px; }
+.font-pairs { display: flex; flex-wrap: wrap; gap: 4px; }
+.font-pick .lbl { display: block; font-size: 12px; color: var(--muted); margin: 6px 0 2px; }
