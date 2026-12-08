@@ -26,6 +26,13 @@ export default function App() {
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [hash])
+  // báo máy chủ "cửa sổ app còn mở" (bản Windows tự tắt khi không còn cửa sổ nào ~15 phút)
+  useEffect(() => {
+    const ping = () => fetch('/api/ping', { cache: 'no-store' }).catch(() => {})
+    ping()
+    const iv = window.setInterval(ping, 60_000)
+    return () => window.clearInterval(iv)
+  }, [])
   let page: React.ReactNode
   if (parts[0] === 'sua' && parts[1]) page = <ThumbEditor key={parts[1]} id={parts[1]} />
   else if (parts[0] === 'tai-khoan') page = <UsersPage />

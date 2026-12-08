@@ -15,7 +15,7 @@ from pathlib import Path
 
 exe, photo = sys.argv[1], sys.argv[2]
 port = 8791
-home = Path(tempfile.mkdtemp(prefix="anhbia_thu_"))
+home = Path(tempfile.mkdtemp(prefix="anhbia_thử_dữ_liệu_"))  # tên có dấu: như tài khoản Windows "Nguyễn"
 base = f"http://127.0.0.1:{port}"
 
 
@@ -64,7 +64,7 @@ try:
     seg = get("/api/thumbnails/segment-status")
     check("Tách nền bật, sẵn sàng tải model", seg["enabled"] and seg["ready"], seg["status"])
     t = post_file("/api/thumbnails", photo, {"name": "Mưa Chiều", "singer": "Thúy Lan"})
-    check("Tạo ảnh bìa + tìm mặt (OpenCV)", t["id"] and isinstance(t["faces"], list), f"{len(t['faces'])} mặt")
+    check("Tạo ảnh bìa + tìm mặt (OpenCV)", t["id"] and len(t["faces"]) >= 1, f"{len(t['faces'])} mặt")
     t0 = time.time()
     while time.time() - t0 < 600:
         c = get(f"/api/thumbnails/{t['id']}")["cutout"]

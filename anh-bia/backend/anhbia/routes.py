@@ -19,14 +19,16 @@ Mọi route đi qua middleware đăng nhập (auth.py): người duyệt chỉ x
                                                (409 nếu base_rev cũ; hints {title?, singer?, composer?} gộp vào gợi ý
                                                có sẵn, chuỗi rỗng = xóa; chỉ đổi hints thì không tăng rev)
 - DELETE /api/thumbnails/{id}                   xóa mềm
-- POST   /api/thumbnails/{id}/background        multipart: file                                      -> bản ghi
-- POST   /api/thumbnails/{id}/export            multipart: file (JPG trình duyệt xuất, ≤ 2 MB), design? (chuỗi JSON)
+- POST   /api/thumbnails/{id}/background        multipart: file, base_rev? (409 nếu cũ)              -> bản ghi
+- POST   /api/thumbnails/{id}/export            multipart: file (JPG trình duyệt xuất, ≤ 2 MB), design? (chuỗi JSON),
+                                               base_rev? (409 nếu cũ), keep_design? ("1": chỉ lưu design vào phiên bản,
+                                               không đổi thiết kế đang dùng — dùng cho "Xuất 3 tông màu")
 - GET    /api/thumbnails/{id}/versions/{n}/download   tải về với tên tệp chuẩn
 - POST   /api/thumbnails/{id}/duplicate         JSON {name?}
 - POST   /api/thumbnails/{id}/youtube           JSON {video, version?}      -> đặt ảnh bìa cho video có sẵn
 - POST   /api/thumbnails/{id}/cutout            tách nền ca sĩ lại (chạy ở luồng nền; theo dõi bằng GET bản ghi, mục cutout)
-- POST   /api/thumbnails/{id}/backdrop          multipart: file  -> "nền mới" để ghép ca sĩ lên
-- DELETE /api/thumbnails/{id}/backdrop          bỏ nền mới
+- POST   /api/thumbnails/{id}/backdrop          multipart: file, base_rev?  -> "nền mới" để ghép ca sĩ lên
+- DELETE /api/thumbnails/{id}/backdrop?base_rev=  bỏ nền mới
 - POST   /api/thumbnails/{id}/suggest           JSON {note?} -> Claude xem ảnh nền, trả 3 phương án bố cục chữ + lời khuyên
                                                ảnh nền (lưu ở bản ghi, mục "ai"; không đổi thiết kế)
 
@@ -176,13 +178,14 @@ def delete_thumbnail(tid: str):
 
 
 @router.post("/{tid}/background")
-def replace_background(tid: str, file: UploadFile = File(...)):
+def replace_background(tid: str, file: UploadFile = File(...), base_rev: int | None = Form(None)):
     T.get_row(tid)
-    return T.record(T.replace_background(tid, _read_background(file)))
+    return T.record(T.replace_background(tid, _read_background(file), base_rev))
 
 
 @router.post("/{tid}/export")
-def export_version(tid: str, request: Request, file: UploadFile = File(...), design: str | None = Form(None)):
+def export_version(tid: str, request: Request, file: UploadFile = File(...), design: str | None = Form(None),
+                   base_rev: int | None = Form(None), keep_design: str | None = Form(None)):
     T.get_row(tid)
     data = _read(file, T.MAX_EXPORT_BYTES, "Ảnh xuất vượt 2 MB — YouTube không nhận")
     parsed = None
@@ -192,7 +195,8 @@ def export_version(tid: str, request: Request, file: UploadFile = File(...), des
             parsed = json.loads(design)
         except ValueError as e:
             raise BadRequest("Thiết kế gửi kèm không đọc được (JSON lỗi)") from e
-    version, row = T.add_version(tid, data, parsed, auth.username(request), has_design)
+    version, row = T.add_version(tid, data, parsed, auth.username(request), has_design, base_rev=base_rev,
+                                 set_design=keep_design not in ("1", "true"))
     return {"version": version, "thumbnail": T.record(row)}
 
 
@@ -227,14 +231,14 @@ def cutout(tid: str):
 
 
 @router.post("/{tid}/backdrop")
-def set_backdrop(tid: str, file: UploadFile = File(...)):
+def set_backdrop(tid: str, file: UploadFile = File(...), base_rev: int | None = Form(None)):
     T.get_row(tid)
-    return T.record(T.set_backdrop(tid, _read_background(file)))
+    return T.record(T.set_backdrop(tid, _read_background(file), base_rev))
 
 
 @router.delete("/{tid}/backdrop")
-def delete_backdrop(tid: str):
-    return T.record(T.delete_backdrop(tid))
+def delete_backdrop(tid: str, base_rev: int | None = None):
+    return T.record(T.delete_backdrop(tid, base_rev))
 
 
 class SuggestIn(BaseModel):

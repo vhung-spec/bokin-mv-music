@@ -5,6 +5,7 @@ Chạy (trong anh-bia/backend):  python -m uvicorn anhbia.main:app --port 8010
 from __future__ import annotations
 
 import logging
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
@@ -44,8 +45,16 @@ class UserIn(BaseModel):
     active: bool | None = None
 
 
-def _session_response(u: dict, request: Request) -> JSONResponse:
-    resp = JSONResponse({"user": auth.public_user(u)})
+class UserPatch(BaseModel):
+    """Sửa tài khoản: chỉ đổi các trường được gửi (gửi {password} thì không đụng tới quyền)."""
+    password: str | None = None
+    role: str | None = None
+    display_name: str | None = None
+    active: bool | None = None
+
+
+def _session_response(u: dict, request: Request, body: dict | None = None) -> JSONResponse:
+    resp = JSONResponse(body if body is not None else {"user": auth.public_user(u)})
     https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").lower() == "https"
     resp.set_cookie(auth.COOKIE, auth.make_token(u["id"]), max_age=auth.TTL, httponly=True, samesite="lax", secure=https)
     return resp
@@ -75,6 +84,12 @@ def create_app() -> FastAPI:
         return JSONResponse({"detail": str(e)}, status_code=400)
 
     # -------------------------------------------------------------- chung
+
+    @app.get("/api/ping")
+    def ping():
+        """Cửa sổ app còn mở: giao diện gọi mỗi phút (bản Windows: lâu không ai gọi thì tự tắt máy chủ)."""
+        app.state.last_client = time.time()
+        return {"ok": True}
 
     @app.get("/api/health")
     def health():
@@ -134,15 +149,18 @@ def create_app() -> FastAPI:
             raise HTTPException(400, str(e)) from e
 
     @app.patch("/api/users/{uid}")
-    def users_update(uid: str, body: UserIn, request: Request):
-        patch = {k: v for k, v in body.model_dump().items() if v not in (None, "") and k != "username"}
+    def users_update(uid: str, body: UserPatch, request: Request):
+        patch = {k: v for k, v in body.model_dump(exclude_unset=True).items() if v not in (None, "")}
         me = auth.current_user(request)
         if me and me["id"] == uid and (patch.get("role", "admin") != "admin" or patch.get("active") is False):
             raise HTTPException(400, "Không tự hạ quyền hoặc khóa tài khoản của chính mình")
         try:
-            return auth.public_user(auth.update_user(uid, patch))
+            u = auth.update_user(uid, patch)
         except (ValueError, KeyError) as e:
             raise HTTPException(400, str(e)) from e
+        if me and me["id"] == uid and patch.get("password"):  # tự đổi mật khẩu: phiên cũ hết hiệu lực -> cấp phiên mới
+            return _session_response(u, request, auth.public_user(u))
+        return auth.public_user(u)
 
     @app.get("/api/audit")
     def audit_log(limit: int = 200):

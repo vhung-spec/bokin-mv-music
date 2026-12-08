@@ -126,9 +126,12 @@ export const thumbApi = {
       Object.fromEntries(Object.entries(info).filter(([, v]) => v)) as Record<string, string>)),
   get: (id: string) => req<ThumbRecord>('GET', `${B}/${id}`),
   save: (id: string, patch: { name?: string; design?: Design | null; base_rev?: number; hints?: ThumbRecord['hints'] }) => req<ThumbRecord>('PUT', `${B}/${id}`, patch),
-  background: (id: string, f: File) => req<ThumbRecord>('POST', `${B}/${id}/background`, undefined, file(f, f.name || 'anh-nen.png')),
-  export: (id: string, jpeg: Blob, design: Design) =>
-    req<{ version: ThumbVersion; thumbnail: ThumbRecord }>('POST', `${B}/${id}/export`, undefined, file(jpeg, 'bia.jpg', { design: JSON.stringify(design) })),
+  background: (id: string, f: File, baseRev: number) =>
+    req<ThumbRecord>('POST', `${B}/${id}/background`, undefined, file(f, f.name || 'anh-nen.png', { base_rev: String(baseRev) })),
+  /** baseRev: máy chủ từ chối (409) nếu ảnh bìa vừa bị người khác sửa. keepDesign: chỉ lưu design kèm phiên bản. */
+  export: (id: string, jpeg: Blob, design: Design, baseRev: number, keepDesign = false) =>
+    req<{ version: ThumbVersion; thumbnail: ThumbRecord }>('POST', `${B}/${id}/export`, undefined,
+      file(jpeg, 'bia.jpg', { design: JSON.stringify(design), base_rev: String(baseRev), ...(keepDesign ? { keep_design: '1' } : {}) })),
   duplicate: (id: string, name?: string) => req<ThumbRecord>('POST', `${B}/${id}/duplicate`, name ? { name } : {}),
   remove: (id: string) => req<{ ok: boolean }>('DELETE', `${B}/${id}`),
   catalog: () => req<Catalog>('GET', `${B}/catalog`),
@@ -139,8 +142,9 @@ export const thumbApi = {
   youtubeStatus: () => req<{ configured: boolean; status: string }>('GET', `${B}/youtube-status`),
   segStatus: () => req<SegStatus>('GET', `${B}/segment-status`),
   cutout: (id: string) => req<ThumbRecord>('POST', `${B}/${id}/cutout`),
-  backdrop: (id: string, f: File) => req<ThumbRecord>('POST', `${B}/${id}/backdrop`, undefined, file(f, f.name || 'nen-moi.png')),
-  removeBackdrop: (id: string) => req<ThumbRecord>('DELETE', `${B}/${id}/backdrop`),
+  backdrop: (id: string, f: File, baseRev: number) =>
+    req<ThumbRecord>('POST', `${B}/${id}/backdrop`, undefined, file(f, f.name || 'nen-moi.png', { base_rev: String(baseRev) })),
+  removeBackdrop: (id: string, baseRev: number) => req<ThumbRecord>('DELETE', `${B}/${id}/backdrop?base_rev=${baseRev}`),
   aiStatus: () => req<AiStatus>('GET', `${B}/ai-status`),
   saveAiKey: (key: string) => req<AiStatus>('PUT', `${B}/ai-key`, { key }),
   suggest: (id: string, note?: string) =>

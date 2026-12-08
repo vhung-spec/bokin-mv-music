@@ -6,6 +6,7 @@ Vai trò:
 - reviewer (Người duyệt): chỉ xem và tải bản xuất
 
 Phiên đăng nhập là cookie ký HMAC (không lưu phía máy chủ, khóa ký ở data_dir/secret.key), hết hạn sau 30 ngày.
+Chữ ký gắn với mật khẩu hiện tại: đặt lại mật khẩu là mọi phiên cũ của tài khoản đó hết hiệu lực.
 Lần đầu chưa có tài khoản nào: màn hình đăng nhập cho tạo tài khoản quản trị.
 Mọi yêu cầu thay đổi dữ liệu thành công đều ghi vào nhật ký (ai, lúc nào, làm gì).
 [auth] enabled = false: không cần đăng nhập, ai cũng làm được mọi việc (máy một người dùng, test).
@@ -15,9 +16,13 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import os
 import re
 import secrets
+import tempfile
 import time
+from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -51,22 +56,49 @@ def verify_password(pw: str, stored: str) -> bool:
         return False
 
 
+_SECRET: dict[str, bytes] = {}
+
+
 def _secret() -> bytes:
     p = get_settings().data_dir / "secret.key"
+    k = _SECRET.get(str(p))
+    if k:
+        return k
     if not p.exists():
-        p.write_bytes(secrets.token_bytes(32))
+        # ghi tệp tạm rồi link: hai yêu cầu đầu tiên cùng lúc không đọc phải tệp rỗng / ghi đè khóa của nhau
+        fd, tmp = tempfile.mkstemp(dir=p.parent, prefix=".secret.")
         try:
-            p.chmod(0o600)
-        except OSError:
-            pass
-    return p.read_bytes()
+            os.write(fd, secrets.token_bytes(32))
+            os.close(fd)
+            try:
+                Path(tmp).chmod(0o600)
+            except OSError:
+                pass
+            try:
+                os.link(tmp, p)
+            except FileExistsError:
+                pass
+            except OSError:  # hệ tệp không hỗ trợ link
+                if not p.exists():
+                    os.replace(tmp, p)
+        finally:
+            Path(tmp).unlink(missing_ok=True)
+    k = p.read_bytes()
+    if len(k) < 16:
+        raise RuntimeError(f"Khóa ký phiên {p} hỏng: xóa tệp này rồi khởi động lại app (mọi người phải đăng nhập lại)")
+    _SECRET[str(p)] = k
+    return k
+
+
+def _sign(uid: str, exp: str, pw_hash: str) -> str:
+    return hmac.new(_secret(), f"{uid}|{exp}|{pw_hash[-24:]}".encode(), hashlib.sha256).hexdigest()
 
 
 def make_token(user_id: str) -> str:
-    exp = int(time.time()) + TTL
-    payload = f"{user_id}|{exp}"
-    sig = hmac.new(_secret(), payload.encode(), hashlib.sha256).hexdigest()
-    return base64.urlsafe_b64encode(f"{payload}|{sig}".encode()).decode()
+    u = get_db().get("users", user_id) or {}
+    exp = str(int(time.time()) + TTL)
+    sig = _sign(user_id, exp, u.get("password_hash") or "")
+    return base64.urlsafe_b64encode(f"{user_id}|{exp}|{sig}".encode()).decode()
 
 
 def read_token(token: str | None) -> dict | None:
@@ -74,14 +106,15 @@ def read_token(token: str | None) -> dict | None:
         return None
     try:
         uid, exp, sig = base64.urlsafe_b64decode(token.encode()).decode().split("|")
-        expired = int(exp) < time.time()
-    except (ValueError, UnicodeDecodeError):
-        return None
-    good = hmac.new(_secret(), f"{uid}|{exp}".encode(), hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(good, sig) or expired:
+        if int(exp) < time.time():
+            return None
+    except (ValueError, UnicodeError, TypeError):
         return None
     u = get_db().get("users", uid)
-    return u if u and u["active"] else None
+    if not u or not u["active"]:
+        return None
+    good = _sign(uid, exp, u.get("password_hash") or "")
+    return u if hmac.compare_digest(good.encode(), sig.encode()) else None
 
 
 def public_user(u: dict | None) -> dict | None:
@@ -158,7 +191,7 @@ def login(username: str, password: str) -> dict | None:
 
 # ---------------------------------------------------------------- phân quyền & nhật ký
 
-OPEN_PATHS = ("/api/health", "/api/auth/")
+OPEN_PATHS = ("/api/health", "/api/ping", "/api/auth/")
 ADMIN_ONLY = (re.compile(r"^/api/users(/|$)"), re.compile(r"^/api/audit$"))
 
 # Mục thứ ba (nếu có) = chỉ áp dụng cho phương thức đó; mẫu đầu tiên khớp thắng.
@@ -197,10 +230,40 @@ def list_audit(limit: int = 200) -> list[dict]:
     return get_db().all("audit", order=f"at DESC, rowid DESC LIMIT {min(max(int(limit), 1), 1000)}")
 
 
+_LOOPBACK = {"127.0.0.1", "localhost", "::1", "[::1]"}
+
+
+def _hostname(h: str) -> str:
+    try:
+        return (urlsplit("//" + h).hostname or "").lower()
+    except ValueError:
+        return ""
+
+
+def _foreign_request(request: Request) -> str | None:
+    """Chặn trang web lạ điều khiển app.
+    - Mọi yêu cầu ghi (POST/PUT/PATCH/DELETE) gửi từ trang của tên miền khác (Origin khác máy chủ) -> từ chối.
+    - App tắt đăng nhập và chỉ nghe ở máy này (bản Windows): chỉ nhận Host 127.0.0.1 / localhost (chống DNS rebinding).
+    """
+    host = _hostname(request.headers.get("host", ""))
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        origin = request.headers.get("origin")
+        if origin and origin != "null":
+            o = _hostname(urlsplit(origin).netloc)
+            if o != host and o not in _LOOPBACK:
+                return "Yêu cầu từ trang web khác bị chặn"
+    if not enabled() and str(get_settings().get("server", "host") or "") in _LOOPBACK and host and host not in _LOOPBACK:
+        return "App chỉ mở được bằng địa chỉ 127.0.0.1 hoặc localhost"
+    return None
+
+
 async def middleware(request: Request, call_next):
     path = request.url.path
     method = request.method
     user = None
+    bad = _foreign_request(request)
+    if bad:
+        return JSONResponse({"detail": bad}, status_code=403)
     if enabled() and path.startswith(("/api/", "/media/")) and not path.startswith(OPEN_PATHS):
         user = read_token(request.cookies.get(COOKIE))
         if not user:

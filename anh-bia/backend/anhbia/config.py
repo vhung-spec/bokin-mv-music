@@ -37,12 +37,19 @@ def _merge(base: dict, extra: dict) -> dict:
     return out
 
 
+class ConfigError(Exception):
+    pass
+
+
 class Settings:
     def __init__(self, path: str | None = None):
         self.path = Path(path or os.environ.get("ANHBIA_CONFIG") or APP_ROOT / "config.toml")
         raw: dict[str, Any] = {}
         if self.path.exists():
-            raw = tomllib.loads(self.path.read_text(encoding="utf-8"))
+            try:  # utf-8-sig: Notepad có thể lưu kèm BOM
+                raw = tomllib.loads(self.path.read_text(encoding="utf-8-sig"))
+            except tomllib.TOMLDecodeError as e:
+                raise ConfigError(f"Tệp cấu hình {self.path} viết sai: {e}") from e
         self.data = _merge(DEFAULTS, raw)
         p = Path(os.environ.get("ANHBIA_DATA_DIR") or self.data["server"]["data_dir"])
         self.data_dir = p if p.is_absolute() else APP_ROOT / p

@@ -50,6 +50,12 @@ function bgLuma(img: HTMLImageElement, d: Design, b: Box, backdrop: boolean, dim
 
 const kb = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(2)} MB` : `${Math.round(n / 1024)} KB`)
 
+const sameJson = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
+/** bản ghi mới từ máy chủ: giữ thiết kế đang sửa ở máy; mảng faces không đổi thì giữ nguyên (khỏi vẽ lại) */
+const mergeRec = (old: ThumbRecord | null, r: ThumbRecord): ThumbRecord =>
+  old ? { ...r, design: old.design, faces: sameJson(old.faces, r.faces) ? old.faces : r.faces } : r
+const stashKey = (id: string) => `anhbia-chua-luu:${id}`
+
 export default function ThumbEditor({ id }: { id: string }) {
   const toast = useToast()
   const auth = useAuth()
@@ -82,6 +88,8 @@ export default function ThumbEditor({ id }: { id: string }) {
   const fc = useRef<StaticCanvas | null>(null)
   const revRef = useRef(0)
   const saving = useRef<Promise<unknown>>(Promise.resolve())
+  const inflight = useRef(0)
+  const conflictRef = useRef(false)
   const bgFile = useRef<HTMLInputElement>(null)
   const ro = !auth.canEdit
 
@@ -106,7 +114,8 @@ export default function ThumbEditor({ id }: { id: string }) {
   }, [id])
 
   // ---------- tách nền ca sĩ: tải mặt nạ / nền mới, theo dõi khi máy chủ đang tách
-  const maskUrl = rec?.cutout?.status === 'done' ? rec.cutout.url ?? null : null
+  // đang tách lại (hoặc tách lại lỗi) thì máy chủ vẫn giữ mặt nạ cũ -> dùng tiếp, ca sĩ không biến mất khỏi ảnh
+  const maskUrl = rec?.cutout?.url ?? null
   useEffect(() => {
     let dead = false
     if (!maskUrl) setMask(null)
@@ -127,8 +136,21 @@ export default function ThumbEditor({ id }: { id: string }) {
   const cutStatus = rec?.cutout?.status
   useEffect(() => {
     if (cutStatus !== 'pending' && cutStatus !== 'running') return
+    let fails = 0, n = 0
     const iv = window.setInterval(() => {
-      thumbApi.get(id).then((r) => setRec((old) => (old ? { ...old, cutout: r.cutout } : old))).catch(() => {})
+      if (++n > 800) {  // ~20 phút: thôi theo dõi (tải lại trang để xem tiếp)
+        window.clearInterval(iv)
+        return
+      }
+      thumbApi.get(id).then((r) => {
+        fails = 0
+        setRec((old) => (old ? { ...old, cutout: r.cutout } : old))
+      }).catch((e: ApiError) => {
+        if (++fails >= 5 || e.status === 404) {
+          window.clearInterval(iv)
+          toast(`Không theo dõi được việc tách nền: ${e.message}`, 'error')
+        }
+      })
     }, 1500)
     return () => window.clearInterval(iv)
   }, [id, cutStatus])
@@ -149,10 +171,22 @@ export default function ThumbEditor({ id }: { id: string }) {
     const theme = suggestTheme(bg, side)
     setSuggest({ side, theme })
     const base = defaultDesign({ title: rec.hints?.title || rec.name, singer: rec.hints?.singer, composer: rec.hints?.composer, side, theme })
-    const d = rec.design ? migrate(rec.design, base) : base
+    let d = rec.design ? migrate(rec.design, base) : base
+    let restored = false
+    try {
+      const st = JSON.parse(sessionStorage.getItem(stashKey(id)) || 'null')
+      if (st && st.rev === rec.rev && Date.now() - st.at < 24 * 3600e3 && auth.canEdit) {
+        d = migrate(st.design, base)
+        restored = true
+      }
+    } catch {
+      /* bỏ qua */
+    }
+    sessionStorage.removeItem(stashKey(id))
     designRef.current = d
     setDesign(d)
-    if (!rec.design && auth.canEdit) save.call(d)
+    if ((!rec.design || restored) && auth.canEdit) save.call(d)
+    if (restored) toast('Đã khôi phục thay đổi chưa kịp lưu lần trước', 'ok')
   }, [rec, bg])
 
   // ---------- canvas
@@ -217,17 +251,56 @@ export default function ThumbEditor({ id }: { id: string }) {
 
   // ---------- lưu tự động (tuần tự, chống ghi đè)
   const doSave = useCallback((d: Design) => {
-    saving.current = saving.current.then(() => thumbApi.save(id, { design: d, base_rev: revRef.current })
+    if (conflictRef.current) return
+    inflight.current++
+    saving.current = saving.current.then(() => conflictRef.current ? null : thumbApi.save(id, { design: d, base_rev: revRef.current })
       .then((r) => {
         revRef.current = r.rev
-        setRec((old) => (old ? { ...r, design: old.design } : r))
+        setRec((old) => mergeRec(old, r))
       })
       .catch((e: ApiError) => {
-        if (e.status === 409) setConflict(true)
-        else toast(e.message, 'error')
+        if (e.status === 409) {
+          conflictRef.current = true
+          setConflict(true)
+          toast('Ảnh bìa vừa được người khác sửa — đã dừng tự lưu. Bấm "Tải lại" để xem bản mới.', 'error')
+        } else {
+          // hết phiên đăng nhập / mất mạng: giữ thiết kế trong tab, mở lại (sau khi đăng nhập) sẽ khôi phục
+          sessionStorage.setItem(stashKey(id), JSON.stringify({ design: d, rev: revRef.current, at: Date.now() }))
+          toast(`Chưa lưu được: ${e.message}`, 'error')
+        }
+      })
+      .finally(() => {
+        inflight.current--
       }))
   }, [id])
   const save = useDebounced<Design>(doSave, 800)
+  /** Việc làm tăng rev ở máy chủ (xuất, đổi nền...): chạy sau các lần lưu đang chờ; lần lưu sau chờ nó xong, dùng rev
+   *  mới -> không báo xung đột giả, không ghi đè thiết kế mới hơn. */
+  const serial = <T,>(fn: () => Promise<T>): Promise<T> => {
+    save.flush()
+    const p = saving.current.then(fn)
+    saving.current = p.catch(() => {})
+    return p
+  }
+  /** như serial, cho thao tác trả về bản ghi: nhận rev hiện tại, cập nhật rev ngay khi xong (trước lần lưu kế tiếp) */
+  const serialRec = (fn: (rev: number) => Promise<ThumbRecord>): Promise<ThumbRecord> => serial(async () => {
+    const r = await fn(revRef.current)
+    revRef.current = r.rev
+    return r
+  })
+  // đóng tab / tải lại khi còn thay đổi chưa lưu: hỏi lại
+  useEffect(() => {
+    const f = (e: BeforeUnloadEvent) => {
+      if (conflictRef.current) return
+      if (save.pending() || inflight.current > 0) {
+        save.flush()
+        e.preventDefault()
+        e.returnValue = ''
+      }
+    }
+    window.addEventListener('beforeunload', f)
+    return () => window.removeEventListener('beforeunload', f)
+  }, [save])
 
   const update = (fn: (d: Design) => Design) => {
     if (!designRef.current || ro) return
@@ -276,18 +349,14 @@ export default function ThumbEditor({ id }: { id: string }) {
   // ---------- thao tác
   const onRec = (r: ThumbRecord) => {
     revRef.current = r.rev
-    setRec((old) => (old ? { ...r, design: old.design } : r))
-  }
-  const settle = async () => {
-    save.flush()
-    await saving.current
+    setRec((old) => mergeRec(old, r))
   }
   const renameTo = async (name: string) => {
     if (!rec || !name.trim() || name === rec.name) return
     try {
       const r = await thumbApi.save(id, { name: name.trim() })
       revRef.current = r.rev
-      setRec((old) => (old ? { ...r, design: old.design } : r))
+      setRec((old) => mergeRec(old, r))
     } catch (e: any) {
       toast(e.message, 'error')
     }
@@ -295,10 +364,8 @@ export default function ThumbEditor({ id }: { id: string }) {
   const replaceBg = async (f: File) => {
     setBusy('bg')
     try {
-      await settle()
-      const r = await thumbApi.background(id, f)
-      revRef.current = r.rev
-      setRec((old) => (old ? { ...r, design: old.design } : r))
+      const r = await serialRec((rev) => thumbApi.background(id, f, rev))
+      setRec((old) => mergeRec(old, r))
       setBg(await loadImage(r.background.url))
       update((d) => ({ ...d, bg: { zoom: 1, x: 0, y: 0 } }))
       toast('Đã đổi ảnh nền', 'ok')
@@ -306,30 +373,40 @@ export default function ThumbEditor({ id }: { id: string }) {
       toast(e.message, 'error')
     } finally {
       setBusy('')
+      if (bgFile.current) bgFile.current.value = ''
     }
   }
   const doExport = async (themes?: ThemeId[]) => {
-    if (!fc.current || !designRef.current || !bg) return
+    if (!designRef.current || !bg || !fontsOk || !info) return
+    if (conflictRef.current) return toast('Ảnh bìa vừa được người khác sửa — bấm "Tải lại" trước khi xuất', 'error')
     if (issues.some((i) => i.level === 'error')) return toast(issues.find((i) => i.level === 'error')!.text, 'error')
-    save.flush()
     setBusy('export')
-    const cur = designRef.current
     try {
-      const list = themes ?? [cur.theme]
-      let last: string | null = null
-      const made: number[] = []
-      for (const t of list) {
-        const d = { ...cur, theme: t }
-        if (t !== cur.theme) renderDesign(fc.current, d, assets)
-        const blob = await exportJpeg(fc.current, size)
-        await saving.current
-        const r = await thumbApi.export(id, blob, d)
-        revRef.current = r.thumbnail.rev
-        setRec((old) => (old ? { ...r.thumbnail, design: old.design } : r.thumbnail))
-        last = r.version.download_url
-        made.push(r.version.n)
-      }
-      if (themes) renderDesign(fc.current, cur, assets)
+      // vẽ bản xuất trên khung riêng (không đụng khung đang xem); chờ các lần lưu dở xong, gửi kèm rev để không
+      // ghi đè thiết kế người khác vừa sửa
+      const { made, last, list } = await serial(async () => {
+        const cur = designRef.current!
+        const list = themes ?? [cur.theme]
+        const made: number[] = []
+        let last: string | null = null
+        const off = createCanvas(document.createElement('canvas'))
+        try {
+          for (const t of list) {
+            const d = { ...cur, theme: t }
+            renderDesign(off, d, assets)
+            const blob = await exportJpeg(off, size)
+            // "Xuất 3 tông màu": chỉ lưu thiết kế kèm từng phiên bản, thiết kế đang dùng giữ nguyên tông
+            const r = await thumbApi.export(id, blob, d, revRef.current, !!themes)
+            revRef.current = r.thumbnail.rev
+            setRec((old) => mergeRec(old, r.thumbnail))
+            last = r.version.download_url
+            made.push(r.version.n)
+          }
+        } finally {
+          off.dispose()
+        }
+        return { made, last, list }
+      })
       toast(made.length > 1 ? `Đã xuất v${made[0]}–v${made[made.length - 1]} (${list.map((t) => THEMES[t].label).join(', ')})` : `Đã xuất v${made[0]}`, 'ok')
       if (last && made.length === 1) {
         const a = document.createElement('a')
@@ -340,6 +417,10 @@ export default function ThumbEditor({ id }: { id: string }) {
         a.remove()
       }
     } catch (e: any) {
+      if (e?.status === 409) {
+        conflictRef.current = true
+        setConflict(true)
+      }
       toast(e.message, 'error')
     } finally {
       setBusy('')
@@ -348,6 +429,7 @@ export default function ThumbEditor({ id }: { id: string }) {
   const duplicate = async () => {
     save.flush()
     await saving.current
+    if (conflictRef.current) return toast('Ảnh bìa vừa được người khác sửa — bấm "Tải lại" trước', 'error')
     try {
       const r = await thumbApi.duplicate(id)
       window.location.hash = `#/sua/${r.id}`
@@ -361,7 +443,7 @@ export default function ThumbEditor({ id }: { id: string }) {
     try {
       const r = await thumbApi.setYoutube(id, ytVideo.trim())
       toast(r.message, 'ok')
-      thumbApi.get(id).then((x) => setRec((old) => (old ? { ...x, design: old.design } : x)))
+      thumbApi.get(id).then((x) => setRec((old) => mergeRec(old, x))).catch(() => {})
     } catch (e: any) {
       toast(e.message, 'error')
     } finally {
@@ -386,7 +468,7 @@ export default function ThumbEditor({ id }: { id: string }) {
         <span className="grow" />
         {conflict && <span className="error small">Ảnh bìa vừa được người khác sửa. <button onClick={() => window.location.reload()}>Tải lại</button></span>}
         {!ro && <button className="ghost" onClick={duplicate} title="Tạo bản sao để làm biến thể khác">Nhân bản</button>}
-        {!ro && <button className="primary" disabled={!!busy || !d} onClick={() => doExport()}>{busy === 'export' ? 'Đang xuất…' : `Xuất JPG ${size}×${size === 1920 ? 1080 : 720}`}</button>}
+        {!ro && <button className="primary" disabled={!!busy || !d || !fontsOk || !info || conflict} onClick={() => doExport()}>{busy === 'export' ? 'Đang xuất…' : `Xuất JPG ${size}×${size === 1920 ? 1080 : 720}`}</button>}
         <UserMenu compact />
       </header>
 
@@ -394,8 +476,8 @@ export default function ThumbEditor({ id }: { id: string }) {
         <section className="thumb-stage">
           <div className="stage-tools">
             <div className="seg">
-              <button className={mode === 'text' ? 'on' : ''} onClick={() => setMode('text')} title="Kéo trên ảnh để dời cả khối chữ">✥ Dời khối chữ</button>
-              <button className={mode === 'bg' ? 'on' : ''} onClick={() => setMode('bg')} title="Kéo trên ảnh để chọn phần ảnh nền (cần phóng > 100%)">🖼 Dời ảnh nền</button>
+              <button aria-pressed={mode === 'text'} className={mode === 'text' ? 'on' : ''} onClick={() => setMode('text')} title="Kéo trên ảnh để dời cả khối chữ">✥ Dời khối chữ</button>
+              <button aria-pressed={mode === 'bg'} className={mode === 'bg' ? 'on' : ''} onClick={() => setMode('bg')} title="Kéo trên ảnh để chọn phần ảnh nền (cần phóng > 100%)">🖼 Dời ảnh nền</button>
             </div>
             <label className="inline small">Phóng ảnh nền
               <input type="range" min={1} max={3} step={0.01} value={d?.bg.zoom ?? 1} disabled={ro}
@@ -458,8 +540,8 @@ export default function ThumbEditor({ id }: { id: string }) {
                 <div className="row">
                   <span className="lbl">Chữ bên</span>
                   <div className="seg">
-                    <button className={d.side === 'left' ? 'on' : ''} onClick={() => update((x) => ({ ...x, side: 'left', offset: { x: 0, y: 0 } }))}>Trái</button>
-                    <button className={d.side === 'right' ? 'on' : ''} onClick={() => update((x) => ({ ...x, side: 'right', offset: { x: 0, y: 0 } }))}>Phải</button>
+                    <button aria-pressed={d.side === 'left'} className={d.side === 'left' ? 'on' : ''} onClick={() => update((x) => ({ ...x, side: 'left', offset: { x: 0, y: 0 } }))}>Trái</button>
+                    <button aria-pressed={d.side === 'right'} className={d.side === 'right' ? 'on' : ''} onClick={() => update((x) => ({ ...x, side: 'right', offset: { x: 0, y: 0 } }))}>Phải</button>
                   </div>
                   {suggest && rec?.faces.length ? <span className="muted small">gợi ý: {suggest.side === 'right' ? 'phải' : 'trái'} (mặt ca sĩ bên {suggest.side === 'right' ? 'trái' : 'phải'})</span> : null}
                 </div>
@@ -489,8 +571,11 @@ export default function ThumbEditor({ id }: { id: string }) {
                           const txt = e.clipboardData.getData('text')
                           if (!txt.includes('\n')) return
                           e.preventDefault()
-                          const cur = d.fields.tracks.filter((t) => t.trim())
-                          setField('tracks', [...cur, ...parseTracks(txt.normalize('NFC'))])
+                          // dán nhiều dòng: thay đúng phần đang bôi đen (Ctrl+A rồi dán = thay cả danh sách)
+                          const el = e.currentTarget, v = el.value
+                          const before = v.slice(0, el.selectionStart).split('\n').filter((t) => t.trim())
+                          const after = v.slice(el.selectionEnd).split('\n').filter((t) => t.trim())
+                          setField('tracks', [...before, ...parseTracks(txt.normalize('NFC')), ...after])
                         }} />
                     </label>
                     <div className="row">
@@ -526,7 +611,7 @@ export default function ThumbEditor({ id }: { id: string }) {
                 <datalist id="thumb-composers">{catalog?.composers.map((s) => <option key={s} value={s} />)}</datalist>
               </div>
 
-              {rec && <PersonCard rec={rec} d={d} seg={seg} update={update} onRec={onRec} settle={settle}
+              {rec && <PersonCard rec={rec} d={d} seg={seg} update={update} onRec={onRec} serialRec={serialRec}
                 onCut={(r) => setRec((old) => (old ? { ...old, cutout: r.cutout } : old))} />}
 
               <div className="card">
@@ -564,8 +649,8 @@ export default function ThumbEditor({ id }: { id: string }) {
                 <>
                   <div className="row">
                     <div className="seg">
-                      <button className={size === 1920 ? 'on' : ''} onClick={() => setSize(1920)}>1920×1080</button>
-                      <button className={size === 1280 ? 'on' : ''} onClick={() => setSize(1280)}>1280×720</button>
+                      <button aria-pressed={size === 1920} className={size === 1920 ? 'on' : ''} onClick={() => setSize(1920)}>1920×1080</button>
+                      <button aria-pressed={size === 1280} className={size === 1280 ? 'on' : ''} onClick={() => setSize(1280)}>1280×720</button>
                     </div>
                     <button className="primary" disabled={!!busy} onClick={() => doExport()}>{busy === 'export' ? 'Đang xuất…' : 'Xuất JPG'}</button>
                   </div>

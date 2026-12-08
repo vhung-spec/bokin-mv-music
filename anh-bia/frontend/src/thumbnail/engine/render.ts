@@ -314,7 +314,7 @@ function stack(c: Ctx, box: Box, items: Item[], valign: 'center' | 'top', maxH: 
 }
 
 function trackList(c: Ctx, area: Box): { size: number; cols: number } | null {
-  const tracks = c.d.fields.tracks.map((t) => upper(t)).filter(Boolean)
+  const tracks = c.d.fields.tracks.map((t) => upper(t.trim())).filter(Boolean)
   if (!tracks.length || area.h < 40) return null
   const n = tracks.length
   const cols = c.d.fields.columns === 'auto' ? (n <= 12 ? 1 : 2) : c.d.fields.columns

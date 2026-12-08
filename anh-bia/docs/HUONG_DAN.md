@@ -85,6 +85,11 @@ cho nhân viên.
 
 ![Album, danh sách 2 cột](anh/cong_cu_album.jpg)
 
+**Tự lưu & hai người cùng sửa.** Mọi thay đổi tự lưu sau chưa tới 1 giây; đóng tab khi chưa lưu xong thì trình duyệt hỏi
+lại. Nếu người khác vừa sửa cùng ảnh bìa, app báo *"Ảnh bìa vừa được người khác sửa"*, ngừng tự lưu và khóa nút Xuất để
+không ghi đè bản của họ: bấm **Tải lại** để xem bản mới rồi sửa tiếp. Hết phiên đăng nhập giữa chừng: đăng nhập lại, mở
+ảnh bìa là app khôi phục thay đổi chưa kịp lưu.
+
 ## Việc của quản trị
 
 - **Logo kênh** (trang chủ app): tải logo PNG nền trong suốt, rộng từ 400 px. App đang dùng logo tách từ ảnh bìa cũ, độ
@@ -105,5 +110,6 @@ cho nhân viên.
 2. Mở **Ảnh bìa YouTube** ở menu Start hoặc Desktop: app mở trong cửa sổ riêng, không cần đăng nhập.
 3. Lần đầu bấm tách nền ca sĩ, app tự tải model (~171 MB, cần mạng) — đợi khoảng một phút.
 4. Muốn dùng ✨ Claude: dán khóa Claude API vào thẻ Claude → **Lưu khóa** (một lần).
-5. Đóng cửa sổ app là tắt app. Ảnh, thiết kế, bản xuất nằm ở `%LOCALAPPDATA%\AnhBia` (bấm **Mở thư mục dữ liệu** ở cửa sổ
-   nhỏ *"đang chạy"*). Gỡ app không xóa dữ liệu.
+5. Đóng cửa sổ app thì app vẫn chạy ngầm (mở lại bằng lối tắt là thấy ngay); muốn tắt hẳn bấm **Thoát** ở cửa sổ nhỏ
+   *"Ảnh bìa YouTube"* dưới thanh tác vụ — không làm gì thì 15 phút sau app tự tắt. Ảnh, thiết kế, bản xuất nằm ở
+   `%LOCALAPPDATA%\AnhBia` (bấm **Mở thư mục dữ liệu** ở cửa sổ nhỏ). Gỡ app không xóa dữ liệu.

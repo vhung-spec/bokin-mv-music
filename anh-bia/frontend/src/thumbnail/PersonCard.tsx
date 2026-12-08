@@ -14,13 +14,13 @@ interface Props {
   update: (fn: (d: Design) => Design) => void
   /** bản ghi mới từ máy chủ (đổi nền mới tăng rev) */
   onRec: (r: ThumbRecord) => void
-  /** chờ lưu thiết kế đang dở trước khi ghi lên máy chủ (tránh báo xung đột) */
-  settle: () => Promise<unknown>
+  /** chạy sau các lần lưu thiết kế đang dở, gửi kèm rev hiện tại (tránh báo xung đột giả / ghi đè) */
+  serialRec: (fn: (rev: number) => Promise<ThumbRecord>) => Promise<ThumbRecord>
   /** chỉ cập nhật trạng thái tách nền (tách nền không đổi rev) */
   onCut: (r: ThumbRecord) => void
 }
 
-export default function PersonCard({ rec, d, seg, update, onRec, settle, onCut }: Props) {
+export default function PersonCard({ rec, d, seg, update, onRec, serialRec, onCut }: Props) {
   const toast = useToast()
   const [busy, setBusy] = useState('')
   const file = useRef<HTMLInputElement>(null)
@@ -43,8 +43,7 @@ export default function PersonCard({ rec, d, seg, update, onRec, settle, onCut }
   const upload = async (f: File) => {
     setBusy('bd')
     try {
-      await settle()
-      onRec(await thumbApi.backdrop(rec.id, f))
+      onRec(await serialRec((rev) => thumbApi.backdrop(rec.id, f, rev)))
       set('swap', true)
       toast('Đã tải nền mới — ca sĩ được ghép lên nền này', 'ok')
     } catch (e: any) {
@@ -57,8 +56,7 @@ export default function PersonCard({ rec, d, seg, update, onRec, settle, onCut }
   const remove = async () => {
     setBusy('bd')
     try {
-      await settle()
-      onRec(await thumbApi.removeBackdrop(rec.id))
+      onRec(await serialRec((rev) => thumbApi.removeBackdrop(rec.id, rev)))
       set('swap', false)
     } catch (e: any) {
       toast(e.message, 'error')

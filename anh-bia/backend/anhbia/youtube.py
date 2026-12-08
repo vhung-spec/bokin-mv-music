@@ -44,7 +44,10 @@ def access_token() -> str:
         raise ProviderError(f"Không kết nối được máy chủ đăng nhập Google: {e}") from e
     if r.status_code != 200:
         raise ProviderError(f"Không lấy được quyền YouTube ({r.status_code}): {r.text[:200]}")
-    return r.json()["access_token"]
+    try:
+        return str(r.json()["access_token"])
+    except (ValueError, KeyError, TypeError) as e:
+        raise ProviderError("Máy chủ đăng nhập Google trả về dữ liệu lạ (không có access_token)") from e
 
 
 def set_thumbnail(video_id: str, jpeg: bytes) -> None:

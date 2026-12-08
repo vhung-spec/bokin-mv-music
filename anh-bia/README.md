@@ -7,7 +7,8 @@ máy chủ): chữ nằm sau ca sĩ, làm tối riêng nền giữ ca sĩ sáng,
 đè người chính xác từng điểm ảnh.
 
 App này **tách riêng khỏi BOKIN MV Studio** (cùng repo cho tiện, nhưng không dùng chung mã, dữ liệu, tài khoản hay cổng).
-Có thể chuyển thư mục `anh-bia/` sang repo khác mà không phải sửa gì.
+Có thể chuyển thư mục `anh-bia/` sang repo khác; khi đó chép theo hai workflow `.github/workflows/anh-bia-windows.yml` và
+phần `anh-bia-*` của `ci.yml` (đang ghi đường dẫn `anh-bia/`).
 
 - Hướng dẫn nhân viên: [`docs/HUONG_DAN.md`](docs/HUONG_DAN.md)
 - Kế hoạch, phân tích kênh mẫu, lựa chọn font / thư viện: [`docs/KE_HOACH.md`](docs/KE_HOACH.md)
@@ -27,17 +28,24 @@ và **chạy thử ngay trên máy Windows** trước khi cho tải:
    tệp .zip: giải nén ra trước.
 3. Bộ cài **không cần quyền quản trị**, cài vào `%LOCALAPPDATA%\Programs\AnhBia`, tạo lối tắt ở menu Start (và ngoài Desktop
    nếu chọn). Windows có thể hiện *"Windows protected your PC"* vì tệp chưa ký số: bấm **More info → Run anyway**.
-4. Mở **Ảnh bìa YouTube**: app chạy trong cửa sổ riêng (Microsoft Edge chế độ app, có sẵn trên Windows 10/11), kèm cửa sổ nhỏ
-   *"đang chạy"* thu nhỏ ở thanh tác vụ (Mở app / Mở thư mục dữ liệu / Thoát). Đóng cửa sổ app là thoát hẳn.
+4. Mở **Ảnh bìa YouTube**: hiện ngay cửa sổ nhỏ *"đang khởi động…"* (lần đầu có thể mất tới nửa phút), rồi app mở trong
+   cửa sổ riêng (Microsoft Edge chế độ app, có sẵn trên Windows 10/11); cửa sổ nhỏ thu xuống thanh tác vụ (Mở app / Mở thư
+   mục dữ liệu / Thoát). Đóng cửa sổ app thì app vẫn chạy ngầm: bấm lại lối tắt (hoặc **Mở app**) là mở lại ngay; không
+   còn cửa sổ app nào 15 phút thì tự tắt; bấm **Thoát** để tắt ngay. Chỉ chạy một bản một lúc.
 
 - Không cần đăng nhập (chỉ máy này mở được app). **Lần tách nền đầu tiên tự tải model ~171 MB** (cần Internet, một lần).
 - **Khóa Claude**: mở thẻ **✨ Claude đề xuất** → dán khóa `sk-ant-...` → **Lưu khóa** (lưu trong thư mục dữ liệu của máy,
   không gửi đi đâu ngoài Anthropic). Đổi / xóa khóa ngay ở thẻ đó.
 - Dữ liệu, cấu hình `config.toml`, model, nhật ký `anhbia.log`: `%LOCALAPPDATA%\AnhBia` (gỡ app không xóa thư mục này;
-  sao lưu = chép thư mục). Cập nhật bản mới: chạy bộ cài mới đè lên, dữ liệu giữ nguyên.
-- Cho cả phòng dùng chung từ máy này qua mạng LAN: sửa `config.toml` ở thư mục dữ liệu: `host = "0.0.0.0"` và
-  `[auth] enabled = true`, thoát app mở lại, máy khác mở `http://<ip-máy-này>:8010` (lần đầu tạo tài khoản quản trị;
-  Windows hỏi mở tường lửa thì cho phép). Dùng lâu dài cho nhiều người thì nên chạy bằng Docker trên máy chủ (dưới).
+  sao lưu = chép thư mục). Cập nhật bản mới: **Thoát** app rồi chạy bộ cài mới đè lên (bộ cài nhắc nếu app đang mở), dữ
+  liệu giữ nguyên. Máy không ra Internet: chép tệp model `isnet-general-use.onnx` (tải ở máy khác, xem *Tách nền* dưới)
+  vào `%LOCALAPPDATA%\AnhBia\data\models\`.
+- `config.toml` sửa sai cú pháp: app báo dòng lỗi khi mở; xóa tệp để app tạo lại cấu hình mặc định.
+- Cho cả phòng dùng chung từ máy này qua mạng LAN: sửa `config.toml` ở thư mục dữ liệu: `host = "0.0.0.0"` **và**
+  `[auth] enabled = true` (app không chịu chạy nếu mở ra mạng mà tắt đăng nhập), thoát app mở lại, máy khác mở
+  `http://<ip-máy-này>:8010` (lần đầu tạo tài khoản quản trị). Windows sẽ hỏi mở tường lửa: cần **quyền quản trị** để cho
+  phép, và mạng phải đặt là *Private* (mạng *Public* bị chặn). Dùng lâu dài cho nhiều người thì nên chạy bằng Docker trên
+  máy chủ (dưới).
 - Tự đóng gói trên máy Windows: Python 3.12, trong `anh-bia/` chạy `pip install -r backend/requirements.txt pyinstaller`,
   `python desktop/make_icon.py`, `pyinstaller --noconfirm desktop/anhbia.spec` → `dist/AnhBia/AnhBia.exe`; bộ cài:
   Inno Setup 6, `iscc desktop/installer.iss`. Kiểm thử: `python desktop/smoke_test.py dist/AnhBia/AnhBia.exe <ảnh.jpg>`.
@@ -74,7 +82,7 @@ Dữ liệu (SQLite, ảnh nền, mặt nạ tách nền, bản xuất, logo, da
 ## Claude đề xuất
 
 - Khóa (tạo ở console.anthropic.com → API Keys): biến môi trường **`ANTHROPIC_API_KEY`** trên máy chủ, hoặc quản trị dán
-  khóa ngay trong thẻ **✨ Claude đề xuất** (lưu ở `data/claude_api_key.txt`, quyền 600; biến môi trường được ưu tiên). Chỉ
+  khóa ngay trong thẻ **✨ Claude đề xuất** (lưu ở `data/claude_api_key.txt`, chỉ tài khoản chạy app đọc được; biến môi trường được ưu tiên). Chỉ
   máy chủ đọc khóa; trình duyệt của nhân viên không bao giờ thấy khóa. Chưa đặt khóa thì thẻ Claude báo *Chưa cấu hình*, mọi chức năng
   khác vẫn chạy.
 - Cấu hình ở mục `[claude]` của `config.toml`: model (mặc định `claude-opus-5-5`), `effort` (`low` nhanh / rẻ hơn, `high`

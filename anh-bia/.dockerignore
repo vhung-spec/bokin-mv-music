@@ -1,0 +1,10 @@
+# không gửi dữ liệu, khóa, cấu hình, bản đóng gói vào bối cảnh build Docker
+data/
+.env
+config.toml
+dist/
+build/
+frontend/node_modules/
+backend/.venv/
+**/__pycache__/
+desktop/anhbia.ico

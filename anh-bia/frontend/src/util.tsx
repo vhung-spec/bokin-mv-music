@@ -21,7 +21,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div className="toasts">
+      <div className="toasts" role="status" aria-live="polite">
         {items.map((t) => (
           <div key={t.id} className={`toast ${t.kind}`} onClick={() => setItems((x) => x.filter((y) => y.id !== t.id))}>
             {t.text}
@@ -56,18 +56,24 @@ export function useDebounced<T>(fn: (v: T) => void, ms = 600) {
     },
     [ms],
   )
+  const pending = useCallback(() => t.current !== null, [])
   useEffect(() => () => flush(), [flush])
-  return { call, flush }
+  return { call, flush, pending }
 }
 
-export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+/** dirty: đang có thay đổi chưa lưu -> Esc / bấm ra ngoài hỏi lại trước khi đóng */
+export function Modal({ title, onClose, children, wide, dirty }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean; dirty?: boolean }) {
+  const ask = useCallback(() => {
+    if (!dirty || window.confirm('Đóng mà không lưu thay đổi?')) onClose()
+  }, [dirty, onClose])
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    // Esc khi đang gõ dấu (bộ gõ tiếng Việt) chỉ hủy chữ đang gõ, không đóng hộp
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && !e.isComposing && ask()
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
-  }, [onClose])
+  }, [ask])
   return (
-    <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && ask()}>
       <div className={`modal ${wide ? 'wide' : ''}`}>
         <div className="modal-head">
           <h3>{title}</h3>

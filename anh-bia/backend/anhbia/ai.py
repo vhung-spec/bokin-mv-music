@@ -142,17 +142,11 @@ def save_key(key: str | None) -> dict:
     p = _key_file()
     k = (key or "").strip()
     if not k:
-        p.unlink(missing_ok=True)
+        storage.remove_file(p)
         return status()
     if not k.startswith("sk-ant-") or len(k) > 300 or any(c.isspace() for c in k):
         raise BadRequest("Khóa Claude API phải bắt đầu bằng sk-ant- (lấy ở console.anthropic.com → API Keys)")
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(k, encoding="utf-8")
-    try:
-        os.chmod(tmp, 0o600)
-    except OSError:
-        pass
-    os.replace(tmp, p)
+    storage.write_atomic(p, k, mode=0o600)
     return status()
 
 

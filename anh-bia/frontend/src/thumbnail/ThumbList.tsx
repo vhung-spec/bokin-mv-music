@@ -41,6 +41,9 @@ export default function ThumbList() {
   }
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
+      // dán vào ô chữ (tên bài, danh mục...) là dán chữ; hộp thoại đang mở thì không tạo ảnh bìa
+      const el = e.target as HTMLElement | null
+      if (el?.closest('input, textarea, [contenteditable="true"], .modal-bg')) return
       const it = Array.from(e.clipboardData?.items ?? []).find((i) => i.type.startsWith('image/'))
       const f = it?.getAsFile()
       if (f) {
@@ -164,7 +167,7 @@ function LogoModal({ onClose }: { onClose: () => void }) {
       <div className="row">
         <button className="primary" onClick={() => ref.current?.click()}>Tải logo PNG…</button>
         <input ref={ref} type="file" accept="image/png,image/webp,image/jpeg" hidden onChange={(e) => e.target.files?.[0] && up(e.target.files[0])} />
-        {url && <button className="ghost" onClick={async () => setUrl((await thumbApi.resetLogo()).logo_url)}>Về logo mặc định</button>}
+        {url && <button className="ghost" onClick={() => thumbApi.resetLogo().then((b) => setUrl(b.logo_url)).catch((e) => toast(e.message, 'error'))}>Về logo mặc định</button>}
       </div>
     </Modal>
   )
@@ -173,11 +176,16 @@ function LogoModal({ onClose }: { onClose: () => void }) {
 function CatalogModal({ onClose }: { onClose: () => void }) {
   const toast = useToast()
   const [c, setC] = useState<{ songs: string; singers: string; composers: string } | null>(null)
+  const [orig, setOrig] = useState('')
   useEffect(() => {
-    thumbApi.catalog().then((x) => setC({
-      songs: x.songs.map((s) => (s.composer ? `${s.title} | ${s.composer}` : s.title)).join('\n'),
-      singers: x.singers.join('\n'), composers: x.composers.join('\n'),
-    })).catch((e) => toast(e.message, 'error'))
+    thumbApi.catalog().then((x) => {
+      const v = {
+        songs: x.songs.map((s) => (s.composer ? `${s.title} | ${s.composer}` : s.title)).join('\n'),
+        singers: x.singers.join('\n'), composers: x.composers.join('\n'),
+      }
+      setC(v)
+      setOrig(JSON.stringify(v))
+    }).catch((e) => toast(e.message, 'error'))
   }, [])
   const lines = (s: string) => s.normalize('NFC').split('\n').map((l) => l.trim()).filter(Boolean)
   const save = async () => {
@@ -199,7 +207,7 @@ function CatalogModal({ onClose }: { onClose: () => void }) {
     }
   }
   return (
-    <Modal title="Danh mục chuẩn chính tả" onClose={onClose} wide>
+    <Modal title="Danh mục chuẩn chính tả" onClose={onClose} wide dirty={!!c && JSON.stringify(c) !== orig}>
       <p className="muted small">Công cụ dùng danh mục này để gợi ý khi gõ và cảnh báo tên sai dấu (vd. "Mua chieu" → "Mưa Chiều").</p>
       {!c ? <p className="muted">Đang tải…</p> : (
         <div className="catalog-grid">

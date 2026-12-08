@@ -150,6 +150,8 @@ def ensure_model(name: str, c: dict | None = None, progress=None) -> Path:
         if dst.is_file():
             return dst
         dst.parent.mkdir(parents=True, exist_ok=True)
+        for stale in dst.parent.glob(dst.name + ".*.part"):  # lần tải trước bị ngắt giữa chừng (tắt app)
+            storage.remove_file(stale, quiet=True)
         tmp = dst.with_name(dst.name + f".{os.getpid()}.part")
         url = str(c["base_url"]).rstrip("/") + "/" + m["file"]
         log.info("Tải model tách nền %s (~%d MB) từ %s", name, m["mb"], url)
@@ -304,14 +306,14 @@ def schedule(tid: str, keep: bool = False) -> dict:
     except SegmentError as e:
         raise BadRequest(str(e)) from e
     job = new_id("seg")
+    if not keep:  # mặt nạ cũ không còn khớp ảnh nền (Windows: tệp đang mở thì bỏ qua, mặt nạ mới sẽ ghi đè)
+        storage.remove_file(_mask_file(tid), quiet=True)
     db = get_db()
     with db.lock:
         t = _row(tid)
         old = t.get("cutout") or {}
         kept = {k: old[k] for k in ("path", "width", "height", "bbox", "area", "grid") if keep and k in old}
         db.update("thumbnails", tid, {"cutout": {**kept, "status": "pending", "job": job, "model": name, "at": now()}})
-    if not keep:
-        _mask_file(tid).unlink(missing_ok=True)
     _Q.put((tid, job))
     start()
     return _row(tid)
@@ -324,7 +326,7 @@ def background_changed(tid: str) -> None:
         schedule(tid)
         return
     get_db().update("thumbnails", tid, {"cutout": {}})
-    _mask_file(tid).unlink(missing_ok=True)
+    storage.remove_file(_mask_file(tid), quiet=True)
 
 
 def new_thumbnail(tid: str) -> None:
@@ -365,7 +367,7 @@ def run_job(tid: str, job: str) -> None:
             cur = (db.get("thumbnails", tid) or {}).get("cutout") or {}
             if cur.get("job") != job:
                 return
-            os.replace(staging, _mask_file(tid))
+            storage.replace_file(staging, _mask_file(tid))
             _set(tid, job, {"status": "done", "path": storage.rel(_mask_file(tid)), "width": size[0],
                             "height": size[1], **stats, "seconds": round(time.time() - t0, 1), "error": None,
                             "model": cfg()["model"], "at": now()})
@@ -375,7 +377,7 @@ def run_job(tid: str, job: str) -> None:
         log.warning("Tách nền %s lỗi: %s", tid, msg, exc_info=not isinstance(e, SegmentError))
         _set(tid, job, {"status": "error", "error": msg, "seconds": round(time.time() - t0, 1)})
     finally:
-        staging.unlink(missing_ok=True)
+        storage.remove_file(staging, quiet=True)
 
 
 # ------------------------------------------------------------------ luồng nền

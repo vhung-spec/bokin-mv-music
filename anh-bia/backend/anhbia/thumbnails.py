@@ -36,6 +36,7 @@ log = logging.getLogger("anhbia.thumbnails")
 
 MIN_W, MIN_H = 640, 360            # YouTube: rộng ≥ 640
 MAX_BG_WIDTH = 3840                # ảnh nền rộng hơn thì thu nhỏ (giữ tỉ lệ)
+MAX_PIXELS = 40_000_000            # sau khi giải mã thu nhỏ JPEG; PNG / WebP lớn hơn thì từ chối (tránh ngốn vài GB RAM)
 MAX_EXPORT_BYTES = 2 * 1024 * 1024  # YouTube nhận ≤ 2 MB với mọi cách tải lên
 MAX_DESIGN_BYTES = 300 * 1024
 MAX_HINT = 120
@@ -74,6 +75,12 @@ def normalize_background(data: bytes, dst: Path) -> tuple[int, int]:
         with Image.open(io.BytesIO(data)) as src:
             if src.format not in ("JPEG", "PNG", "WEBP", "MPO"):
                 raise BadRequest("Ảnh nền phải là JPG, PNG hoặc WebP")
+            w0, h0 = src.size
+            if src.format in ("JPEG", "MPO"):
+                # JPEG lớn (điện thoại 50–200 MP): giải mã thẳng ở 1/2, 1/4, 1/8 cỡ, vẫn đủ rộng 3840 -> ít RAM
+                src.draft("RGB", (min(w0, MAX_BG_WIDTH), min(h0, -(-MAX_BG_WIDTH * h0 // max(w0, 1)))))
+            if src.size[0] * src.size[1] > MAX_PIXELS:
+                raise BadRequest(f"Ảnh quá lớn ({w0}×{h0}): tối đa khoảng {MAX_PIXELS // 1_000_000} triệu điểm ảnh")
             im = ImageOps.exif_transpose(src)
             im.load()
     except BadRequest:
@@ -85,6 +92,13 @@ def normalize_background(data: bytes, dst: Path) -> tuple[int, int]:
     w, h = im.size
     if w < MIN_W or h < MIN_H:
         raise BadRequest(f"Ảnh nền quá nhỏ (tối thiểu {MIN_W}×{MIN_H})")
+    if max(w, h) > 4 * min(w, h):
+        raise BadRequest(f"Ảnh nền quá dài / quá cao ({w}×{h}); cần ảnh ngang gần khung 16:9")
+    if im.mode in ("I", "F") or im.mode.startswith("I;16"):  # PNG 16 bit: co về 8 bit (convert thẳng sẽ cháy trắng)
+        import numpy as np
+        a = np.asarray(im, dtype=np.float32)
+        top = 65535.0 if a.max() > 255 else 255.0
+        im = Image.fromarray(np.clip(a * (255.0 / top), 0, 255).astype(np.uint8), "L")
     if im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info):
         rgba = im.convert("RGBA")
         im = Image.new("RGB", rgba.size, (0, 0, 0))
@@ -98,7 +112,7 @@ def normalize_background(data: bytes, dst: Path) -> tuple[int, int]:
     os.close(fd)
     try:
         im.save(tmp, "JPEG", quality=95)
-        os.replace(tmp, dst)
+        storage.replace_file(tmp, dst)
     finally:
         Path(tmp).unlink(missing_ok=True)
     return im.size
@@ -118,8 +132,12 @@ def _cascade(name: str):
     import cv2
     c = _CASCADES.get(name)
     if c is None:
-        c = cv2.CascadeClassifier(str(Path(cv2.data.haarcascades) / name))
-        if c.empty():
+        # đọc XML bằng Python rồi nạp từ bộ nhớ: OpenCV trên Windows không mở được đường dẫn có dấu
+        # (app cài trong C:\Users\<tên có dấu>\AppData\...)
+        xml = (Path(cv2.data.haarcascades) / name).read_text(encoding="utf-8")
+        fs = cv2.FileStorage(xml, cv2.FILE_STORAGE_READ | cv2.FILE_STORAGE_MEMORY)
+        c = cv2.CascadeClassifier()
+        if not c.read(fs.getFirstTopLevelNode()) or c.empty():
             raise RuntimeError(f"Không nạp được {name}")
         _CASCADES[name] = c
     return c
@@ -350,7 +368,10 @@ def create(data: bytes, filename: str | None, name: str | None, singer: str | No
         shutil.rmtree(d, ignore_errors=True)
         raise
     _insert(tid, _clean(name) or _name_from_file(filename), size, detect_faces(d / "background.jpg"), hints, None, user)
-    segment.new_thumbnail(tid)  # tách nền ca sĩ ở luồng nền (nếu bật tự động)
+    try:
+        segment.new_thumbnail(tid)  # tách nền ca sĩ ở luồng nền (nếu bật tự động)
+    except Exception:  # noqa: BLE001 - ảnh bìa đã tạo xong; tách nền không xếp được thì ghi nhật ký
+        log.exception("Không xếp được việc tách nền cho %s", tid)
     return get_row(tid)
 
 
@@ -381,7 +402,12 @@ def update(tid: str, patch: dict) -> dict:
         return get_row(tid)
 
 
-def replace_background(tid: str, data: bytes) -> dict:
+def _check_rev(t: dict, base_rev: int | None) -> None:
+    if base_rev is not None and base_rev != (t["rev"] or 0):
+        raise Conflict("Ảnh bìa vừa được người khác sửa — tải lại để xem bản mới")
+
+
+def replace_background(tid: str, data: bytes, base_rev: int | None = None) -> dict:
     get_row(tid)
     d = thumbs_dir(tid)
     staging = d / f"background.{new_id('new')}.jpg"  # tên riêng: hai lần đổi nền cùng lúc không giẫm nhau
@@ -391,17 +417,21 @@ def replace_background(tid: str, data: bytes) -> dict:
         db = get_db()
         with db.lock:
             t = get_row(tid)
-            os.replace(staging, d / "background.jpg")
+            _check_rev(t, base_rev)
+            storage.replace_file(staging, d / "background.jpg")
             db.update("thumbnails", tid, {"background": storage.rel(d / "background.jpg"), "bg_width": size[0],
                                           "bg_height": size[1], "faces": faces, "rev": (t["rev"] or 0) + 1,
                                           "updated_at": now()})
     finally:
-        staging.unlink(missing_ok=True)
-    segment.background_changed(tid)
+        storage.remove_file(staging, quiet=True)
+    try:
+        segment.background_changed(tid)
+    except Exception:  # noqa: BLE001 - ảnh nền đã đổi xong; tách nền lỗi thì ghi nhật ký, bấm "Tách lại" sau
+        log.exception("Không xếp được việc tách nền cho %s", tid)
     return get_row(tid)
 
 
-def set_backdrop(tid: str, data: bytes) -> dict:
+def set_backdrop(tid: str, data: bytes, base_rev: int | None = None) -> dict:
     """"Nền mới" để ghép ca sĩ (đã tách nền) lên: chuẩn hóa như ảnh nền. Tăng rev (thiết kế đang dùng có thể đổi)."""
     get_row(tid)
     d = thumbs_dir(tid)
@@ -411,21 +441,23 @@ def set_backdrop(tid: str, data: bytes) -> dict:
         db = get_db()
         with db.lock:
             t = get_row(tid)
-            os.replace(staging, d / "backdrop.jpg")
+            _check_rev(t, base_rev)
+            storage.replace_file(staging, d / "backdrop.jpg")
             db.update("thumbnails", tid, {"backdrop": {"path": storage.rel(d / "backdrop.jpg"), "width": size[0],
                                                        "height": size[1]},
                                           "rev": (t["rev"] or 0) + 1, "updated_at": now()})
     finally:
-        staging.unlink(missing_ok=True)
+        storage.remove_file(staging, quiet=True)
     return get_row(tid)
 
 
-def delete_backdrop(tid: str) -> dict:
+def delete_backdrop(tid: str, base_rev: int | None = None) -> dict:
     db = get_db()
     with db.lock:
         t = get_row(tid)
+        _check_rev(t, base_rev)
         db.update("thumbnails", tid, {"backdrop": None, "rev": (t["rev"] or 0) + 1, "updated_at": now()})
-    (thumbs_dir(tid) / "backdrop.jpg").unlink(missing_ok=True)
+    storage.remove_file(thumbs_dir(tid) / "backdrop.jpg", quiet=True)
     return get_row(tid)
 
 
@@ -447,13 +479,17 @@ def check_export(data: bytes) -> tuple[int, int]:
     return w, h
 
 
-def add_version(tid: str, data: bytes, design: Any, user: str | None, has_design: bool) -> tuple[dict, dict]:
+def add_version(tid: str, data: bytes, design: Any, user: str | None, has_design: bool,
+                base_rev: int | None = None, set_design: bool = True) -> tuple[dict, dict]:
+    """Lưu bản xuất. base_rev: chặn ghi đè thiết kế người khác vừa sửa (như PUT). set_design=False: design chỉ
+    lưu kèm phiên bản (xuất thử tông màu khác), thiết kế đang dùng giữ nguyên."""
     w, h = check_export(data)
     if has_design:
         check_design(design)
     db = get_db()
     with db.lock:
         t = get_row(tid)
+        _check_rev(t, base_rev)
         versions = list(t.get("versions") or [])
         d = thumbs_dir(tid)
         n = max([v["n"] for v in versions] or [0]) + 1
@@ -467,7 +503,7 @@ def add_version(tid: str, data: bytes, design: Any, user: str | None, has_design
             v["design"] = design
         versions.append(v)
         vals: dict = {"versions": versions, "rev": (t["rev"] or 0) + 1, "updated_at": now()}
-        if has_design and design is not None:
+        if has_design and design is not None and set_design:
             vals["design"] = design
         db.update("thumbnails", tid, vals)
         return _public_version(tid, v), get_row(tid)
@@ -500,7 +536,10 @@ def duplicate(tid: str, name: str | None, user: str | None) -> dict:
     row = _insert(nid, _clean(name) or f"{t['name']} (bản 2)", (t["bg_width"], t["bg_height"]), t.get("faces") or [],
                   t.get("hints") or {}, t.get("design"), user, **extra)
     if not extra["cutout"]:
-        segment.new_thumbnail(nid)
+        try:
+            segment.new_thumbnail(nid)  # tách nền ca sĩ ở luồng nền (nếu bật tự động)
+        except Exception:  # noqa: BLE001 - ảnh bìa đã tạo xong; tách nền không xếp được thì ghi nhật ký
+            log.exception("Không xếp được việc tách nền cho %s", nid)
         row = get_row(nid)
     return row
 
@@ -621,11 +660,7 @@ def clean_catalog(raw: Any) -> dict:
 
 def save_catalog(raw: Any) -> dict:
     cat = clean_catalog(raw)
-    p = _catalog_file()
-    p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(cat, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, p)
+    storage.write_atomic(_catalog_file(), json.dumps(cat, ensure_ascii=False, indent=2))
     return cat
 
 
@@ -651,14 +686,12 @@ def save_logo(data: bytes) -> dict:
     except Exception as e:  # noqa: BLE001
         raise BadRequest("Tệp logo không phải ảnh hợp lệ") from e
     im.thumbnail((LOGO_MAX_SIDE, LOGO_MAX_SIDE), Image.LANCZOS)
-    p = _logo_file()
-    p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".tmp.png")
-    im.save(tmp, "PNG", optimize=True)
-    os.replace(tmp, p)
+    buf = io.BytesIO()
+    im.save(buf, "PNG", optimize=True)
+    storage.write_atomic(_logo_file(), buf.getvalue())
     return brand()
 
 
 def delete_logo() -> dict:
-    _logo_file().unlink(missing_ok=True)
+    storage.remove_file(_logo_file())
     return brand()

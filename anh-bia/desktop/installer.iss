@@ -32,9 +32,15 @@ WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=yes
+; launcher.py tạo mutex này khi chạy: cài đè / gỡ cài lúc app đang mở thì nhắc thoát app trước
+AppMutex=AnhBiaRunning
 
 [Tasks]
 Name: "desktopicon"; Description: "Tạo biểu tượng ngoài màn hình (Desktop)"; GroupDescription: "Biểu tượng:"
+
+[InstallDelete]
+; cài đè bản mới: xóa thư viện của bản cũ (tránh sót tệp cũ lẫn với bản mới)
+Type: filesandordirs; Name: "{app}\_internal"
 
 [Files]
 Source: "{#SrcDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

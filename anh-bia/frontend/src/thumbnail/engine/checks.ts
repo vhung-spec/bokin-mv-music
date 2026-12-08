@@ -65,6 +65,9 @@ export function regionLuma(canvasEl: HTMLCanvasElement, b: Box): number {
   return n ? sum / n / 255 : 0
 }
 
+/** số thứ tự bài như trên ảnh (dòng trống không được đánh số) */
+const trackNo = (d: Design, i: number) => d.fields.tracks.slice(0, i + 1).filter((t) => t.trim()).length
+
 export function runChecks(d: Design, info: LayoutInfo, catalog: Catalog | null, bgLuma: number | null,
   person: PersonMap | null = null): Issue[] {
   const out: Issue[] = []
@@ -139,8 +142,8 @@ export function runChecks(d: Design, info: LayoutInfo, catalog: Catalog | null, 
     d.fields.tracks.forEach((t, i) => {
       const k = plain(t)
       if (!k) return
-      if (seen.has(k)) out.push({ level: 'warn', text: `Tên bài lặp: "${t.toLocaleUpperCase('vi')}" ở số ${seen.get(k)! + 1} và ${i + 1}`,
-        fix: { label: `Bỏ số ${i + 1}`, apply: (x) => ({ ...x, fields: { ...x.fields, tracks: x.fields.tracks.filter((_, j) => j !== i) } }) } })
+      if (seen.has(k)) out.push({ level: 'warn', text: `Tên bài lặp: "${t.toLocaleUpperCase('vi')}" ở số ${trackNo(d, seen.get(k)!)} và ${trackNo(d, i)}`,
+        fix: { label: `Bỏ số ${trackNo(d, i)}`, apply: (x) => ({ ...x, fields: { ...x.fields, tracks: x.fields.tracks.filter((_, j) => j !== i) } }) } })
       else seen.set(k, i)
     })
   }
@@ -165,7 +168,7 @@ export function runChecks(d: Design, info: LayoutInfo, catalog: Catalog | null, 
       checkName(d.fields.singer, catalog.singers, 'Ca sĩ', (x, v) => ({ ...x, fields: { ...x.fields, singer: v } }))
       if (d.template === 'mv-credit') checkName(d.fields.composer, catalog.composers, 'Nhạc sĩ', (x, v) => ({ ...x, fields: { ...x.fields, composer: v } }))
     } else {
-      d.fields.tracks.forEach((t, i) => checkName(t, songs, `Bài số ${i + 1}`, (x, v) => ({ ...x, fields: { ...x.fields,
+      d.fields.tracks.forEach((t, i) => t.trim() && checkName(t, songs, `Bài số ${trackNo(d, i)}`, (x, v) => ({ ...x, fields: { ...x.fields,
         tracks: x.fields.tracks.map((y, j) => (j === i ? v : y)) } })))
     }
   }

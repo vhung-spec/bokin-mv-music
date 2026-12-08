@@ -25,6 +25,8 @@ jobs:
     name: Build AnhBia.exe + bộ cài
     runs-on: windows-latest
     timeout-minutes: 45
+    env:
+      PYTHONIOENCODING: utf-8
     defaults:
       run:
         working-directory: anh-bia
@@ -50,13 +52,21 @@ jobs:
       - name: Đóng gói (PyInstaller)
         run: |
           python desktop/make_icon.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           pyinstaller --noconfirm --clean --distpath dist --workpath build desktop/anhbia.spec
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Get-ChildItem dist/AnhBia | Select-Object Name, Length
 
-      - name: Chạy thử AnhBia.exe
-        env:
-          PYTHONIOENCODING: utf-8
+      - name: Chạy thử AnhBia.exe (máy chủ, tìm mặt, tải model, tách nền)
         run: python desktop/smoke_test.py dist/AnhBia/AnhBia.exe docs/anh/thu_nghiem_album.jpg
+
+      - name: Chạy thử cửa sổ điều khiển (Tkinter) của AnhBia.exe
+        run: |
+          $env:ANHBIA_HOME = Join-Path $env:RUNNER_TEMP "anhbia_ui_thử"
+          $p = Start-Process -FilePath dist/AnhBia/AnhBia.exe -ArgumentList "--selftest-ui" -PassThru -Wait
+          Get-Content (Join-Path $env:ANHBIA_HOME "anhbia.log") -Encoding utf8 | Select-Object -Last 15
+          if ($p.ExitCode -ne 0) { Write-Error "AnhBia.exe --selftest-ui thoát với mã $($p.ExitCode)"; exit 1 }
+          if (-not (Select-String -Path (Join-Path $env:ANHBIA_HOME "anhbia.log") -Pattern "Sẵn sàng" -Quiet)) { Write-Error "Bảng điều khiển không báo sẵn sàng"; exit 1 }
 
       - name: Bản portable (.zip)
         run: Compress-Archive -Path dist/AnhBia -DestinationPath "dist/AnhBia-${{ steps.ver.outputs.v }}-portable.zip"
@@ -69,13 +79,12 @@ jobs:
           & $iscc /DAppVersion=${{ steps.ver.outputs.v }} desktop/installer.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Cài thử bộ cài (im lặng) rồi chạy thử bản đã cài
-        env:
-          PYTHONIOENCODING: utf-8
+      - name: Cài thử bộ cài (im lặng, thư mục có dấu) rồi chạy thử bản đã cài
         run: |
           $setup = "dist/AnhBia-Setup-${{ steps.ver.outputs.v }}.exe"
-          Start-Process -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
-          $exe = "$env:LOCALAPPDATA\Programs\AnhBia\AnhBia.exe"
+          $dir = Join-Path $env:LOCALAPPDATA "Programs\Ảnh Bìa Thử"
+          Start-Process -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=`"$dir`"" -Wait
+          $exe = Join-Path $dir "AnhBia.exe"
           if (-not (Test-Path $exe)) { Write-Error "Không thấy $exe sau khi cài"; exit 1 }
           python desktop/smoke_test.py $exe docs/anh/thu_nghiem_album.jpg
 
