@@ -5,6 +5,7 @@
 #
 # Dữ liệu (SQLite + ảnh) ở /data (gắn volume), cấu hình ở /app/config.toml (gắn file, chỉ đọc).
 # Khóa Claude API chỉ truyền bằng biến môi trường ANTHROPIC_API_KEY.
+# Model tách nền ca sĩ tự tải lần đầu vào /data/models (nằm trong volume: chỉ tải một lần).
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

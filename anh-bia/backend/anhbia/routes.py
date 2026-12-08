@@ -12,6 +12,7 @@ Mọi route đi qua middleware đăng nhập (auth.py): người duyệt chỉ x
 - DELETE /api/thumbnails/brand/logo             (quản trị)
 - GET    /api/thumbnails/youtube-status         {configured, status}
 - GET    /api/thumbnails/ai-status              {configured, status, model}   (Claude đề xuất)
+- GET    /api/thumbnails/segment-status         {enabled, auto, model, label, downloaded, ready, status}   (tách nền)
 - GET    /api/thumbnails/{id}                   bản ghi
 - PUT    /api/thumbnails/{id}                   JSON {name?, design?, hints?, base_rev?}             -> bản ghi
                                                (409 nếu base_rev cũ; hints {title?, singer?, composer?} gộp vào gợi ý
@@ -22,12 +23,16 @@ Mọi route đi qua middleware đăng nhập (auth.py): người duyệt chỉ x
 - GET    /api/thumbnails/{id}/versions/{n}/download   tải về với tên tệp chuẩn
 - POST   /api/thumbnails/{id}/duplicate         JSON {name?}
 - POST   /api/thumbnails/{id}/youtube           JSON {video, version?}      -> đặt ảnh bìa cho video có sẵn
+- POST   /api/thumbnails/{id}/cutout            tách nền ca sĩ lại (chạy ở luồng nền; theo dõi bằng GET bản ghi, mục cutout)
+- POST   /api/thumbnails/{id}/backdrop          multipart: file  -> "nền mới" để ghép ca sĩ lên
+- DELETE /api/thumbnails/{id}/backdrop          bỏ nền mới
 - POST   /api/thumbnails/{id}/suggest           JSON {note?} -> Claude xem ảnh nền, trả 3 phương án bố cục chữ + lời khuyên
                                                ảnh nền (lưu ở bản ghi, mục "ai"; không đổi thiết kế)
 
 Bản ghi: {id, name, background: {url, width, height} | null, faces: [{x, y, w, h, score}], design, hints, rev,
 versions: [{n, url, download_url, filename, width, height, bytes, created_at, created_by}], youtube: [], ai: {},
-created_at, updated_at, created_by}
+cutout: {status: pending|running|done|error, url (mask.png), width, height, bbox, area, model, seconds, error, at} | {},
+backdrop: {url, width, height} | null, created_at, updated_at, created_by}
 """
 from __future__ import annotations
 
@@ -38,7 +43,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from . import ai, auth, youtube
+from . import ai, auth, segment, youtube
 from . import thumbnails as T
 from .errors import BadRequest
 
@@ -116,6 +121,11 @@ def youtube_status():
 @router.get("/ai-status")
 def ai_status():
     return ai.status()
+
+
+@router.get("/segment-status")
+def segment_status():
+    return segment.status()
 
 
 # ------------------------------------------------------------------ một ảnh bìa
@@ -198,6 +208,22 @@ class YoutubeSetIn(BaseModel):
 @router.post("/{tid}/youtube")
 def set_youtube(tid: str, body: YoutubeSetIn, request: Request):
     return T.set_youtube_thumbnail(tid, body.video, body.version, auth.username(request))
+
+
+@router.post("/{tid}/cutout")
+def cutout(tid: str):
+    return T.record(segment.schedule(tid, keep=True))
+
+
+@router.post("/{tid}/backdrop")
+def set_backdrop(tid: str, file: UploadFile = File(...)):
+    T.get_row(tid)
+    return T.record(T.set_backdrop(tid, _read_background(file)))
+
+
+@router.delete("/{tid}/backdrop")
+def delete_backdrop(tid: str):
+    return T.record(T.delete_backdrop(tid))
 
 
 class SuggestIn(BaseModel):

@@ -21,6 +21,17 @@ timeout = 180                 # giây
 price_in_per_mtok = 4.0       # USD / 1 triệu token vào — chỉ để ghi chi phí ước tính
 price_out_per_mtok = 20.0     # USD / 1 triệu token ra
 
+[segment]
+# Tách nền ca sĩ (chạy ngay trên máy chủ, CPU; ảnh không gửi ra ngoài): chữ nằm sau ca sĩ, làm tối riêng nền, viền sáng
+# quanh ca sĩ, ghép ca sĩ lên nền khác, kiểm tra chữ đè người. Lần đầu dùng app tự tải model (~171 MB) vào data/models;
+# máy chủ không ra được Internet thì tải trước:  cd backend && python -m anhbia.segment --download
+enabled = true
+auto = true                   # tự tách nền khi tạo ảnh bìa / đổi ảnh nền
+model = "isnet-general-use"   # ~1–2 giây / ảnh, RAM ~0,9 GB. Đẹp hơn ở tóc: "birefnet-lite" (~13 giây, RAM ~6,5 GB)
+# models_dir = ""             # trống = data/models
+# download = true             # false: không tự tải, phải chép tệp model vào models_dir
+# threads = 0                 # số nhân CPU cho model (0 = tự chọn)
+
 [youtube]
 # Tùy chọn: đặt ảnh bìa thẳng cho video YouTube có sẵn. OAuth của kênh đặt trong BIẾN MÔI TRƯỜNG.
 client_id_env = "YOUTUBE_CLIENT_ID"

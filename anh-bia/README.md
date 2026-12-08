@@ -2,7 +2,9 @@
 
 App web để nhân viên làm ảnh bìa (thumbnail) YouTube theo phong cách kênh **"Nhạc Trịnh Tân Thời"**: tải ảnh nền, gõ tên bài,
 app tự xếp chữ viết tay / IN HOA ánh kim, logo, kiểm tra lỗi, xuất JPG 1920×1080 ≤ 2 MB. **✨ Claude đề xuất**: Claude xem
-ảnh nền + tên bài, đưa 3 phương án bố cục chữ và vẽ thử ngay trên ảnh; bấm là dùng.
+ảnh nền + tên bài, đưa 3 phương án bố cục chữ và vẽ thử ngay trên ảnh; bấm là dùng. **Tách nền ca sĩ** (chạy ngay trên
+máy chủ): chữ nằm sau ca sĩ, làm tối riêng nền giữ ca sĩ sáng, viền sáng quanh ca sĩ, ghép ca sĩ lên nền khác, cảnh báo chữ
+đè người chính xác từng điểm ảnh.
 
 App này **tách riêng khỏi BOKIN MV Studio** (cùng repo cho tiện, nhưng không dùng chung mã, dữ liệu, tài khoản hay cổng).
 Có thể chuyển thư mục `anh-bia/` sang repo khác mà không phải sửa gì.
@@ -40,7 +42,7 @@ export ANTHROPIC_API_KEY=sk-ant-...        # để dùng ✨ Claude đề xuất
 cd backend && ../.venv/bin/python -m uvicorn anhbia.main:app --host 0.0.0.0 --port 8010
 ```
 
-Dữ liệu (SQLite, ảnh nền, bản xuất, logo, danh mục) nằm ở `anh-bia/data/` (đổi bằng `[server] data_dir` hoặc biến
+Dữ liệu (SQLite, ảnh nền, mặt nạ tách nền, bản xuất, logo, danh mục, model tách nền) nằm ở `anh-bia/data/` (đổi bằng `[server] data_dir` hoặc biến
 `ANHBIA_DATA_DIR`). Sao lưu = chép thư mục này.
 
 ## Claude đề xuất
@@ -56,6 +58,27 @@ Dữ liệu (SQLite, ảnh nền, bản xuất, logo, danh mục) nằm ở `anh
   bộ vẽ của app vẽ nên đúng nhận diện kênh và dấu tiếng Việt.
 - Chi phí khoảng 0,03–0,06 USD mỗi lần, ghi ở từng ảnh bìa; nhật ký ghi ai dùng, lúc nào.
 
+## Tách nền ca sĩ
+
+![Tách nền ca sĩ](docs/anh/tach_nen.jpg)
+
+- Chạy **ngay trên máy chủ** bằng [onnxruntime](https://onnxruntime.ai) (CPU, không cần GPU); ảnh nền không gửi ra ngoài.
+  App tự tách khi tạo ảnh bìa / đổi ảnh nền, ở luồng nền; nhân viên vẫn làm việc bình thường trong lúc chờ.
+- Model mặc định **ISNet** (`isnet-general-use`, 171 MB): ~1 giây suy luận, 2–3 giây cả đọc / ghi ảnh trên máy 4 nhân;
+  RAM thêm ~0,9 GB khi đang dùng, tự nhả sau 10 phút không dùng.
+- Lần đầu dùng, app **tự tải model** từ GitHub releases của dự án [rembg](https://github.com/danielgatis/rembg) (kiểm
+  md5) vào `data/models/`. Máy chủ không ra Internet: tải trước ở máy khác rồi chép tệp `.onnx` vào `data/models/`:
+
+  ```bash
+  cd anh-bia/backend && python -m anhbia.segment --download            # model theo config.toml
+  python -m anhbia.segment ../anh-ca-si.jpg ket-qua.png                # thử tách một ảnh
+  ```
+- Cấu hình ở mục `[segment]`: `model = "birefnet-lite"` cho tóc / micro đẹp hơn rõ (~13 giây / ảnh, RAM đỉnh ~6,5 GB:
+  chỉ dùng trên máy mạnh); `auto = false` để chỉ tách khi nhân viên bấm; `enabled = false` để tắt hẳn.
+- Claude đề xuất nhận thêm **vùng ca sĩ** (khung + lưới 16×9) nên đặt chữ tránh tóc / vai / micro chính xác hơn và có
+  thể đề xuất chữ sau ca sĩ, viền sáng, làm tối nền.
+- Giấy phép: rembg MIT, trọng số ISNet Apache-2.0, BiRefNet MIT.
+
 ## Đặt ảnh bìa cho video YouTube (tùy chọn)
 
 Đặt `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `YOUTUBE_REFRESH_TOKEN` (OAuth của kênh, quyền `youtube.upload` hoặc
@@ -64,8 +87,10 @@ Dữ liệu (SQLite, ảnh nền, bản xuất, logo, danh mục) nằm ở `anh
 ## Phát triển
 
 ```bash
-# máy chủ + kiểm thử (Claude, YouTube chạy trên máy giả lập; không cần khóa)
+# máy chủ + kiểm thử (Claude, YouTube chạy trên máy giả lập; không cần khóa; tách nền dùng mặt nạ giả)
 cd anh-bia/backend && python -m pytest -q
+# thêm kiểm thử với model tách nền thật (thư mục có isnet-general-use.onnx, ảnh ca sĩ ở nửa trái tùy chọn)
+ANHBIA_TEST_MODELS=../data/models ANHBIA_TEST_PHOTO=<ảnh.jpg> python -m pytest -q tests/test_segment.py
 
 # giao diện: chạy thử với máy chủ ở cổng 8010, build lại dist trước khi commit (CI kiểm tra dist khớp mã nguồn)
 cd anh-bia/frontend && npm ci && npm run dev
@@ -81,6 +106,7 @@ node anh-bia/tools/nghiem_thu.js http://127.0.0.1:8010 <ảnh nền ca sĩ một
 anh-bia/
   backend/anhbia/        FastAPI + SQLite: ảnh bìa, tìm mặt (OpenCV), xuất, danh mục, logo, tài khoản, nhật ký
     ai.py                ✨ Claude đề xuất (Claude API qua SDK chính thức `anthropic`)
+    segment.py           tách nền ca sĩ (onnxruntime, model ISNet / BiRefNet), luồng nền
     defaults/            danh mục tên bài / ca sĩ / nhạc sĩ mặc định
   backend/tests/         pytest + máy giả lập Claude API / YouTube
   frontend/src/          React + Vite; thumbnail/engine/ = bộ vẽ chữ (Fabric.js 7, font OFL tự lưu)

@@ -1,7 +1,8 @@
 # Hướng dẫn nhân viên: app Ảnh bìa YouTube
 
 App riêng để ghép chữ lên ảnh nền **đúng phong cách kênh**: font, màu ánh kim, gạch trang trí, logo đều có sẵn. Không cần
-Photoshop. Có **✨ Claude đề xuất**: Claude xem ảnh nền và tên bài rồi đưa 3 phương án chữ, bấm là dùng.
+Photoshop. Có **✨ Claude đề xuất**: Claude xem ảnh nền và tên bài rồi đưa 3 phương án chữ, bấm là dùng. App **tự tách ca sĩ
+khỏi nền** để đặt chữ sau tóc / vai, làm tối riêng nền, thêm viền sáng quanh ca sĩ hoặc ghép ca sĩ lên nền khác.
 
 Mở app bằng địa chỉ quản trị gửi (ví dụ `http://may-chu:8010`). App này **không liên quan** đến BOKIN MV Studio: tài khoản,
 dữ liệu riêng.
@@ -30,7 +31,8 @@ cho nhân viên.
    - (không bắt buộc) ghi chú cho Claude, ví dụ *muốn tông ấm*, *có nêu tên nhạc sĩ*, *đây là liên khúc*;
    - bấm **✨ Đề xuất bố cục**, chờ 15–60 giây;
    - Claude đưa **3 phương án**, mỗi phương án có **ảnh vẽ thử** ngay trên ảnh nền của bạn, kèm lý do. Phương án có ★ là
-     Claude khuyên dùng nhất;
+     Claude khuyên dùng nhất. Khi ảnh đã tách nền ca sĩ, Claude biết ca sĩ chiếm chỗ nào và có thể đề xuất thêm *chữ sau
+     ca sĩ*, *viền sáng*, *tối nền* (ghi ngay dưới tên phương án);
    - bấm vào ảnh hoặc **Dùng phương án này** → thiết kế đổi theo, vẫn sửa tiếp được như thường. Bấm
      **↶ Về thiết kế trước** nếu không ưng;
    - mở **Nhận xét ảnh nền + prompt tạo lại**: Claude nói ảnh nền đã hợp làm bìa chưa, và cho một prompt tiếng Anh để tạo
@@ -45,23 +47,40 @@ cho nhân viên.
    từng từ để đổi kiểu chữ, bấm **⏎** giữa hai từ để xuống dòng / nối dòng. Gõ vài chữ đầu để chọn tên trong danh mục.
 6. **Danh sách bài (album)**: dán mỗi dòng một bài, hoặc dán **cả mô tả YouTube có mốc giờ** (`00:00 Mưa Chiều`): app tự bỏ
    mốc giờ, số thứ tự, dòng tiêu đề / hashtag.
-7. **Chỉnh nhẹ** (nếu cần):
+7. **Ca sĩ (tách nền)** (thẻ bên phải): app tự tách ca sĩ khỏi ảnh nền ngay sau khi tải ảnh lên, mất vài giây (thẻ báo
+   *Đang tách nền…* rồi *✓ Đã tách ca sĩ khỏi nền*). Sau đó dùng được:
+   - **Giữ ca sĩ sáng khi làm tối nền sau chữ** (bật sẵn): thanh *Làm tối nền sau chữ* không phủ lên ca sĩ;
+   - **Làm tối nền (trừ ca sĩ)**: nền tối đi, ca sĩ giữ nguyên — hợp khi nền rối hoặc sáng;
+   - **Viền sáng quanh ca sĩ**: viền phát sáng cùng màu chữ, tách ca sĩ khỏi nền tối;
+   - **Chữ nằm sau ca sĩ**: tóc / vai che nhẹ mép chữ, kiểu bìa tạp chí. Kéo khối chữ chạm vào ca sĩ mới thấy tác dụng; đừng
+     để ca sĩ che quá nhiều chữ (app sẽ cảnh báo);
+   - **Ghép ca sĩ lên nền khác…**: tải một ảnh nền mới (16:9, không có người), ca sĩ giữ nguyên chỗ, chỉ thay phần nền
+     phía sau. Bỏ chọn *Ghép ca sĩ lên nền mới* để về ảnh gốc. Ghép lên nền khác màu hẳn có thể lộ viền màu nền cũ ở
+     tóc: chọn nền cùng tông màu, thêm *Viền sáng* sẽ đỡ hơn;
+   - tách chưa khéo (mất micro, dính mảng nền): bấm **Tách lại**, hoặc nhờ quản trị đổi sang model đẹp hơn. Nếu thẻ báo
+     *Tách nền đang tắt*: báo quản trị.
+
+   ![Ghép ca sĩ lên nền mới](anh/ghep_nen_moi.jpg)
+8. **Chỉnh nhẹ** (nếu cần):
    - kéo trên ảnh để **dời khối chữ**; chọn **🖼 Dời ảnh nền** + kéo thanh **Phóng ảnh nền** để chọn phần ảnh;
    - **Tinh chỉnh**: cỡ chữ, độ sáng chữ, làm tối nền sau chữ, ngôi sao / nét lượn / gạch hai bên, vị trí logo, đổi font
      trong bộ font đã duyệt. **Về mặc định** để làm lại.
-8. Xem **bản nhỏ** dưới ảnh (cỡ điện thoại và cỡ cột "Video tiếp theo", có ô giờ `4:32` giả như YouTube) và khung
+9. Xem **bản nhỏ** dưới ảnh (cỡ điện thoại và cỡ cột "Video tiếp theo", có ô giờ `4:32` giả như YouTube) và khung
    **Kiểm tra**. App cảnh báo khi:
-   - chữ đè mặt ca sĩ, nằm ở góc dưới phải (YouTube đè giờ video lên đó), sát mép, chạm logo;
+   - chữ đè mặt ca sĩ; đã tách nền thì cả **chữ đè người** (tóc, vai, micro) theo đúng hình ca sĩ, hoặc ca sĩ che mất nhiều
+     chữ khi để *chữ sau ca sĩ*;
+   - chữ nằm ở góc dưới phải (YouTube đè giờ video lên đó), sát mép, chạm logo;
    - tên bài quá nhỏ ở cỡ cột "Video tiếp theo" (168×94), nền sau chữ quá sáng;
    - **sai dấu** so với danh mục bài hát / ca sĩ / nhạc sĩ (ví dụ `Mua chieu` → `Mưa Chiều`), bài trùng trong danh sách.
 
-   Phần lớn cảnh báo có **nút sửa ngay**. Bật **Hiện khung mặt / vùng giờ** để thấy các vùng cần tránh.
-9. **Xuất JPG** (nút góc trên hoặc thẻ **Xuất**): mặc định 1920×1080, ≤ 2 MB, tải về ngay với tên chuẩn
+   Phần lớn cảnh báo có **nút sửa ngay**. Bật **Hiện khung mặt / ca sĩ / vùng giờ** để thấy các vùng cần tránh (vùng ca
+   sĩ tô màu xanh ngọc).
+10. **Xuất JPG** (nút góc trên hoặc thẻ **Xuất**): mặc định 1920×1080, ≤ 2 MB, tải về ngay với tên chuẩn
    `ten-bai_bia_v1.jpg`. Mỗi lần xuất là một **phiên bản** (v1, v2…), tải lại được bất cứ lúc nào.
    - **Xuất 3 tông màu**: ra 3 phiên bản Tím / Xanh / Vàng để thử A/B (*Thử nghiệm & So sánh* trong YouTube Studio).
    - **Đặt làm ảnh bìa video YouTube**: dán link video đã đăng → đặt bản mới nhất. Chỉ hiện khi quản trị đã cấu hình
      OAuth YouTube; nếu chưa, tải JPG lên YouTube Studio bằng tay.
-10. App **tự lưu** thiết kế. Mở lại để sửa chữ, xuất lại. **Nhân bản** để làm biến thể khác mà không mất bản cũ. Đổi tên
+11. App **tự lưu** thiết kế. Mở lại để sửa chữ, xuất lại. **Nhân bản** để làm biến thể khác mà không mất bản cũ. Đổi tên
     ảnh bìa ở ô tên trên cùng.
 
 ![Album, danh sách 2 cột](anh/cong_cu_album.jpg)
@@ -73,5 +92,7 @@ cho nhân viên.
 - **Danh mục tên bài** (trang chủ app): mỗi dòng `Tên bài | Nhạc sĩ`, danh sách ca sĩ, nhạc sĩ. App dùng để gợi ý khi gõ,
   cảnh báo sai dấu, và gửi cho Claude để viết đúng tên.
 - **Tài khoản**: thêm / khóa tài khoản, đặt lại mật khẩu; **Nhật ký thao tác** cho biết ai xuất, ai dùng Claude, lúc nào.
+- **Tách nền ca sĩ**: bật sẵn. Lần đầu dùng máy chủ tự tải model (~171 MB); máy chủ không ra được Internet thì tải
+  trước (xem [`../README.md`](../README.md)). Đổi model / tắt ở mục `[segment]` của `config.toml`.
 - **Bật Claude đề xuất**: đặt khóa Claude API vào biến môi trường `ANTHROPIC_API_KEY` trên máy chủ rồi khởi động lại app
   (xem [`../README.md`](../README.md)).

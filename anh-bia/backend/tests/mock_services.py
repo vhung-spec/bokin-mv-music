@@ -3,6 +3,7 @@
 Không tạo nội dung AI thật: Claude giả lập trả 3 phương án dựng từ bối cảnh gửi lên.
 - POST /_mock/state       đổi chế độ (anthropic_mode: ok | refusal | max_tokens | rate_limit | bad_json | empty)
 - GET  /_mock/requests    xem lại các yêu cầu đã nhận
+- GET  /models/{tệp}      tệp model tách nền giả (kiểm tải model + md5)
 
 Chạy riêng: python tests/mock_services.py --port 8199
 """
@@ -19,7 +20,7 @@ import uuid
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from PIL import Image
 
 app = FastAPI()
@@ -79,7 +80,8 @@ def _mock_thumb_proposals(ctx: dict) -> dict:
     half = max(1, len(words) // 2)
     base = {"kicker": "MV OFFICIAL", "singer": singer, "credit_label": "Sáng tác:", "composer": composer,
             "album_label": "Album", "subtitle": "PHỐI MỚI AI TUYỆT ĐỈNH", "text_scale": 1.0, "glow": 1.0, "shade": 0.3,
-            "sparkle": True, "swash": True}
+            "sparkle": True, "swash": True, "person_behind": False, "rim_light": 0.0, "background_dim": 0.0}
+    person = ctx.get("nguoi_tach_nen")
     props = [
         {**base, "label": "Tím hoài niệm", "why": "Nền tối lạnh, chữ bạc ánh tím nổi rõ ở vùng trống.",
          "template": "mv", "side": side, "theme": "tim", "title_lines": alt(words[:4], "script"),
@@ -92,6 +94,14 @@ def _mock_thumb_proposals(ctx: dict) -> dict:
          "template": "mv", "side": side, "theme": "xanh", "title_lines": alt(words[:4], "serif"),
          "serif_font": "playfair-bold", "script_font": "alex-brush", "shade": 0.45, "sparkle": False},
     ]
+    if person:  # có vùng người: phương án đầu thêm viền sáng + làm tối nền, phương án 2 đặt chữ sau ca sĩ
+        props[0].update(rim_light=0.45, background_dim=0.3)
+        props[1].update(person_behind=True)
+        if person["khung"]["x"] + person["khung"]["w"] / 2 >= 0.5:
+            for p in props:
+                p["side"] = "left"
+    else:  # mô phỏng Claude "lỡ" bật hiệu ứng khi chưa tách nền: máy chủ phải tắt
+        props[2].update(person_behind=True, rim_light=0.5)
     return {"image_notes": f"(giả lập) Ca sĩ ở bên {'trái' if side == 'right' else 'phải'}, bên kia còn trống.",
             "proposals": props, "background_advice": "(giả lập) Ảnh nền đủ dùng; nên chừa thêm khoảng trống phía chữ.",
             "background_prompt": "(mock) Cinematic portrait of a singer holding a vintage microphone, soft purple stage "
@@ -126,6 +136,18 @@ async def anthropic_messages(request: Request):
     return {"id": "msg_mock_" + uuid.uuid4().hex[:8], "type": "message", "role": "assistant", "model": body["model"],
             "content": [{"type": "thinking", "thinking": "", "signature": "mock"}, {"type": "text", "text": text_out}],
             "stop_reason": stop, "stop_sequence": None, "usage": {"input_tokens": 2400, "output_tokens": 1500}}
+
+
+# ------------------------------------------------------------------ tệp model tách nền (giả lập GitHub releases)
+MODEL_BYTES = b"mock-onnx-model\n" * 4096
+
+
+@app.get("/models/{name}")
+async def model_file(name: str):
+    _log("model", {"name": name})
+    if name.startswith("missing"):
+        raise HTTPException(404, "not found")
+    return Response(MODEL_BYTES, media_type="application/octet-stream")
 
 
 # ------------------------------------------------------------------ điều khiển giả lập

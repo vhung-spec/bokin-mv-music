@@ -43,7 +43,24 @@ export interface Design {
   offset: { x: number; y: number }
   /** cắt ảnh nền kiểu "phủ kín": phóng 1–3, dời -1…1 */
   bg: { zoom: number; x: number; y: number }
+  /** hiệu ứng theo mặt nạ ca sĩ (tách nền ở máy chủ) — chưa có mặt nạ thì bỏ qua */
+  person: PersonFx
 }
+
+export interface PersonFx {
+  /** ca sĩ không bị lớp "làm tối nền sau chữ" phủ lên */
+  keep: boolean
+  /** làm tối riêng nền (0–0,7), ca sĩ giữ nguyên */
+  dim: number
+  /** viền sáng màu chữ quanh ca sĩ (0–1) */
+  rim: number
+  /** chữ nằm SAU ca sĩ: tóc / vai che nhẹ chữ */
+  behind: boolean
+  /** ghép ca sĩ lên "nền mới" (ảnh tải lên riêng) */
+  swap: boolean
+}
+
+export const DEFAULT_PERSON: PersonFx = { keep: true, dim: 0, rim: 0, behind: false, swap: false }
 
 export const W = 1280
 export const H = 720
@@ -80,6 +97,7 @@ export function defaultDesign(p: { title?: string; singer?: string; composer?: s
     style: { ...DEFAULT_STYLE },
     offset: { x: 0, y: 0 },
     bg: { zoom: 1, x: 0, y: 0 },
+    person: { ...DEFAULT_PERSON },
   }
 }
 

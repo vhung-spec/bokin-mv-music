@@ -10,20 +10,6 @@ from test_thumbnails import NAME, create, img_bytes
 from anhbia import ai as A
 
 
-@pytest.fixture()
-def key(monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
-
-
-@pytest.fixture()
-def mock(mock_url):
-    def state(**kw):
-        httpx.post(f"{mock_url}/_mock/state", json=kw)
-    state(anthropic_mode="ok", anthropic_delay=0)
-    yield state
-    state(anthropic_mode="ok")
-
-
 def claude_requests(mock_url):
     return [r["body"] for r in httpx.get(f"{mock_url}/_mock/requests").json() if r["kind"] == "anthropic"]
 

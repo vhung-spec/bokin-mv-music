@@ -25,6 +25,19 @@ export interface Assets {
   logo: HTMLImageElement | null
   /** khung mặt, chuẩn hóa 0–1 theo ảnh nền gốc */
   faces: Face[]
+  /** ca sĩ đã tách nền (cùng khung hình với ảnh nền, có thể nhỏ hơn) — xem makePerson */
+  person?: HTMLCanvasElement | null
+  /** "nền mới" để ghép ca sĩ lên */
+  backdrop?: HTMLImageElement | null
+}
+/** Mặt nạ người trên khung 1280×720 (thu nhỏ 1/4) — để kiểm tra chữ đè người. */
+export interface PersonMap {
+  w: number
+  h: number
+  /** alpha 0–255, hàng trên trước */
+  a: Uint8ClampedArray
+  /** tâm (trục x, khung 1280) của vùng người; null nếu ảnh không có người */
+  cx: number | null
 }
 export interface Placed {
   role: 'title' | 'kicker' | 'singer' | 'credit' | 'album-label' | 'subtitle' | 'track' | 'logo'
@@ -351,6 +364,43 @@ export function bgRect(img: { width: number; height: number }, bg: Design['bg'])
   return { s, x: (W - w) / 2 - cl(bg.x) * (w - W) / 2, y: (H - h) / 2 - cl(bg.y) * (h - H) / 2, w, h }
 }
 
+/** Ca sĩ đã tách nền: ảnh nền cắt theo mặt nạ (PNG alpha từ máy chủ), cỡ bằng mặt nạ (rộng ≤ 2560). */
+export function makePerson(bg: HTMLImageElement, mask: HTMLImageElement): HTMLCanvasElement {
+  const cv = document.createElement('canvas')
+  cv.width = mask.naturalWidth || mask.width
+  cv.height = mask.naturalHeight || mask.height
+  const ctx = cv.getContext('2d')!
+  ctx.drawImage(bg, 0, 0, cv.width, cv.height)
+  ctx.globalCompositeOperation = 'destination-in'
+  ctx.drawImage(mask, 0, 0, cv.width, cv.height)
+  return cv
+}
+
+/** Mặt nạ người đặt lên khung 1280×720 theo cách cắt ảnh nền hiện tại (thu nhỏ 1/4). */
+export function personMap(mask: HTMLImageElement, src: { width: number; height: number }, bg: Design['bg']): PersonMap {
+  const w = W / 4, h = H / 4
+  const cv = document.createElement('canvas')
+  cv.width = w
+  cv.height = h
+  const ctx = cv.getContext('2d', { willReadFrequently: true })!
+  const r = bgRect(src, bg)
+  ctx.drawImage(mask, r.x / 4, r.y / 4, r.w / 4, r.h / 4)
+  const px = ctx.getImageData(0, 0, w, h).data
+  const a = new Uint8ClampedArray(w * h)
+  let sx = 0, n = 0
+  for (let i = 0; i < a.length; i++) {
+    a[i] = px[i * 4 + 3]
+    if (a[i] >= 128) {
+      sx += i % w
+      n++
+    }
+  }
+  return { w, h, a, cx: n ? (sx / n) * 4 : null }
+}
+
+/** Ảnh phủ kín khung, căn giữa (nền mới). */
+const coverRect = (img: { width: number; height: number }) => bgRect(img, { zoom: 1, x: 0, y: 0 })
+
 function union(boxes: Box[]): Box | null {
   if (!boxes.length) return null
   const x0 = Math.min(...boxes.map((b) => b.x)), y0 = Math.min(...boxes.map((b) => b.y))
@@ -366,23 +416,47 @@ export function renderDesign(canvas: StaticCanvas, d: Design, a: Assets): Layout
     caps: fontById(CAPS_FONTS, d.style.caps), objs: [], placed: [] }
   const faces: Box[] = []
 
-  // 1. ảnh nền
+  // 1. ảnh nền (hoặc "nền mới" khi ghép ca sĩ lên nền khác)
+  const px = d.person ?? { keep: false, dim: 0, rim: 0, behind: false, swap: false }
+  const person = a.bg && a.person ? a.person : null
+  let personObj: ((shadow?: Shadow) => FabricImage) | null = null
+  let ps = 1
   if (a.bg) {
     const r = bgRect(a.bg, d.bg)
-    c.objs.push(new FabricImage(a.bg, { left: r.x, top: r.y, scaleX: r.s, scaleY: r.s, originX: 'left', originY: 'top', objectCaching: false }))
+    if (px.swap && person && a.backdrop) {
+      const b = coverRect(a.backdrop)
+      c.objs.push(new FabricImage(a.backdrop, { left: b.x, top: b.y, scaleX: b.s, scaleY: b.s, originX: 'left', originY: 'top', objectCaching: false }))
+    } else {
+      c.objs.push(new FabricImage(a.bg, { left: r.x, top: r.y, scaleX: r.s, scaleY: r.s, originX: 'left', originY: 'top', objectCaching: false }))
+    }
     for (const f of a.faces) faces.push({ x: r.x + f.x * r.w, y: r.y + f.y * r.h, w: f.w * r.w, h: f.h * r.h })
+    if (person) {
+      ps = r.w / person.width
+      personObj = (shadow) => new FabricImage(person, { left: r.x, top: r.y, scaleX: ps, scaleY: ps, originX: 'left', originY: 'top',
+        objectCaching: false, shadow })
+    }
   } else {
     c.objs.push(new Rect({ left: 0, top: 0, width: W, height: H, originX: 'left', originY: 'top',
       fill: new Gradient({ type: 'linear', gradientUnits: 'percentage', coords: { x1: 0, y1: 0, x2: 1, y2: 1 },
         colorStops: [{ offset: 0, color: '#120c2a' }, { offset: 1, color: '#3a2470' }] }) }))
   }
-  // 2. làm tối nền phía sau chữ cho dễ đọc
+  // 2. làm tối riêng nền (ca sĩ vẽ lại phía trên), rồi làm tối nền phía sau chữ cho dễ đọc
+  if (personObj && px.dim > 0)
+    c.objs.push(new Rect({ left: 0, top: 0, width: W, height: H, originX: 'left', originY: 'top', fill: `rgba(6,4,18,${px.dim.toFixed(3)})` }))
   if (d.style.shade > 0) {
     const right = d.side === 'right'
     c.objs.push(new Rect({ left: 0, top: 0, width: W, height: H, originX: 'left', originY: 'top',
       fill: new Gradient({ type: 'linear', gradientUnits: 'percentage', coords: { x1: right ? 0.38 : 0.62, y1: 0, x2: right ? 1 : 0, y2: 0 },
         colorStops: [{ offset: 0, color: 'rgba(0,0,0,0)' }, { offset: 0.55, color: `rgba(6,4,18,${(d.style.shade * 0.75).toFixed(3)})` },
           { offset: 1, color: `rgba(6,4,18,${d.style.shade.toFixed(3)})` }] }) }))
+  }
+
+  // 2b. ca sĩ phía trên lớp làm tối (+ viền sáng màu chữ). Bóng Fabric nhân theo tỉ lệ ảnh -> chia lại cho đúng px khung.
+  if (personObj && (px.keep || px.swap || px.dim > 0 || px.rim > 0)) {
+    if (px.rim > 0) {
+      c.objs.push(personObj(new Shadow({ color: theme.glow, blur: (46 * px.rim) / ps, offsetX: 0, offsetY: 0 })))
+      c.objs.push(personObj(new Shadow({ color: theme.glow, blur: (12 * px.rim) / ps, offsetX: 0, offsetY: 0 })))
+    } else c.objs.push(personObj())
   }
 
   // 3. khối chữ — logo cùng phía với chữ thì khối chữ bắt đầu dưới logo
@@ -414,6 +488,9 @@ export function renderDesign(canvas: StaticCanvas, d: Design, a: Assets): Layout
       : [...title, { kind: 'swash' }, { kind: 'credit' }, { kind: 'caps', text: f.kicker, size: 24, role: 'kicker' }]
     stack(c, box, items, 'center', box.h)
   }
+
+  // 3b. chữ nằm SAU ca sĩ: vẽ ca sĩ lần nữa đè lên chữ (tóc / vai che nhẹ chữ)
+  if (personObj && px.behind) c.objs.push(personObj())
 
   // 4. logo
   if (a.logo && logoPos) {

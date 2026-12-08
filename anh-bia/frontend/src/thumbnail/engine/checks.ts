@@ -2,7 +2,7 @@
 import { H, W, plain, titleText } from './design'
 import type { Design } from './design'
 import { TIMESTAMP_ZONE } from './render'
-import type { Box, LayoutInfo } from './render'
+import type { Box, LayoutInfo, PersonMap, Placed } from './render'
 
 export interface Issue {
   level: 'error' | 'warn' | 'info'
@@ -21,6 +21,21 @@ function inter(a: Box, b: Box): number {
   const x = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x))
   const y = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y))
   return x * y
+}
+
+/** Phần khung chữ bị người che (alpha ≥ 50 %), 0–1. */
+export function personCover(m: PersonMap, b: Box): number {
+  const x0 = Math.max(0, Math.floor(b.x / 4)), y0 = Math.max(0, Math.floor(b.y / 4))
+  const x1 = Math.min(m.w, Math.ceil((b.x + b.w) / 4)), y1 = Math.min(m.h, Math.ceil((b.y + b.h) / 4))
+  if (x1 <= x0 || y1 <= y0) return 0
+  let hit = 0
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (m.a[y * m.w + x] >= 128) hit++
+  return hit / ((x1 - x0) * (y1 - y0))
+}
+
+const ROLE_LABEL: Record<Placed['role'], string> = {
+  title: 'tên bài', kicker: 'dòng chữ nhỏ', singer: 'tên ca sĩ', credit: 'dòng sáng tác', 'album-label': 'chữ "Album"',
+  subtitle: 'dòng phụ', track: 'danh sách bài', logo: 'logo',
 }
 
 /** Tìm tên chuẩn trong danh mục khi chỉ khác dấu / hoa thường: "Mua chieu" → "Mưa Chiều". */
@@ -50,22 +65,47 @@ export function regionLuma(canvasEl: HTMLCanvasElement, b: Box): number {
   return n ? sum / n / 255 : 0
 }
 
-export function runChecks(d: Design, info: LayoutInfo, catalog: Catalog | null, bgLuma: number | null): Issue[] {
+export function runChecks(d: Design, info: LayoutInfo, catalog: Catalog | null, bgLuma: number | null,
+  person: PersonMap | null = null): Issue[] {
   const out: Issue[] = []
   const texts = info.placed.filter((p) => p.role !== 'logo')
   const title = titleText(d.fields.title).trim()
+  const pm = person && person.cx !== null ? person : null
+  const behind = !!(pm && d.person?.behind)
+  const otherSide = (x: Design): Design => ({ ...x, side: x.side === 'right' ? 'left' : 'right', offset: { x: 0, y: 0 } })
 
   if (!title) out.push({ level: 'error', text: 'Chưa có tên bài / tiêu đề' })
 
-  // chữ đè mặt ca sĩ
-  for (const f0 of info.faces) {
+  // chữ đè mặt ca sĩ (chữ nằm sau ca sĩ thì xét phần bị che ở dưới)
+  let faceHit = false
+  for (const f0 of behind ? [] : info.faces) {
     // khung mặt từ máy chủ khá sát (trán → cằm): nới thêm tóc và hai bên má
     const f = { x: f0.x - f0.w * 0.15, y: f0.y - f0.h * 0.25, w: f0.w * 1.3, h: f0.h * 1.35 }
     const hit = texts.reduce((a, t) => a + inter(t.box, f), 0)
     if (hit > area(f) * 0.08) {
+      // mặt ở phía chữ -> đổi bên; chữ bị kéo sang phía ca sĩ -> đưa khối chữ về chỗ chuẩn
+      const faceOnTextSide = (f0.x + f0.w / 2 > W / 2) === (d.side === 'right')
       out.push({ level: 'warn', text: 'Chữ đè lên mặt ca sĩ — đổi bên chữ hoặc kéo khối chữ ra xa',
-        fix: { label: `Đưa chữ sang ${d.side === 'right' ? 'trái' : 'phải'}`, apply: (x) => ({ ...x, side: x.side === 'right' ? 'left' : 'right', offset: { x: 0, y: 0 } }) } })
+        fix: faceOnTextSide || (!d.offset.x && !d.offset.y) ? { label: `Đưa chữ sang ${d.side === 'right' ? 'trái' : 'phải'}`, apply: otherSide }
+          : { label: 'Khối chữ về chỗ chuẩn', apply: (x) => ({ ...x, offset: { x: 0, y: 0 } }) } })
+      faceHit = true
       break
+    }
+  }
+  // chữ đè người (tóc, vai, tay, micro) — theo mặt nạ tách nền, chính xác từng điểm ảnh
+  if (pm) {
+    const worst = texts.map((t) => ({ t, c: personCover(pm, t.box) })).sort((a, b) => b.c - a.c)[0]
+    const pc = (v: number) => `${Math.round(v * 100)} %`
+    if (!behind && worst && worst.c > 0.12 && !faceHit) {
+      const sameSide = (pm.cx! > W / 2) === (d.side === 'right')
+      out.push({ level: 'warn', text: `Chữ đè lên người ca sĩ (${pc(worst.c)} ${ROLE_LABEL[worst.t.role]}) — đổi bên chữ, kéo khối chữ ra xa, hoặc đặt chữ sau ca sĩ`,
+        fix: sameSide ? { label: `Đưa chữ sang ${d.side === 'right' ? 'trái' : 'phải'}`, apply: otherSide }
+          : { label: 'Đặt chữ sau ca sĩ', apply: (x) => ({ ...x, person: { ...x.person, behind: true } }) } })
+    } else if (behind && worst && worst.c > 0.3) {
+      out.push({ level: 'warn', text: `Ca sĩ che mất ~${pc(worst.c)} ${ROLE_LABEL[worst.t.role]} — kéo khối chữ ra xa hoặc đặt chữ trước ca sĩ`,
+        fix: { label: 'Đặt chữ trước ca sĩ', apply: (x) => ({ ...x, person: { ...x.person, behind: false } }) } })
+    } else if (behind && (!worst || worst.c < 0.01)) {
+      out.push({ level: 'info', text: 'Chữ chưa chạm ca sĩ nên "chữ sau ca sĩ" chưa thấy tác dụng — kéo khối chữ lại gần ca sĩ hoặc tăng cỡ chữ' })
     }
   }
   // vùng giờ video + sát mép

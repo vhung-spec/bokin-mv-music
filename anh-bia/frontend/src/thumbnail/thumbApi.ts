@@ -28,9 +28,35 @@ export interface ThumbRecord {
   youtube?: { video_id: string; version: number; at: string; by?: string | null }[]
   /** "Claude đề xuất": lần gần nhất + số lần / tổng chi phí */
   ai?: { last?: AiRun; calls?: number; cost_usd?: number }
+  /** tách nền ca sĩ (máy chủ chạy nền); {} = chưa tách */
+  cutout?: Cutout
+  /** "nền mới" để ghép ca sĩ lên */
+  backdrop?: { url: string; width: number; height: number } | null
   created_at: string
   updated_at: string
   created_by?: string | null
+}
+export interface Cutout {
+  status?: 'pending' | 'running' | 'done' | 'error'
+  /** mask.png: PNG alpha = độ che của người */
+  url?: string
+  width?: number
+  height?: number
+  bbox?: { x: number; y: number; w: number; h: number } | null
+  area?: number
+  model?: string
+  seconds?: number
+  error?: string
+  at?: string
+}
+export interface SegStatus {
+  enabled: boolean
+  auto: boolean
+  model: string
+  label?: string
+  downloaded?: boolean
+  ready: boolean
+  status: string
 }
 export interface AiProposal {
   label: string
@@ -52,6 +78,10 @@ export interface AiProposal {
   shade: number
   sparkle: boolean
   swash: boolean
+  /** chỉ khi ảnh bìa đã tách nền ca sĩ (bản ghi cũ có thể không có) */
+  person_behind?: boolean
+  rim_light?: number
+  background_dim?: number
 }
 export interface AiRun {
   at: string
@@ -100,6 +130,10 @@ export const thumbApi = {
   uploadLogo: (f: File) => req<{ logo_url: string | null }>('POST', `${B}/brand/logo`, undefined, file(f, f.name || 'logo.png')),
   resetLogo: () => req<{ logo_url: string | null }>('DELETE', `${B}/brand/logo`),
   youtubeStatus: () => req<{ configured: boolean; status: string }>('GET', `${B}/youtube-status`),
+  segStatus: () => req<SegStatus>('GET', `${B}/segment-status`),
+  cutout: (id: string) => req<ThumbRecord>('POST', `${B}/${id}/cutout`),
+  backdrop: (id: string, f: File) => req<ThumbRecord>('POST', `${B}/${id}/backdrop`, undefined, file(f, f.name || 'nen-moi.png')),
+  removeBackdrop: (id: string) => req<ThumbRecord>('DELETE', `${B}/${id}/backdrop`),
   aiStatus: () => req<{ configured: boolean; status: string; model: string }>('GET', `${B}/ai-status`),
   suggest: (id: string, note?: string) =>
     req<AiRun & { calls: number; total_cost_usd: number }>('POST', `${B}/${id}/suggest`, note ? { note } : {}),

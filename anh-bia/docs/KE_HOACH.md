@@ -20,15 +20,21 @@
 
 **Đã làm GĐ1 + GĐ2** (mục 7), trừ phần gắn với dự án BOKIN (nút ở khu Bàn giao, lấy ảnh cảnh đã duyệt), và **thêm
 "✨ Claude đề xuất"**: Claude xem ảnh nền + tên bài, đưa 3 phương án bố cục chữ đúng phong cách kênh, vẽ thử ngay trên ảnh;
-bấm là dùng. Kèm nhận xét ảnh nền và prompt tạo lại ảnh nền tốt hơn.
+bấm là dùng. Kèm nhận xét ảnh nền và prompt tạo lại ảnh nền tốt hơn. **Thêm tách nền ca sĩ** (làm sớm phần "chữ sau
+tóc" của GĐ3): chữ nằm sau ca sĩ, làm tối riêng nền giữ ca sĩ sáng, viền sáng quanh ca sĩ, ghép ca sĩ lên nền khác, kiểm
+tra chữ đè người theo từng điểm ảnh, Claude biết ca sĩ chiếm chỗ nào.
 
 | Ảnh MV một bài | Album, danh sách 2 cột |
 |---|---|
 | ![MV](anh/cong_cu_mv.jpg) | ![Album](anh/cong_cu_album.jpg) |
 
+| Tách nền: tối nền giữ ca sĩ sáng, viền sáng, vùng ca sĩ | Ghép ca sĩ lên nền mới |
+|---|---|
+| ![Tách nền](anh/tach_nen.jpg) | ![Nền mới](anh/ghep_nen_moi.jpg) |
+
 - **Mã** (trong `anh-bia/`):
   - giao diện `frontend/src/` (bộ vẽ `thumbnail/engine/` bằng Fabric.js 7.4);
-  - máy chủ `backend/anhbia/` (FastAPI + SQLite), Claude ở `backend/anhbia/ai.py`;
+  - máy chủ `backend/anhbia/` (FastAPI + SQLite), Claude ở `backend/anhbia/ai.py`, tách nền ở `backend/anhbia/segment.py`;
   - danh mục mặc định `backend/anhbia/defaults/thumbnail_catalog.json`: 45 bài, 3 ca sĩ, 11 nhạc sĩ lấy từ tên video của
     kênh. Quản trị sửa trong app.
 - **Kiểm thử:** `backend/tests/` (pytest, Claude và YouTube chạy trên máy giả lập); nghiệm thu giao diện
@@ -46,41 +52,23 @@ bấm là dùng. Kèm nhận xét ảnh nền và prompt tạo lại ảnh nền
 - **Tìm mặt:**
   - OpenCV Haar có sẵn, chạy CPU, 0,2–0,4 giây / ảnh;
   - trên 30 ảnh bìa của kênh: tìm đúng mặt ca sĩ chính 30/30, đúng bên 30/30, không nhận nhầm sau khi lọc.
+- **Tách nền ca sĩ:**
+  - chạy ngay trên máy chủ bằng onnxruntime (CPU), ảnh không gửi ra ngoài. Model là tệp ONNX của rembg (MIT): ISNet
+    `isnet-general-use` (Apache-2.0) mặc định, BiRefNet (MIT) tùy chọn. Không dùng gói `rembg` (kéo theo nhiều thư viện),
+    chỉ lặp lại đúng bước tiền / hậu xử lý của nó;
+  - đo trên máy 4 nhân, ảnh 1280×720: ISNet 1,0 giây suy luận (2–2,5 giây cả đọc / ghi), RAM đỉnh ~0,9 GB; BiRefNet lite
+    tóc đẹp hơn rõ (từng sợi, micro) nhưng 12–15 giây, RAM đỉnh 6,5 GB (12 GB nếu để bộ nhớ đệm mặc định của
+    onnxruntime) — nên chỉ để tùy chọn cho máy mạnh;
+  - ISNet giữ đôi chút viền màu nền ở tóc; khi ca sĩ đứng trên chính ảnh nền gốc thì không thấy, chỉ lộ khi ghép lên nền
+    khác màu hẳn;
+  - mặt nạ lưu `thumbnails/<id>/mask.png` (PNG alpha, rộng ≤ 2560); trình duyệt cắt ca sĩ từ ảnh nền bằng mặt nạ rồi vẽ
+    thành lớp riêng (Fabric), nên xuất ảnh vẫn ở trình duyệt như cũ.
 - **Chưa làm:**
-  - GĐ3: làm hàng loạt từ CSV, chữ sau tóc, chế độ *Thiết kế mẫu*, nhiều kênh;
+  - GĐ3: làm hàng loạt từ CSV, chế độ *Thiết kế mẫu*, nhiều kênh;
   - nghiệm thu 20 ảnh thật với người thiết kế (mục 8): cần công ty làm;
   - chưa gọi Claude thật từ môi trường phát triển (không có khóa): đã kiểm bằng máy giả lập đúng định dạng Claude API.
 - **Công ty cần gửi:** **logo gốc** PNG nền trong suốt. Logo mặc định tách từ ảnh bìa cũ nên độ phân giải thấp; quản trị
   thay ở trang chủ app → **Logo kênh**.
-
----|---|
-| ![MV](anh/cong_cu_mv.jpg) | ![Album](anh/cong_cu_album.jpg) |
-
-- **Mã:**
-  - giao diện `frontend/src/thumbnail/` (bộ vẽ `engine/` bằng Fabric.js 7.4, tải riêng khi mở trang);
-  - máy chủ `backend/bokin/thumbnails.py`, `thumbnail_routes.py`;
-  - danh mục mặc định `backend/bokin/defaults/thumbnail_catalog.json`: 45 bài, 3 ca sĩ, 11 nhạc sĩ lấy từ tên video của kênh.
-    Quản trị sửa trong app.
-- **Kiểm thử:**
-  - `backend/tests/test_thumbnails.py` (26 ca);
-  - nghiệm thu giao diện `tools/nghiem_thu_anh_bia.js` (30 mục, Playwright).
-- **Khác kế hoạch:**
-  - 6 bố cục ở mục 2.1 = 3 mẫu (MV một bài, MV + Sáng tác, Album) × chữ bên trái / phải. Album tự chọn 1 hay 2 cột, chọn tay
-    được.
-  - Xuống dòng tên bài bằng nút **⏎** giữa hai từ, không kéo thả.
-  - Các dòng chữ xếp theo **nét mực thật** (đo bằng trình duyệt), không theo cỡ chữ. Lý do: Playfair Display đặt dấu thanh
-    **chồng lên dấu mũ** (Ề, Ấ, Ổ…), cao hơn chữ hoa gần nửa cỡ chữ; xếp theo cỡ chữ thì dấu bị dòng viết tay phía trên
-    che. Prata đặt dấu cạnh nhau, gọn hơn: chọn được ở **Tinh chỉnh → Chữ in hoa**.
-  - Khối chữ cùng phía logo bắt đầu dưới logo. Khối chữ MV dừng trên vùng giờ video.
-- **Tìm mặt:**
-  - OpenCV Haar có sẵn, chạy CPU, 0,2–0,4 giây / ảnh;
-  - trên 30 ảnh bìa của kênh: tìm đúng mặt ca sĩ chính 30/30, đúng bên 30/30, không nhận nhầm sau khi lọc.
-- **Chưa làm:**
-  - GĐ3: làm hàng loạt từ CSV, chữ sau tóc, chế độ *Thiết kế mẫu*, nhiều kênh;
-  - gói dự án `.bokin.zip` chưa mang theo ảnh bìa (sao lưu `scripts/backup.*` thì có);
-  - nghiệm thu 20 ảnh thật với người thiết kế (mục 8): cần công ty làm.
-- **Công ty cần gửi:** **logo gốc** PNG nền trong suốt. Logo mặc định tách từ ảnh bìa cũ nên độ phân giải thấp; quản trị
-  thay ở trang Ảnh bìa → **Logo kênh**.
 
 ---
 
@@ -351,7 +339,7 @@ giống hệt ảnh nhân viên xem trên màn hình. Không dùng Pillow vẽ l
 | **GĐ0. Chốt nhận diện** | 2–3 ngày | Chốt bộ font, 3 tông màu, logo PNG nền trong suốt, nét lượn / lóa sáng. Người thiết kế duyệt 6 mẫu trên 10 ảnh nền thật (dùng bản thử). | Bộ nhận diện + 6 mẫu JSON đã duyệt |
 | **GĐ1. Bản dùng được** | 8–10 ngày | Trang `#/anh-bia`: tải ảnh / dán / cắt 16:9, chọn mẫu + lật gương, ô chữ (tên bài xen kẽ in / viết tay bấm đổi), danh sách bài tự chia cột, 3 tông màu, kéo / phóng khối chữ, xem trước cỡ nhỏ, xuất JPG, lưu thiết kế + phiên bản. API lưu trữ. Font tự lưu. | Nhân viên làm được ảnh MV và album |
 | **GĐ2. Thông minh + gắn quy trình** | 5–7 ngày | Tìm mặt → gợi ý trái / phải, cảnh báo đè mặt. Gợi ý tông màu theo ảnh. Kiểm tra mục 2.3. Danh mục bài / ca sĩ / nhạc sĩ. Dán mô tả có mốc giờ. Nút ở khu Bàn giao. 3 biến thể A/B. Đặt ảnh bìa cho video YouTube có sẵn. | Ít lỗi, ít thao tác |
-| **GĐ3. Mở rộng (tùy chọn)** | 6–10 ngày | Làm hàng loạt từ CSV. Chữ sau tóc (rembg + BiRefNet). Chế độ *Thiết kế mẫu* cho quản trị. Nhiều kênh. Mẫu prompt ảnh nền AI "chừa chỗ chữ" gắn với bước tạo ảnh. | Quy mô nhiều kênh |
+| **GĐ3. Mở rộng (tùy chọn)** | 6–10 ngày | Làm hàng loạt từ CSV. Chữ sau tóc (rembg + BiRefNet) — *đã làm, xem Trạng thái*. Chế độ *Thiết kế mẫu* cho quản trị. Nhiều kênh. Mẫu prompt ảnh nền AI "chừa chỗ chữ" gắn với bước tạo ảnh. | Quy mô nhiều kênh |
 
 **Gợi ý prompt ảnh nền** (cho GĐ0, dùng ngay với Flow / Gemini):
 

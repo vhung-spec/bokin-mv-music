@@ -5,16 +5,18 @@ import { UserMenu, useAuth } from '../auth'
 import { timeAgo, useDebounced, useToast } from '../util'
 import { CAPS_FONTS, DEFAULT_LOGO, SCRIPT_FONTS, SERIF_FONTS, THEMES, ensureFonts } from './engine/brand'
 import type { ThemeId } from './engine/brand'
-import { DEFAULT_STYLE, H, TEMPLATE_LABELS, W, defaultDesign, parseTracks, splitTitle, titleText } from './engine/design'
+import { DEFAULT_PERSON, DEFAULT_STYLE, H, TEMPLATE_LABELS, W, defaultDesign, parseTracks, splitTitle, titleText } from './engine/design'
 import type { Design, LogoPos, Side, TemplateId } from './engine/design'
-import { bgRect, createCanvas, exportJpeg, renderDesign, suggestSide, suggestTheme, TIMESTAMP_ZONE } from './engine/render'
-import type { Box, LayoutInfo } from './engine/render'
+import { bgRect, createCanvas, exportJpeg, makePerson, personMap, renderDesign, suggestSide, suggestTheme, TIMESTAMP_ZONE } from './engine/render'
+import type { Assets, Box, LayoutInfo } from './engine/render'
 import { runChecks } from './engine/checks'
 import type { Catalog, Issue } from './engine/checks'
 import { loadImage, thumbApi } from './thumbApi'
-import type { ThumbRecord } from './thumbApi'
+import type { SegStatus, ThumbRecord } from './thumbApi'
 import TitleEditor, { splitAlbum } from './TitleEditor'
 import AiSuggest from './AiSuggest'
+import PersonCard from './PersonCard'
+import Slider, { pct } from './Slider'
 
 /** Bổ sung trường còn thiếu khi mở thiết kế lưu từ bản cũ hơn. */
 function migrate(d: Partial<Design>, fallback: Design): Design {
@@ -24,17 +26,18 @@ function migrate(d: Partial<Design>, fallback: Design): Design {
     style: { ...DEFAULT_STYLE, ...(d.style ?? {}) },
     offset: { ...fallback.offset, ...(d.offset ?? {}) },
     bg: { ...fallback.bg, ...(d.bg ?? {}) },
+    person: { ...DEFAULT_PERSON, ...(d.person ?? {}) },
   }
 }
 
-/** Độ sáng ảnh nền (đã cắt) trong một vùng của khung 1280×720. */
-function bgLuma(img: HTMLImageElement, d: Design, b: Box): number {
+/** Độ sáng ảnh nền (đã cắt; hoặc nền mới khi ghép ca sĩ) trong một vùng của khung 1280×720. */
+function bgLuma(img: HTMLImageElement, d: Design, b: Box, backdrop: boolean, dim: number): number {
   const cv = document.createElement('canvas')
   cv.width = 128
   cv.height = 72
   const ctx = cv.getContext('2d', { willReadFrequently: true })
   if (!ctx) return 0
-  const r = bgRect(img, d.bg)
+  const r = bgRect(img, backdrop ? { zoom: 1, x: 0, y: 0 } : d.bg)
   ctx.drawImage(img, r.x / 10, r.y / 10, r.w / 10, r.h / 10)
   const x = Math.max(0, Math.floor(b.x / 10)), y = Math.max(0, Math.floor(b.y / 10))
   const w = Math.min(128 - x, Math.ceil(b.w / 10)), h = Math.min(72 - y, Math.ceil(b.h / 10))
@@ -42,10 +45,9 @@ function bgLuma(img: HTMLImageElement, d: Design, b: Box): number {
   const px = ctx.getImageData(x, y, w, h).data
   let s = 0
   for (let i = 0; i < px.length; i += 4) s += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]
-  return s / (px.length / 4) / 255 * (1 - d.style.shade * 0.85)
+  return s / (px.length / 4) / 255 * (1 - d.style.shade * 0.85) * (1 - dim)
 }
 
-const pct = (v: number) => `${Math.round(v * 100)}%`
 const kb = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(2)} MB` : `${Math.round(n / 1024)} KB`)
 
 export default function ThumbEditor({ id }: { id: string }) {
@@ -69,6 +71,11 @@ export default function ThumbEditor({ id }: { id: string }) {
   const [ytVideo, setYtVideo] = useState('')
   const [conflict, setConflict] = useState(false)
   const [suggest, setSuggest] = useState<{ side: Side; theme: ThemeId } | null>(null)
+  const [seg, setSeg] = useState<SegStatus | null>(null)
+  const [mask, setMask] = useState<HTMLImageElement | null>(null)
+  const [backdrop, setBackdrop] = useState<HTMLImageElement | null>(null)
+  const personEl = useRef<HTMLCanvasElement>(null)
+  const autoCut = useRef(false)
   const canvasEl = useRef<HTMLCanvasElement>(null)
   const phoneEl = useRef<HTMLCanvasElement>(null)
   const tinyEl = useRef<HTMLCanvasElement>(null)
@@ -92,10 +99,48 @@ export default function ThumbEditor({ id }: { id: string }) {
       .then((im) => !dead && setLogo(im)).catch(() => setLogo(null))
     thumbApi.catalog().then((c) => !dead && setCatalog(c)).catch(() => setCatalog(null))
     thumbApi.youtubeStatus().then((s) => !dead && setYt(s)).catch(() => setYt(null))
+    thumbApi.segStatus().then((s) => !dead && setSeg(s)).catch(() => setSeg(null))
     return () => {
       dead = true
     }
   }, [id])
+
+  // ---------- tách nền ca sĩ: tải mặt nạ / nền mới, theo dõi khi máy chủ đang tách
+  const maskUrl = rec?.cutout?.status === 'done' ? rec.cutout.url ?? null : null
+  useEffect(() => {
+    let dead = false
+    if (!maskUrl) setMask(null)
+    else loadImage(maskUrl).then((im) => !dead && setMask(im)).catch(() => !dead && setMask(null))
+    return () => {
+      dead = true
+    }
+  }, [maskUrl])
+  const backdropUrl = rec?.backdrop?.url ?? null
+  useEffect(() => {
+    let dead = false
+    if (!backdropUrl) setBackdrop(null)
+    else loadImage(backdropUrl).then((im) => !dead && setBackdrop(im)).catch(() => !dead && setBackdrop(null))
+    return () => {
+      dead = true
+    }
+  }, [backdropUrl])
+  const cutStatus = rec?.cutout?.status
+  useEffect(() => {
+    if (cutStatus !== 'pending' && cutStatus !== 'running') return
+    const iv = window.setInterval(() => {
+      thumbApi.get(id).then((r) => setRec((old) => (old ? { ...old, cutout: r.cutout } : old))).catch(() => {})
+    }, 1500)
+    return () => window.clearInterval(iv)
+  }, [id, cutStatus])
+  // ảnh bìa làm trước khi có tách nền: tự tách khi mở (nếu máy chủ bật tự động)
+  useEffect(() => {
+    if (!rec || !seg || autoCut.current || ro || !seg.enabled || !seg.auto || !seg.ready || rec.cutout?.status) return
+    autoCut.current = true
+    thumbApi.cutout(id).then((r) => setRec((old) => (old ? { ...old, cutout: r.cutout } : old))).catch(() => {})
+  }, [rec, seg])
+  // ca sĩ đã cắt khỏi nền — mặt nạ phải đúng là của ảnh nền đang hiện (đổi ảnh nền thì máy chủ bỏ mặt nạ cũ)
+  const person = useMemo(() => (bg && mask ? makePerson(bg, mask) : null), [bg, mask])
+  const assets: Assets = useMemo(() => ({ bg, logo, faces: rec?.faces ?? [], person, backdrop }), [bg, logo, rec?.faces, person, backdrop])
 
   // thiết kế: mở bản đã lưu, hoặc tạo mặc định theo gợi ý (mặt ca sĩ → bên chữ, màu nền → tông)
   useEffect(() => {
@@ -126,9 +171,14 @@ export default function ThumbEditor({ id }: { id: string }) {
     if (!fc.current || !design || !fontsOk) return
     const raf = requestAnimationFrame(() => {
       if (!fc.current) return
-      const li = renderDesign(fc.current, design, { bg, logo, faces: rec?.faces ?? [] })
+      const li = renderDesign(fc.current, design, assets)
       setInfo(li)
-      setIssues(runChecks(design, li, catalog, bg && li.block ? bgLuma(bg, design, li.block) : null))
+      const pm = mask && bg ? personMap(mask, bg, design.bg) : null
+      const swapped = !!(design.person.swap && person && backdrop)
+      const lumaImg = swapped ? backdrop : bg
+      setIssues(runChecks(design, li, catalog,
+        lumaImg && li.block ? bgLuma(lumaImg, design, li.block, swapped, person ? design.person.dim : 0) : null, pm))
+
       for (const [el, label] of [[phoneEl.current, true], [tinyEl.current, false]] as const) {
         if (!el || !canvasEl.current) continue
         const ctx = el.getContext('2d')
@@ -146,7 +196,24 @@ export default function ThumbEditor({ id }: { id: string }) {
       }
     })
     return () => cancelAnimationFrame(raf)
-  }, [design, bg, logo, fontsOk, catalog, rec?.faces])
+  }, [design, assets, fontsOk, catalog, mask])
+
+  // khung xem vùng ca sĩ (bật "Hiện khung mặt / ca sĩ / vùng giờ")
+  const hasInfo = !!info
+  useEffect(() => {
+    const el = personEl.current
+    const pc = el?.getContext('2d')
+    if (!el || !pc) return
+    const k = el.width / W
+    pc.clearRect(0, 0, el.width, el.height)
+    if (!mask || !bg || !design) return
+    const r = bgRect(bg, design.bg)
+    pc.drawImage(mask, r.x * k, r.y * k, r.w * k, r.h * k)
+    pc.globalCompositeOperation = 'source-in'
+    pc.fillStyle = 'rgba(46, 214, 180, 0.32)'
+    pc.fillRect(0, 0, el.width, el.height)
+    pc.globalCompositeOperation = 'source-over'
+  }, [mask, bg, design?.bg, guides, hasInfo])
 
   // ---------- lưu tự động (tuần tự, chống ghi đè)
   const doSave = useCallback((d: Design) => {
@@ -207,6 +274,14 @@ export default function ThumbEditor({ id }: { id: string }) {
   }
 
   // ---------- thao tác
+  const onRec = (r: ThumbRecord) => {
+    revRef.current = r.rev
+    setRec((old) => (old ? { ...r, design: old.design } : r))
+  }
+  const settle = async () => {
+    save.flush()
+    await saving.current
+  }
   const renameTo = async (name: string) => {
     if (!rec || !name.trim() || name === rec.name) return
     try {
@@ -220,6 +295,7 @@ export default function ThumbEditor({ id }: { id: string }) {
   const replaceBg = async (f: File) => {
     setBusy('bg')
     try {
+      await settle()
       const r = await thumbApi.background(id, f)
       revRef.current = r.rev
       setRec((old) => (old ? { ...r, design: old.design } : r))
@@ -244,7 +320,7 @@ export default function ThumbEditor({ id }: { id: string }) {
       const made: number[] = []
       for (const t of list) {
         const d = { ...cur, theme: t }
-        if (t !== cur.theme) renderDesign(fc.current, d, { bg, logo, faces: rec?.faces ?? [] })
+        if (t !== cur.theme) renderDesign(fc.current, d, assets)
         const blob = await exportJpeg(fc.current, size)
         await saving.current
         const r = await thumbApi.export(id, blob, d)
@@ -253,7 +329,7 @@ export default function ThumbEditor({ id }: { id: string }) {
         last = r.version.download_url
         made.push(r.version.n)
       }
-      if (themes) renderDesign(fc.current, cur, { bg, logo, faces: rec?.faces ?? [] })
+      if (themes) renderDesign(fc.current, cur, assets)
       toast(made.length > 1 ? `Đã xuất v${made[0]}–v${made[made.length - 1]} (${list.map((t) => THEMES[t].label).join(', ')})` : `Đã xuất v${made[0]}`, 'ok')
       if (last && made.length === 1) {
         const a = document.createElement('a')
@@ -328,12 +404,13 @@ export default function ThumbEditor({ id }: { id: string }) {
             </label>
             <button className="ghost small" disabled={ro} onClick={() => update((x) => ({ ...x, offset: { x: 0, y: 0 } }))}>Khối chữ về chỗ chuẩn</button>
             <span className="grow" />
-            <label className="inline small"><input type="checkbox" checked={guides} onChange={(e) => setGuides(e.target.checked)} /> Hiện khung mặt / vùng giờ</label>
+            <label className="inline small"><input type="checkbox" checked={guides} onChange={(e) => setGuides(e.target.checked)} /> Hiện khung mặt / ca sĩ / vùng giờ</label>
           </div>
           <div className={`stage ${mode}`} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
             <canvas ref={canvasEl} />
             {guides && info && (
               <div className="guides">
+                <canvas ref={personEl} className="g-person" width={640} height={360} />
                 {info.faces.map((f, i) => <div key={i} className="g-face" style={box(f)}><span>mặt ca sĩ</span></div>)}
                 <div className="g-time" style={box(TIMESTAMP_ZONE)}><span>giờ video</span></div>
               </div>
@@ -367,7 +444,7 @@ export default function ThumbEditor({ id }: { id: string }) {
         {d && (
           <aside className="thumb-panel">
             {!ro && rec && (
-              <AiSuggest rec={rec} design={d} bg={bg} logo={logo} faces={rec.faces} fontsOk={fontsOk}
+              <AiSuggest rec={rec} design={d} assets={assets} fontsOk={fontsOk}
                 onApply={(nd) => update(() => nd)} onRun={(ai) => setRec((old) => (old ? { ...old, ai } : old))} />
             )}
             <fieldset disabled={ro}>
@@ -449,6 +526,9 @@ export default function ThumbEditor({ id }: { id: string }) {
                 <datalist id="thumb-composers">{catalog?.composers.map((s) => <option key={s} value={s} />)}</datalist>
               </div>
 
+              {rec && <PersonCard rec={rec} d={d} seg={seg} update={update} onRec={onRec} settle={settle}
+                onCut={(r) => setRec((old) => (old ? { ...old, cutout: r.cutout } : old))} />}
+
               <div className="card">
                 <h3>Tinh chỉnh</h3>
                 <Slider label="Cỡ chữ" min={0.7} max={1.3} value={d.style.textScale} onChange={(v) => setStyle('textScale', v)} />
@@ -528,12 +608,3 @@ export default function ThumbEditor({ id }: { id: string }) {
   )
 }
 
-function Slider(p: { label: string; min: number; max: number; value: number; onChange: (v: number) => void }) {
-  return (
-    <label className="slider">
-      <span>{p.label}</span>
-      <input type="range" min={p.min} max={p.max} step={0.01} value={p.value} onChange={(e) => p.onChange(Number(e.target.value))} />
-      <span className="val">{pct(p.value)}</span>
-    </label>
-  )
-}

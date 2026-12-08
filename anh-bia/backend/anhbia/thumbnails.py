@@ -6,6 +6,8 @@ Máy chủ không vẽ chữ: trình duyệt vẽ và xuất JPG, máy chủ ch�
 Dữ liệu (đường dẫn tương đối so với data_dir, sao lưu cùng thư mục dữ liệu):
     thumbnails/<id>/background.jpg   ảnh nền đã chuẩn hóa (xoay theo EXIF, RGB, rộng ≤ 3840)
     thumbnails/<id>/v<n>.jpg         các bản xuất (không bao giờ ghi đè)
+    thumbnails/<id>/mask.png         mặt nạ người (tách nền ca sĩ, xem segment.py)
+    thumbnails/<id>/backdrop.jpg     "nền mới" để ghép ca sĩ lên (tùy chọn)
     brand/logo.png                   logo kênh (RGBA, cạnh dài ≤ 1024)
     thumbnail_catalog.json           danh mục do quản trị sửa (không có thì dùng defaults/thumbnail_catalog.json)
 """
@@ -26,7 +28,7 @@ from urllib.parse import parse_qs, urlparse
 
 from PIL import Image, ImageOps
 
-from . import storage
+from . import segment, storage
 from .db import get_db, new_id, now
 from .errors import BadRequest, Conflict, NotFound
 
@@ -253,6 +255,14 @@ def _bg_url(t: dict) -> str | None:
     return f"{storage.media_url(t['background'])}?v={_mtime_tag(storage.abs_path(t['background']))}"
 
 
+def _backdrop(t: dict) -> dict | None:
+    b = t.get("backdrop") or {}
+    p = storage.abs_path(b.get("path")) if b.get("path") else None
+    if not p or not p.is_file():
+        return None
+    return {"url": f"{storage.media_url(b['path'])}?v={_mtime_tag(p)}", "width": b.get("width"), "height": b.get("height")}
+
+
 def record(t: dict) -> dict:
     return {
         "id": t["id"], "name": t["name"],
@@ -263,6 +273,7 @@ def record(t: dict) -> dict:
         "versions": [_public_version(t["id"], v) for v in (t.get("versions") or [])],
         "youtube": t.get("youtube") or [],
         "ai": t.get("ai") or {},
+        "cutout": segment.public(t), "backdrop": _backdrop(t),
         "created_at": t["created_at"], "updated_at": t["updated_at"], "created_by": t.get("created_by"),
     }
 
@@ -317,13 +328,13 @@ def _name_from_file(filename: str | None) -> str:
 
 
 def _insert(tid: str, name: str, size: tuple[int, int], faces: list, hints: dict, design: Any,
-            user: str | None) -> dict:
+            user: str | None, **extra: Any) -> dict:
     t = now()
     get_db().insert("thumbnails", {
         "id": tid, "name": name,
         "background": storage.rel(thumbs_dir(tid) / "background.jpg"), "bg_width": size[0], "bg_height": size[1],
-        "faces": faces, "design": design, "hints": hints, "versions": [], "youtube": [], "ai": {}, "rev": 0,
-        "deleted": 0, "created_by": user, "created_at": t, "updated_at": t})
+        "faces": faces, "design": design, "hints": hints, "versions": [], "youtube": [], "ai": {}, "cutout": {},
+        "rev": 0, "deleted": 0, "created_by": user, "created_at": t, "updated_at": t, **extra})
     return get_row(tid)
 
 
@@ -338,8 +349,9 @@ def create(data: bytes, filename: str | None, name: str | None, singer: str | No
     except Exception:
         shutil.rmtree(d, ignore_errors=True)
         raise
-    return _insert(tid, _clean(name) or _name_from_file(filename), size, detect_faces(d / "background.jpg"), hints,
-                   None, user)
+    _insert(tid, _clean(name) or _name_from_file(filename), size, detect_faces(d / "background.jpg"), hints, None, user)
+    segment.new_thumbnail(tid)  # tách nền ca sĩ ở luồng nền (nếu bật tự động)
+    return get_row(tid)
 
 
 def update(tid: str, patch: dict) -> dict:
@@ -385,6 +397,35 @@ def replace_background(tid: str, data: bytes) -> dict:
                                           "updated_at": now()})
     finally:
         staging.unlink(missing_ok=True)
+    segment.background_changed(tid)
+    return get_row(tid)
+
+
+def set_backdrop(tid: str, data: bytes) -> dict:
+    """"Nền mới" để ghép ca sĩ (đã tách nền) lên: chuẩn hóa như ảnh nền. Tăng rev (thiết kế đang dùng có thể đổi)."""
+    get_row(tid)
+    d = thumbs_dir(tid)
+    staging = d / f"backdrop.{new_id('new')}.jpg"
+    try:
+        size = normalize_background(data, staging)
+        db = get_db()
+        with db.lock:
+            t = get_row(tid)
+            os.replace(staging, d / "backdrop.jpg")
+            db.update("thumbnails", tid, {"backdrop": {"path": storage.rel(d / "backdrop.jpg"), "width": size[0],
+                                                       "height": size[1]},
+                                          "rev": (t["rev"] or 0) + 1, "updated_at": now()})
+    finally:
+        staging.unlink(missing_ok=True)
+    return get_row(tid)
+
+
+def delete_backdrop(tid: str) -> dict:
+    db = get_db()
+    with db.lock:
+        t = get_row(tid)
+        db.update("thumbnails", tid, {"backdrop": None, "rev": (t["rev"] or 0) + 1, "updated_at": now()})
+    (thumbs_dir(tid) / "backdrop.jpg").unlink(missing_ok=True)
     return get_row(tid)
 
 
@@ -450,8 +491,18 @@ def duplicate(tid: str, name: str | None, user: str | None) -> dict:
         shutil.rmtree(d, ignore_errors=True)
         raise BadRequest("Ảnh bìa gốc thiếu tệp ảnh nền")
     shutil.copy2(src, d / "background.jpg")
-    return _insert(nid, _clean(name) or f"{t['name']} (bản 2)", (t["bg_width"], t["bg_height"]), t.get("faces") or [],
-                   t.get("hints") or {}, t.get("design"), user)
+    extra: dict = {"cutout": segment.copy_to(t, d)}
+    bd = t.get("backdrop") or {}
+    bdp = storage.abs_path(bd.get("path")) if bd.get("path") else None
+    if bdp and bdp.is_file():
+        shutil.copy2(bdp, d / "backdrop.jpg")
+        extra["backdrop"] = {**bd, "path": storage.rel(d / "backdrop.jpg")}
+    row = _insert(nid, _clean(name) or f"{t['name']} (bản 2)", (t["bg_width"], t["bg_height"]), t.get("faces") or [],
+                  t.get("hints") or {}, t.get("design"), user, **extra)
+    if not extra["cutout"]:
+        segment.new_thumbnail(nid)
+        row = get_row(nid)
+    return row
 
 
 def delete(tid: str) -> None:

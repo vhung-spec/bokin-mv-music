@@ -11,7 +11,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
-from . import auth, routes, storage
+from . import auth, routes, segment, storage
 from .config import APP_ROOT, get_settings
 from .db import get_db
 from .errors import BadRequest, Conflict, NotFound, ProviderError
@@ -25,6 +25,7 @@ DIST = APP_ROOT / "frontend" / "dist"
 async def lifespan(app: FastAPI):
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     get_db()  # mở CSDL = tạo bảng thumbnails, users, audit nếu chưa có
+    segment.start(requeue=True)  # luồng tách nền ca sĩ; chạy lại các ảnh đang chờ khi máy chủ tắt
     log.info("Ảnh bìa sẵn sàng. Dữ liệu: %s", get_settings().data_dir)
     yield
 

@@ -20,7 +20,7 @@ from typing import Any
 
 from PIL import Image
 
-from . import storage
+from . import segment, storage
 from . import thumbnails as T
 from .config import get_settings
 from .db import get_db, now
@@ -63,6 +63,7 @@ thì viết đúng như danh mục. Viết chữ thường có hoa đầu từ (
 tên dài gom 2–3 từ một dòng, tối đa 4 dòng.
 - Font: chữ in hoa "playfair" (mặc định, đậm, sang), "playfair-bold" (đậm hơn), "prata" (thanh hơn, dấu thanh đặt cạnh \
 dấu mũ nên gọn với tên nhiều chữ Ề, Ấ, Ổ, Ỗ). Viết tay "great-vibes" (mặc định), "pinyon", "alex-brush", "imperial".
+- Nếu có "nguoi_tach_nen" (ca sĩ đã được tách khỏi nền): "khung" là khung người (0–1 theo ảnh), "luoi_16x9" là 9 hàng (trên xuống), mỗi hàng 16 chữ số 0–9 = mức người che ô đó (9 = kín). Dùng nó để biết chính xác tóc, vai, tay, micro nằm đâu và đặt chữ vào vùng trống. Khi có, được dùng thêm 3 hiệu ứng: background_dim 0–0,6 = làm tối riêng nền, ca sĩ giữ nguyên độ sáng (tăng khi nền rối / sáng, ca sĩ cần nổi bật); rim_light 0–1 = viền sáng màu chữ quanh ca sĩ (0,3–0,6 khi ca sĩ chìm vào nền tối; 0 khi ca sĩ đã nổi rõ); person_behind = true để chữ nằm SAU ca sĩ (tóc / vai che nhẹ mép chữ, kiểu bìa tạp chí) — chỉ khi khối chữ ở phía chữ thật sự chạm mép người và người che không quá 1/4 chữ. Không có "nguoi_tach_nen" thì person_behind = false, rim_light = 0, background_dim = 0.
 - text_scale 0,85–1,15 (1 là chuẩn); glow 0,6–1,3 (độ sáng chữ); shade 0–0,6 (làm tối nền sau chữ: tăng khi nền phía \
 chữ sáng hoặc rối); sparkle = ngôi sao lấp lánh; swash = nét lượn dưới tên bài.
 - Đưa đúng 3 phương án khác nhau rõ (tông màu, cách chia dòng, font hoặc mẫu), cùng đúng phong cách kênh. Phương án \
@@ -75,7 +76,7 @@ _PROPOSAL = {
     "type": "object", "additionalProperties": False,
     "required": ["label", "why", "template", "side", "theme", "title_lines", "kicker", "singer", "credit_label",
                  "composer", "album_label", "subtitle", "serif_font", "script_font", "text_scale", "glow", "shade",
-                 "sparkle", "swash"],
+                 "sparkle", "swash", "person_behind", "rim_light", "background_dim"],
     "properties": {
         "label": {"type": "string", "description": "Tên ngắn của phương án, vd. 'Tím hoài niệm'"},
         "why": {"type": "string", "description": "1–2 câu: vì sao hợp ảnh này"},
@@ -96,6 +97,9 @@ _PROPOSAL = {
         "shade": {"type": "number"},
         "sparkle": {"type": "boolean"},
         "swash": {"type": "boolean"},
+        "person_behind": {"type": "boolean", "description": "Chữ nằm sau ca sĩ (chỉ khi có nguoi_tach_nen)"},
+        "rim_light": {"type": "number", "description": "Viền sáng quanh ca sĩ 0–1 (chỉ khi có nguoi_tach_nen)"},
+        "background_dim": {"type": "number", "description": "Làm tối riêng nền 0–0,6 (chỉ khi có nguoi_tach_nen)"},
     },
 }
 SCHEMA = {
@@ -183,6 +187,7 @@ def _context(t: dict, note: str) -> dict:
         "goi_y_san": t.get("hints") or {},  # tên bài / ca sĩ / nhạc sĩ nhân viên nhập khi tạo hoặc sửa
         "anh_nen": {"rong": t.get("bg_width"), "cao": t.get("bg_height")},
         "khung_mat_tim_duoc": [{k: round(float(f[k]), 3) for k in ("x", "y", "w", "h") if k in f} for f in (t.get("faces") or [])],
+        "nguoi_tach_nen": segment.for_claude(t),
         "thiet_ke_hien_tai": _design_context(t.get("design") or {}),
         "danh_muc": {"bai_hat": [s["title"] + (f" | {s['composer']}" if s.get("composer") else "") for s in cat["songs"][:400]],
                      "ca_si": cat["singers"][:200], "nhac_si": cat["composers"][:200]},
@@ -209,7 +214,8 @@ def _pick(v: Any, allowed: tuple, default: str) -> str:
     return v if v in allowed else default
 
 
-def clean_proposal(p: dict) -> dict | None:
+def clean_proposal(p: dict, has_person: bool = True) -> dict | None:
+    """has_person: ảnh bìa đã tách nền ca sĩ — chưa có thì tắt các hiệu ứng cần mặt nạ người."""
     lines = []
     for line in (p.get("title_lines") or [])[:12]:
         words = [{"text": _txt(w.get("text"), 40), "style": _pick(w.get("style"), ("script", "serif"), "serif")}
@@ -229,11 +235,14 @@ def clean_proposal(p: dict) -> dict | None:
         "text_scale": _num(p.get("text_scale"), 0.8, 1.2, 1.0), "glow": _num(p.get("glow"), 0.5, 1.4, 1.0),
         "shade": _num(p.get("shade"), 0.0, 0.8, 0.25),
         "sparkle": bool(p.get("sparkle", True)), "swash": bool(p.get("swash", True)),
+        "person_behind": bool(p.get("person_behind")) and has_person,
+        "rim_light": _num(p.get("rim_light"), 0.0, 1.0, 0.0) if has_person else 0.0,
+        "background_dim": _num(p.get("background_dim"), 0.0, 0.7, 0.0) if has_person else 0.0,
     }
 
 
-def clean_result(raw: dict) -> dict:
-    props = [x for x in (clean_proposal(p) for p in (raw.get("proposals") or [])[:3] if isinstance(p, dict)) if x]
+def clean_result(raw: dict, has_person: bool = True) -> dict:
+    props = [x for x in (clean_proposal(p, has_person) for p in (raw.get("proposals") or [])[:3] if isinstance(p, dict)) if x]
     if not props:
         raise ProviderError("Claude không trả về phương án dùng được. Thử lại.")
     return {"image_notes": _txt(raw.get("image_notes"), 600), "proposals": props,
@@ -290,8 +299,9 @@ def suggest(tid: str, note: str | None, user: str | None) -> dict:
     note = _txt(note, MAX_NOTE)
     image_b64 = _image_b64(t)
     t0 = time.time()
-    raw, resp = _call(cfg, image_b64, _context(t, note))
-    result = clean_result(raw)
+    ctx = _context(t, note)
+    raw, resp = _call(cfg, image_b64, ctx)
+    result = clean_result(raw, "nguoi_tach_nen" in ctx)
     u = resp.usage
     cost = (u.input_tokens * float(cfg["price_in_per_mtok"]) + u.output_tokens * float(cfg["price_out_per_mtok"])) / 1e6
     entry = {"at": now(), "by": user, "model": getattr(resp, "model", cfg["model"]), "note": note or None,

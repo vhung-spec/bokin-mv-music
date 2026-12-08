@@ -7,12 +7,13 @@ import { THEMES } from './engine/brand'
 import { TEMPLATE_LABELS } from './engine/design'
 import type { Design } from './engine/design'
 import { createCanvas, renderDesign } from './engine/render'
-import type { Face } from './engine/render'
+import type { Assets } from './engine/render'
 import { thumbApi } from './thumbApi'
 import type { AiProposal, AiRun, ThumbRecord } from './thumbApi'
 
 /** Phương án của Claude → thiết kế: giữ những gì nhân viên đã làm mà Claude không đụng tới (danh sách bài, cắt ảnh nền,
- *  font dòng nhỏ, gạch hai bên, logo); khối chữ về chỗ chuẩn. */
+ *  font dòng nhỏ, gạch hai bên, logo, nền mới); khối chữ về chỗ chuẩn. Hiệu ứng ca sĩ (chữ sau ca sĩ, viền sáng, làm tối
+ *  nền) chỉ có khi ảnh bìa đã tách nền — đề xuất cũ không có các trường này thì giữ như đang có. */
 export function proposalToDesign(p: AiProposal, cur: Design): Design {
   return {
     ...cur,
@@ -34,21 +35,36 @@ export function proposalToDesign(p: AiProposal, cur: Design): Design {
       sparkle: p.sparkle, swash: p.swash,
     },
     offset: { x: 0, y: 0 },
+    person: {
+      ...cur.person,
+      behind: p.person_behind ?? cur.person.behind,
+      rim: p.rim_light ?? cur.person.rim,
+      dim: p.background_dim ?? cur.person.dim,
+    },
   }
+}
+
+/** Hiệu ứng ca sĩ của một phương án, để ghi dưới tên phương án. */
+function personNote(p: AiProposal): string {
+  const out: string[] = []
+  if (p.person_behind) out.push('chữ sau ca sĩ')
+  if (p.rim_light) out.push('viền sáng ca sĩ')
+  if (p.background_dim) out.push('tối nền giữ ca sĩ')
+  return out.length ? ` · ${out.join(', ')}` : ''
 }
 
 interface Props {
   rec: ThumbRecord
   design: Design
-  bg: HTMLImageElement | null
-  logo: HTMLImageElement | null
-  faces: Face[]
+  /** ảnh nền, logo, khung mặt, ca sĩ đã tách nền, nền mới — như khung chính */
+  assets: Assets
   fontsOk: boolean
   onApply: (d: Design) => void
   onRun: (ai: NonNullable<ThumbRecord['ai']>) => void
 }
 
-export default function AiSuggest({ rec, design, bg, logo, faces, fontsOk, onApply, onRun }: Props) {
+export default function AiSuggest({ rec, design, assets, fontsOk, onApply, onRun }: Props) {
+  const bg = assets.bg
   const toast = useToast()
   const [st, setSt] = useState<{ configured: boolean; status: string } | null>(null)
   const [note, setNote] = useState('')
@@ -82,7 +98,7 @@ export default function AiSuggest({ rec, design, bg, logo, faces, fontsOk, onApp
     const c = createCanvas(el)
     try {
       setImgs(run.result.proposals.map((p) => {
-        renderDesign(c, proposalToDesign(p, designRef.current), { bg, logo, faces })
+        renderDesign(c, proposalToDesign(p, designRef.current), assets)
         return c.toDataURL({ format: 'jpeg', quality: 0.85, multiplier: 0.375, enableRetinaScaling: false })
       }))
     } catch {
@@ -90,7 +106,7 @@ export default function AiSuggest({ rec, design, bg, logo, faces, fontsOk, onApp
     } finally {
       c.dispose()
     }
-  }, [run, bg, logo, fontsOk])
+  }, [run, assets, fontsOk])
 
   const ask = async () => {
     setBusy(true)
@@ -162,7 +178,7 @@ export default function AiSuggest({ rec, design, bg, logo, faces, fontsOk, onApp
                 </button>
                 <div>
                   <b>{i === 0 ? '★ ' : ''}{p.label}</b>
-                  <div className="muted small">{TEMPLATE_LABELS[p.template]} · {THEMES[p.theme].label} · chữ bên {p.side === 'right' ? 'phải' : 'trái'}</div>
+                  <div className="muted small">{TEMPLATE_LABELS[p.template]} · {THEMES[p.theme].label} · chữ bên {p.side === 'right' ? 'phải' : 'trái'}{personNote(p)}</div>
                   {p.why && <div className="small">{p.why}</div>}
                   <button className="small" disabled={applied === i} onClick={() => apply(i)}>{applied === i ? '✓ Đang dùng' : 'Dùng phương án này'}</button>
                 </div>

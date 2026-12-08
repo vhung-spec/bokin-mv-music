@@ -59,6 +59,9 @@ def client(mock_url):
 enabled = false
 [claude]
 base_url = "{mock_url}"
+[segment]
+auto = false
+base_url = "{mock_url}/models/"
 [youtube]
 token_url = "{mock_url}/oauth2/token"
 upload_base = "{mock_url}/upload"
@@ -76,7 +79,7 @@ def auth_app():
     from anhbia import auth
     from anhbia.main import create_app
     saved = {k: os.environ.get(k) for k in ENV_KEYS}
-    use_config("[auth]\nenabled = true\n")
+    use_config("[auth]\nenabled = true\n[segment]\nauto = false\n")
     auth._FAILS.clear()
     try:
         yield create_app()
@@ -88,3 +91,21 @@ def auth_app():
                 os.environ[k] = v
         reload_globals()
         auth._FAILS.clear()
+
+
+@pytest.fixture()
+def key(monkeypatch):
+    """Có khóa Claude API (giả): gọi máy chủ giả lập."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+
+
+@pytest.fixture()
+def mock(mock_url):
+    """Đổi chế độ Claude giả lập: mock(anthropic_mode="refusal")…; trả về "ok" khi xong."""
+    import httpx
+
+    def state(**kw):
+        httpx.post(f"{mock_url}/_mock/state", json=kw)
+    state(anthropic_mode="ok", anthropic_delay=0)
+    yield state
+    state(anthropic_mode="ok")

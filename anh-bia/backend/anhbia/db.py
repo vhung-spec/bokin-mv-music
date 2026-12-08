@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 JSON_COLS = {
-    "thumbnails": {"faces", "design", "hints", "versions", "youtube", "ai"},
+    "thumbnails": {"faces", "design", "hints", "versions", "youtube", "ai", "cutout", "backdrop"},
     "users": set(),
     "audit": {"detail"},
 }
@@ -32,6 +32,8 @@ CREATE TABLE IF NOT EXISTS thumbnails (
   versions TEXT NOT NULL DEFAULT '[]',
   youtube TEXT NOT NULL DEFAULT '[]',
   ai TEXT NOT NULL DEFAULT '{}',
+  cutout TEXT NOT NULL DEFAULT '{}',
+  backdrop TEXT,
   rev INTEGER NOT NULL DEFAULT 0,
   deleted INTEGER NOT NULL DEFAULT 0,
   created_by TEXT,
@@ -49,6 +51,8 @@ CREATE TABLE IF NOT EXISTS audit (
 );
 CREATE INDEX IF NOT EXISTS ix_audit_at ON audit(at);
 """
+# cột thêm sau bản đầu: CSDL cũ được bổ sung khi mở (ALTER TABLE ... ADD COLUMN)
+ADDED_COLUMNS = {"thumbnails": [("cutout", "TEXT NOT NULL DEFAULT '{}'"), ("backdrop", "TEXT")]}
 
 
 def now() -> str:
@@ -70,6 +74,11 @@ class Database:
             self.conn.execute("PRAGMA journal_mode=WAL")
             self.conn.execute("PRAGMA synchronous=NORMAL")
             self.conn.executescript(SCHEMA)
+            for table, cols in ADDED_COLUMNS.items():
+                have = {r[1] for r in self.conn.execute(f"PRAGMA table_info({table})")}
+                for name, decl in cols:
+                    if name not in have:
+                        self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
 
     @staticmethod
     def _decode(table: str, row: sqlite3.Row | None) -> dict | None:
