@@ -82,8 +82,24 @@ function chrome(theme: Theme) {
   })
 }
 
+/** Bề rộng chữ theo Fabric — nhớ kết quả: kéo khối chữ vẽ lại mỗi khung hình với cùng chữ / font / cỡ (album 16 bài
+ *  dò cỡ chữ tới vài trăm lần đo; tạo FabricText để đo tốn ~0,1 ms mỗi lần). Font nạp xong thì cỡ đo có thể đổi ->
+ *  xóa bộ nhớ (resetMeasure, gọi khi document.fonts báo nạp xong). */
+const measured = new Map<string, number>()
+export function resetMeasure(): void {
+  measured.clear()
+}
+if (typeof document !== 'undefined' && document.fonts?.addEventListener) document.fonts.addEventListener('loadingdone', resetMeasure)
 function measure(text: string, opts: Record<string, unknown>): number {
-  return new FabricText(text, { ...opts }).width
+  const st = opts.styles as Record<string, unknown> | undefined
+  const k = `${text}\u0000${opts.fontFamily}\u0000${opts.fontWeight}\u0000${opts.fontSize}\u0000${opts.charSpacing ?? 0}\u0000${st && Object.keys(st).length ? JSON.stringify(st) : ''}`
+  let w = measured.get(k)
+  if (w === undefined) {
+    w = new FabricText(text, { ...opts }).width
+    if (measured.size > 20000) measured.clear()
+    measured.set(k, w)
+  }
+  return w
 }
 
 interface Ctx {

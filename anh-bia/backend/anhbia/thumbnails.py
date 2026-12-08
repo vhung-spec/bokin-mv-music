@@ -294,7 +294,9 @@ def record(t: dict) -> dict:
         "youtube": t.get("youtube") or [],
         "ai": t.get("ai") or {},
         "cutout": segment.public(t), "backdrop": _backdrop(t),
+        "preset": t.get("preset") or None,
         "created_at": t["created_at"], "updated_at": t["updated_at"], "created_by": t.get("created_by"),
+        "updated_by": t.get("updated_by") or None,
     }
 
 
@@ -305,13 +307,28 @@ def get_row(tid: str) -> dict:
     return t
 
 
+def _design_title(design: Any) -> str:
+    """Tên bài đang hiện trên ảnh bìa (từ thiết kế), để tìm kiếm / hiển thị ở danh sách."""
+    try:
+        return " ".join(w.get("text", "") for line in (design or {}).get("fields", {}).get("title") or [] for w in line).strip()
+    except (AttributeError, TypeError):
+        return ""
+
+
 def list_items() -> list[dict]:
+    """Mới sửa trước. title / singer lấy từ thiết kế (chưa có thiết kế thì từ gợi ý lúc tạo) — để tìm theo tên bài,
+    ca sĩ. updated_by: người sửa cuối; ảnh bìa cũ chưa ghi thì để trống (không thay bằng người tạo)."""
     out = []
     for t in get_db().all("thumbnails", "deleted=0", order="updated_at DESC"):
         vs = t.get("versions") or []
+        hints, design = t.get("hints") or {}, t.get("design") or {}
+        fields = design.get("fields") if isinstance(design, dict) else None
         out.append({"id": t["id"], "name": t["name"], "background_url": _bg_url(t),
                     "latest_url": storage.media_url(vs[-1]["path"]) if vs else None, "versions": len(vs),
-                    "updated_at": t["updated_at"], "created_by": t.get("created_by")})
+                    "title": _design_title(design) or hints.get("title") or "",
+                    "singer": (fields or {}).get("singer") or hints.get("singer") or "",
+                    "updated_at": t["updated_at"], "updated_by": t.get("updated_by") or None,
+                    "created_by": t.get("created_by")})
     return out
 
 
@@ -354,14 +371,17 @@ def _insert(tid: str, name: str, size: tuple[int, int], faces: list, hints: dict
         "id": tid, "name": name,
         "background": storage.rel(thumbs_dir(tid) / "background.jpg"), "bg_width": size[0], "bg_height": size[1],
         "faces": faces, "design": design, "hints": hints, "versions": [], "youtube": [], "ai": {}, "cutout": {},
-        "rev": 0, "deleted": 0, "created_by": user, "created_at": t, "updated_at": t, **extra})
+        "rev": 0, "deleted": 0, "created_by": user, "created_at": t, "updated_at": t, "updated_by": user, **extra})
     return get_row(tid)
 
 
 def create(data: bytes, filename: str | None, name: str | None, singer: str | None, composer: str | None,
-           user: str | None) -> dict:
-    """Tên gõ vào (nếu có) cũng là gợi ý tên bài; không gõ thì lấy tên tệp (không thành gợi ý)."""
+           user: str | None, template_id: str | None = None) -> dict:
+    """Tên gõ vào (nếu có) cũng là gợi ý tên bài; không gõ thì lấy tên tệp (không thành gợi ý).
+    template_id: "Mẫu của kênh" (None = mẫu mặc định nếu quản trị đã đặt; "" / "builtin" = mẫu chuẩn của app). Mẫu được
+    CHÉP vào ảnh bìa lúc tạo: quản trị sửa / đổi mẫu mặc định sau này không ảnh hưởng ảnh bìa đã tạo."""
     hints = merge_hints({}, {"title": name, "singer": singer, "composer": composer})
+    preset = template_preset(template_id)
     tid = new_id("thb")
     d = thumbs_dir(tid)
     try:
@@ -369,7 +389,8 @@ def create(data: bytes, filename: str | None, name: str | None, singer: str | No
     except Exception:
         shutil.rmtree(d, ignore_errors=True)
         raise
-    _insert(tid, _clean(name) or _name_from_file(filename), size, detect_faces(d / "background.jpg"), hints, None, user)
+    _insert(tid, _clean(name) or _name_from_file(filename), size, detect_faces(d / "background.jpg"), hints, None, user,
+            preset=preset)
     try:
         segment.new_thumbnail(tid)  # tách nền ca sĩ ở luồng nền (nếu bật tự động)
     except Exception:  # noqa: BLE001 - ảnh bìa đã tạo xong; tách nền không xếp được thì ghi nhật ký
@@ -377,7 +398,7 @@ def create(data: bytes, filename: str | None, name: str | None, singer: str | No
     return get_row(tid)
 
 
-def update(tid: str, patch: dict) -> dict:
+def update(tid: str, patch: dict, user: str | None = None) -> dict:
     """patch: name?, design? (có khóa design = ghi, kể cả null), hints? (gộp, xem merge_hints),
     base_rev? (khác rev hiện tại -> 409). Đổi tên / thiết kế tăng rev; chỉ đổi gợi ý chữ thì không tăng rev
     (không làm bản đang mở ở trình duyệt khác bị báo xung đột)."""
@@ -400,6 +421,7 @@ def update(tid: str, patch: dict) -> dict:
         if not ("hints" in vals and patch.get("name") is None and "design" not in patch):
             vals["rev"] = (t["rev"] or 0) + 1
         vals["updated_at"] = now()
+        vals["updated_by"] = user
         db.update("thumbnails", tid, vals)
         return get_row(tid)
 
@@ -409,7 +431,7 @@ def _check_rev(t: dict, base_rev: int | None) -> None:
         raise Conflict("Ảnh bìa vừa được người khác sửa — tải lại để xem bản mới")
 
 
-def replace_background(tid: str, data: bytes, base_rev: int | None = None) -> dict:
+def replace_background(tid: str, data: bytes, base_rev: int | None = None, user: str | None = None) -> dict:
     get_row(tid)
     d = thumbs_dir(tid)
     staging = d / f"background.{new_id('new')}.jpg"  # tên riêng: hai lần đổi nền cùng lúc không giẫm nhau
@@ -423,7 +445,7 @@ def replace_background(tid: str, data: bytes, base_rev: int | None = None) -> di
             storage.replace_file(staging, d / "background.jpg")
             db.update("thumbnails", tid, {"background": storage.rel(d / "background.jpg"), "bg_width": size[0],
                                           "bg_height": size[1], "faces": faces, "rev": (t["rev"] or 0) + 1,
-                                          "updated_at": now()})
+                                          "updated_at": now(), "updated_by": user})
     finally:
         storage.remove_file(staging, quiet=True)
     try:
@@ -433,7 +455,7 @@ def replace_background(tid: str, data: bytes, base_rev: int | None = None) -> di
     return get_row(tid)
 
 
-def set_backdrop(tid: str, data: bytes, base_rev: int | None = None) -> dict:
+def set_backdrop(tid: str, data: bytes, base_rev: int | None = None, user: str | None = None) -> dict:
     """"Nền mới" để ghép ca sĩ (đã tách nền) lên: chuẩn hóa như ảnh nền. Tăng rev (thiết kế đang dùng có thể đổi)."""
     get_row(tid)
     d = thumbs_dir(tid)
@@ -447,18 +469,19 @@ def set_backdrop(tid: str, data: bytes, base_rev: int | None = None) -> dict:
             storage.replace_file(staging, d / "backdrop.jpg")
             db.update("thumbnails", tid, {"backdrop": {"path": storage.rel(d / "backdrop.jpg"), "width": size[0],
                                                        "height": size[1]},
-                                          "rev": (t["rev"] or 0) + 1, "updated_at": now()})
+                                          "rev": (t["rev"] or 0) + 1, "updated_at": now(), "updated_by": user})
     finally:
         storage.remove_file(staging, quiet=True)
     return get_row(tid)
 
 
-def delete_backdrop(tid: str, base_rev: int | None = None) -> dict:
+def delete_backdrop(tid: str, base_rev: int | None = None, user: str | None = None) -> dict:
     db = get_db()
     with db.lock:
         t = get_row(tid)
         _check_rev(t, base_rev)
-        db.update("thumbnails", tid, {"backdrop": None, "rev": (t["rev"] or 0) + 1, "updated_at": now()})
+        db.update("thumbnails", tid, {"backdrop": None, "rev": (t["rev"] or 0) + 1, "updated_at": now(),
+                                      "updated_by": user})
     storage.remove_file(thumbs_dir(tid) / "backdrop.jpg", quiet=True)
     return get_row(tid)
 
@@ -481,18 +504,29 @@ def check_export(data: bytes) -> tuple[int, int]:
     return w, h
 
 
+EXPORT_KEY = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+
+
 def add_version(tid: str, data: bytes, design: Any, user: str | None, has_design: bool,
-                base_rev: int | None = None, set_design: bool = True) -> tuple[dict, dict]:
+                base_rev: int | None = None, set_design: bool = True, key: str | None = None) -> tuple[dict, dict]:
     """Lưu bản xuất. base_rev: chặn ghi đè thiết kế người khác vừa sửa (như PUT). set_design=False: design chỉ
-    lưu kèm phiên bản (xuất thử tông màu khác), thiết kế đang dùng giữ nguyên."""
+    lưu kèm phiên bản (xuất thử tông màu khác), thiết kế đang dùng giữ nguyên.
+    key: mã riêng của một lần bấm "Xuất" — gửi lại cùng key (bấm đúp, mạng chập chờn rồi thử lại sau khi máy chủ đã
+    nhận) thì trả đúng phiên bản đã lưu, không tạo phiên bản trùng. Xét key TRƯỚC base_rev: lần gửi đầu đã tăng rev."""
+    if key is not None and not EXPORT_KEY.match(key):
+        raise BadRequest("Mã lần xuất không hợp lệ")
     w, h = check_export(data)
     if has_design:
         check_design(design)
     db = get_db()
     with db.lock:
         t = get_row(tid)
-        _check_rev(t, base_rev)
         versions = list(t.get("versions") or [])
+        if key:
+            done = next((v for v in versions if v.get("key") == key), None)
+            if done:
+                return _public_version(tid, done), t
+        _check_rev(t, base_rev)
         d = thumbs_dir(tid)
         n = max([v["n"] for v in versions] or [0]) + 1
         while (d / f"v{n}.jpg").exists():  # tệp sót lại (lần trước lỗi giữa chừng): không ghi đè
@@ -501,14 +535,25 @@ def add_version(tid: str, data: bytes, design: Any, user: str | None, has_design
         out.write_bytes(data)
         v = {"n": n, "path": storage.rel(out), "filename": f"{storage.slugify(t['name'])}_bia_v{n}.jpg",
              "width": w, "height": h, "bytes": len(data), "created_at": now(), "created_by": user}
+        if key:
+            v["key"] = key
         if has_design and design is not None:
             v["design"] = design
         versions.append(v)
-        vals: dict = {"versions": versions, "rev": (t["rev"] or 0) + 1, "updated_at": now()}
+        vals: dict = {"versions": versions, "rev": (t["rev"] or 0) + 1, "updated_at": now(), "updated_by": user}
         if has_design and design is not None and set_design:
             vals["design"] = design
         db.update("thumbnails", tid, vals)
         return _public_version(tid, v), get_row(tid)
+
+
+def version_detail(tid: str, n: int) -> dict:
+    """Một phiên bản kèm thiết kế đã dùng để xuất (đối chiếu JPG với thiết kế; mở lại phiên bản cũ)."""
+    t = get_row(tid)
+    v = next((x for x in t.get("versions") or [] if x["n"] == n), None)
+    if not v:
+        raise NotFound(f"Không có phiên bản v{n}")
+    return {**_public_version(tid, v), "design": v.get("design")}
 
 
 def version_file(tid: str, n: int) -> tuple[Path, str]:
@@ -596,9 +641,10 @@ def list_trash() -> list[dict]:
     return sorted(out, key=lambda x: x["deleted_at"], reverse=True)
 
 
-def restore(tid: str) -> dict:
+def restore(tid: str, user: str | None = None) -> dict:
     _trashed(tid)
-    get_db().update("thumbnails", tid, {"deleted": 0, "deleted_at": None, "deleted_by": None, "updated_at": now()})
+    get_db().update("thumbnails", tid, {"deleted": 0, "deleted_at": None, "deleted_by": None, "updated_at": now(),
+                                        "updated_by": user})
     row = get_row(tid)
     c = row.get("cutout") or {}
     if c.get("status") in ("pending", "running"):  # đang tách nền lúc bị xóa: xếp lại
@@ -711,7 +757,7 @@ def set_youtube_thumbnail(tid: str, video: str, version: int | None, user: str |
     with db.lock:
         t = get_row(tid)
         hist = list(t.get("youtube") or []) + [{"video_id": vid, "version": v["n"], "at": now(), "by": user}]
-        db.update("thumbnails", tid, {"youtube": hist, "updated_at": now()})
+        db.update("thumbnails", tid, {"youtube": hist, "updated_at": now(), "updated_by": user})
     return {"ok": True, "video_id": vid, "message": f"Đã đặt ảnh bìa cho video {vid}", "thumbnail": record(get_row(tid))}
 
 
@@ -809,3 +855,260 @@ def save_logo(data: bytes) -> dict:
 def delete_logo() -> dict:
     storage.remove_file(_logo_file())
     return brand()
+
+
+# =================================================================== xung đột: lưu phần mình sửa thành ảnh bìa riêng
+
+def _tag_of(rel: str | None) -> str | None:
+    p = storage.abs_path(rel) if rel else None
+    return _mtime_tag(p) if p and p.is_file() else None
+
+
+def _mask_from_upload(data: bytes, dst: Path) -> dict:
+    """Mặt nạ ca sĩ trình duyệt gửi lên (PNG, alpha = độ che — đúng ảnh đang hiện ở máy người bị xung đột)."""
+    try:
+        with Image.open(io.BytesIO(data)) as src:
+            if src.format != "PNG":
+                raise BadRequest("Mặt nạ ca sĩ phải là PNG")
+            im = src.convert("RGBA")
+    except BadRequest:
+        raise
+    except Exception as e:  # noqa: BLE001
+        raise BadRequest("Mặt nạ ca sĩ không đọc được") from e
+    alpha = im.getchannel("A")
+    size = segment.save_mask(alpha, dst)
+    return {"status": "done", "path": storage.rel(dst), "width": size[0], "height": size[1],
+            **segment.mask_stats(alpha), "model": "chép từ bản đang sửa", "at": now(), "job": new_id("seg")}
+
+
+def fork(tid: str, design: Any, name: str | None, hints: dict | None, user: str | None, *,
+         background: bytes | None = None, bg_tag: str | None = None,
+         mask: bytes | None = None, mask_tag: str | None = None,
+         backdrop: bytes | None = None, backdrop_tag: str | None = None) -> tuple[dict | None, list[str]]:
+    """Người sửa bị xung đột (người khác vừa lưu trước) lưu phần mình sửa thành ảnh bìa RIÊNG: đúng thiết kế JSON đang
+    sửa + đúng ảnh nền / mặt nạ / nền mới mà người đó đang xem. Mỗi ảnh: tệp gửi lên (lấy từ bộ nhớ trình duyệt) hoặc
+    *_tag = mã phiên bản tệp người đó đang xem (tham số ?v= trong URL): còn khớp tệp trên máy chủ thì chép tệp đó;
+    không khớp (người kia đã thay ảnh) thì KHÔNG chép ảnh mới hơn — trả (None, [tên ảnh cần gửi lên]).
+    Tag rỗng / None = người đó không xem ảnh này (không có mặt nạ / nền mới)."""
+    check_design(design)
+    if not isinstance(design, dict):
+        raise BadRequest("Thiếu thiết kế để lưu thành bản riêng")
+    t = get_row(tid)
+    need = []
+    if background is None and (not bg_tag or bg_tag != _tag_of(t.get("background"))):
+        need.append("background")
+    cut = t.get("cutout") or {}
+    if mask is None and mask_tag and mask_tag != _tag_of(cut.get("path")):
+        need.append("mask")
+    bd = t.get("backdrop") or {}
+    if backdrop is None and backdrop_tag and backdrop_tag != _tag_of(bd.get("path")):
+        need.append("backdrop")
+    if need:
+        return None, need
+    nid = new_id("thb")
+    d = thumbs_dir(nid)
+    extra: dict = {"cutout": {}}
+    try:
+        if background is not None:
+            size = normalize_background(background, d / "background.jpg")
+            faces = detect_faces(d / "background.jpg")
+        else:
+            shutil.copy2(storage.abs_path(t["background"]), d / "background.jpg")
+            size, faces = (t["bg_width"], t["bg_height"]), t.get("faces") or []
+        if mask is not None:
+            extra["cutout"] = _mask_from_upload(mask, d / "mask.png")
+        elif mask_tag:  # đúng tệp đang xem (kể cả khi máy chủ đang tách lại: mặt nạ cũ vẫn giữ tới khi có cái mới)
+            shutil.copy2(storage.abs_path(cut["path"]), d / "mask.png")
+            extra["cutout"] = {k: v for k, v in cut.items() if k not in ("error", "job")} | {
+                "status": "done", "path": storage.rel(d / "mask.png"), "job": new_id("seg")}
+        if backdrop is not None:
+            bsize = normalize_background(backdrop, d / "backdrop.jpg")
+            extra["backdrop"] = {"path": storage.rel(d / "backdrop.jpg"), "width": bsize[0], "height": bsize[1]}
+        elif backdrop_tag:
+            shutil.copy2(storage.abs_path(bd["path"]), d / "backdrop.jpg")
+            extra["backdrop"] = {**bd, "path": storage.rel(d / "backdrop.jpg")}
+    except Exception:
+        shutil.rmtree(d, ignore_errors=True)
+        raise
+    nm = _clean(name) or (f"{t['name']} (bản của {user})" if user else f"{t['name']} (bản riêng)")
+    row = _insert(nid, nm, size, faces, merge_hints({}, hints or t.get("hints") or {}), design, user, **extra)
+    return row, []
+
+
+# =================================================================== "Mẫu của kênh" (quản trị)
+# Lưu ở brand/templates.json cạnh logo kênh. Mẫu chỉ giữ phần "phong cách": loại mẫu, bên chữ (trái / tự động / phải),
+# tông màu, font, cỡ chữ, giãn dòng, trang trí, vị trí logo, chữ dẫn cố định, hiệu ứng ca sĩ — KHÔNG giữ tên bài, danh
+# sách bài, ca sĩ, nhạc sĩ, ảnh nguồn, mặt nạ, vị trí ca sĩ / khối chữ / cắt ảnh nền (những thứ riêng từng ảnh bìa).
+
+MAX_TEMPLATES = 50
+_TPL_LOCK = threading.Lock()
+
+
+def _templates_file() -> Path:
+    return storage.data_dir() / "brand" / "templates.json"
+
+
+def _num(v: Any, lo: float, hi: float) -> float | None:
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    return round(min(hi, max(lo, float(v))), 3)
+
+
+def clean_preset(design: Any) -> dict:
+    """Lọc thiết kế thành mẫu (danh sách trắng). Nhận cả thiết kế đầy đủ lẫn mẫu đã lọc."""
+    if not isinstance(design, dict):
+        raise BadRequest("Mẫu phải là một thiết kế (JSON)")
+    out: dict = {}
+    if design.get("template") in ("mv", "mv-credit", "album"):
+        out["template"] = design["template"]
+    side = design.get("sideMode") or design.get("side")
+    out["side"] = side if side in ("auto", "left", "right") else "auto"
+    out["theme"] = design.get("theme") if design.get("theme") in ("auto", "tim", "xanh", "vang") else "auto"
+    st, style = design.get("style") if isinstance(design.get("style"), dict) else {}, {}
+    for k in ("serif", "script", "caps"):
+        if isinstance(st.get(k), str) and re.match(r"^[a-z0-9-]{1,40}$", st[k]):
+            style[k] = st[k]
+    for k, lo, hi in (("textScale", 0.7, 1.3), ("lineGap", 0, 3), ("glow", 0, 1.5), ("shade", 0, 0.8)):
+        v = _num(st.get(k), lo, hi)
+        if v is not None:
+            style[k] = v
+    for k in ("sparkle", "swash", "rules"):
+        if isinstance(st.get(k), bool):
+            style[k] = st[k]
+    if st.get("logo") in ("auto", "left", "right", "none"):
+        style["logo"] = st["logo"]
+    out["style"] = style
+    f, fields = design.get("fields") if isinstance(design.get("fields"), dict) else {}, {}
+    for k in ("kicker", "creditLabel", "albumLabel", "subtitle"):
+        if isinstance(f.get(k), str):
+            fields[k] = _clean(f[k], 80)
+    if f.get("columns") in ("auto", 1, 2):
+        fields["columns"] = f["columns"]
+    out["fields"] = fields
+    pe, person = design.get("person") if isinstance(design.get("person"), dict) else {}, {}
+    for k in ("keep", "behind"):
+        if isinstance(pe.get(k), bool):
+            person[k] = pe[k]
+    for k, hi in (("dim", 0.7), ("rim", 1.0)):
+        v = _num(pe.get(k), 0, hi)
+        if v is not None:
+            person[k] = v
+    out["person"] = person
+    return out
+
+
+def _load_templates() -> dict:
+    p = _templates_file()
+    if p.is_file():
+        try:
+            raw = json.loads(p.read_text(encoding="utf-8"))
+            if isinstance(raw, dict) and isinstance(raw.get("templates"), list):
+                return raw
+        except (ValueError, OSError):
+            log.warning("Mẫu của kênh %s lỗi, bỏ qua", p, exc_info=True)
+    return {"templates": [], "default": None}
+
+
+def list_templates() -> dict:
+    data = _load_templates()
+    ids = {t["id"] for t in data["templates"]}
+    return {"templates": data["templates"], "default": data.get("default") if data.get("default") in ids else None}
+
+
+def _save_templates(data: dict) -> dict:
+    storage.write_atomic(_templates_file(), json.dumps(data, ensure_ascii=False, indent=1))
+    return list_templates()
+
+
+def create_template(name: Any, design: Any, make_default: bool, user: str | None) -> dict:
+    nm = _clean(name, 80)
+    if not nm:
+        raise BadRequest("Đặt tên cho mẫu")
+    with _TPL_LOCK:
+        data = list_templates()
+        if len(data["templates"]) >= MAX_TEMPLATES:
+            raise BadRequest(f"Tối đa {MAX_TEMPLATES} mẫu")
+        tpl = {"id": new_id("tpl"), "name": nm, "preset": clean_preset(design), "created_at": now(),
+               "created_by": user, "updated_at": now()}
+        data["templates"].append(tpl)
+        if make_default:
+            data["default"] = tpl["id"]
+        return _save_templates(data)
+
+
+def patch_template(tpl_id: str, name: Any = None, design: Any = None, make_default: bool | None = None) -> dict:
+    with _TPL_LOCK:
+        data = list_templates()
+        tpl = next((x for x in data["templates"] if x["id"] == tpl_id), None)
+        if not tpl:
+            raise NotFound("Không có mẫu này")
+        if name is not None:
+            nm = _clean(name, 80)
+            if not nm:
+                raise BadRequest("Tên mẫu không được để trống")
+            tpl["name"] = nm
+        if design is not None:
+            tpl["preset"] = clean_preset(design)
+        tpl["updated_at"] = now()
+        if make_default is True:
+            data["default"] = tpl_id
+        elif make_default is False and data["default"] == tpl_id:
+            data["default"] = None
+        return _save_templates(data)
+
+
+def delete_template(tpl_id: str) -> dict:
+    with _TPL_LOCK:
+        data = list_templates()
+        if not any(x["id"] == tpl_id for x in data["templates"]):
+            raise NotFound("Không có mẫu này")
+        data["templates"] = [x for x in data["templates"] if x["id"] != tpl_id]
+        if data["default"] == tpl_id:
+            data["default"] = None
+        return _save_templates(data)
+
+
+def template_preset(template_id: str | None) -> dict | None:
+    """Bản CHÉP mẫu để lưu vào ảnh bìa mới. None = mẫu mặc định (nếu có); "" / "builtin" = mẫu chuẩn của app."""
+    if template_id in ("", "builtin"):
+        return None
+    data = list_templates()
+    tid = template_id or data["default"]
+    if not tid:
+        return None
+    tpl = next((x for x in data["templates"] if x["id"] == tid), None)
+    if not tpl:
+        if template_id:
+            raise BadRequest("Không có mẫu này (có thể quản trị vừa xóa) — chọn mẫu khác")
+        return None
+    return {**clean_preset(tpl.get("preset") or {}), "template_id": tpl["id"], "template_name": tpl["name"]}
+
+
+# =================================================================== xem trước trước khi đặt ảnh bìa YouTube
+
+def youtube_preview(tid: str, video: str, version: int | None) -> dict:
+    """Trước khi đăng: kênh đã cấp quyền, video đích (tên, kênh của video, ảnh bìa hiện tại) và phiên bản sẽ đặt."""
+    from . import youtube
+    vid = parse_video_id(video)
+    if not vid:
+        raise BadRequest("Không đọc được mã video YouTube")
+    t = get_row(tid)
+    versions = t.get("versions") or []
+    if not versions:
+        raise BadRequest("Chưa xuất ảnh bìa nào")
+    v = versions[-1] if version is None else next((x for x in versions if x["n"] == version), None)
+    if not v:
+        raise BadRequest(f"Không có phiên bản v{version}")
+    ok, msg = youtube.status()
+    if not ok:
+        raise BadRequest(msg)
+    channel = youtube.my_channel()
+    info = youtube.video_info(vid)
+    same = None
+    if channel and info:
+        if channel.get("id") and info.get("channel_id"):
+            same = channel["id"] == info["channel_id"]
+        elif channel.get("title") and info.get("channel_title"):
+            same = channel["title"].casefold() == info["channel_title"].casefold()
+    return {"video_id": vid, "video": info, "channel": channel, "same_channel": same,
+            "version": _public_version(tid, v)}

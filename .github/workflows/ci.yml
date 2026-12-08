@@ -116,6 +116,9 @@ jobs:
       - name: npm run build
         run: cd anh-bia/frontend && npm run build
 
+      - name: Kiểm thử đơn vị (hoàn tác, tự lưu / xuất, cảnh báo, tìm kiếm)
+        run: cd anh-bia/frontend && npm run test:unit
+
       - name: anh-bia/frontend/dist đã commit phải khớp bản build
         run: |
           if [ -n "$(git status --porcelain --untracked-files=all -- anh-bia/frontend/dist)" ]; then

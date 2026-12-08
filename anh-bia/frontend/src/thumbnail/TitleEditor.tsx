@@ -32,8 +32,13 @@ export default function TitleEditor(props: {
   album?: boolean
   suggestions?: string[]
   placeholder?: string
+  /** false: chỉ ô gõ (mục "Nội dung"); sửa từng từ nằm ở "Chữ & bố cục" */
+  chips?: boolean
+  /** chỉ hiện các từ (không có ô gõ) */
+  chipsOnly?: boolean
+  id?: string
 }) {
-  const { value, onChange, album } = props
+  const { value, onChange, album, chips = true, chipsOnly = false } = props
   const [raw, setRaw] = useState(titleText(value))
   const focused = useRef(false)
   useEffect(() => {
@@ -44,7 +49,8 @@ export default function TitleEditor(props: {
   const listId = album ? 'thumb-album-titles' : 'thumb-song-titles'
   return (
     <div className="title-editor">
-      <input
+      {!chipsOnly && <input
+        id={props.id}
         value={raw}
         placeholder={props.placeholder}
         list={props.suggestions?.length ? listId : undefined}
@@ -55,11 +61,11 @@ export default function TitleEditor(props: {
           setRaw(v)
           onChange(album ? splitAlbum(v) : splitTitle(v))
         }}
-      />
-      {props.suggestions?.length ? (
+      />}
+      {!chipsOnly && props.suggestions?.length ? (
         <datalist id={listId}>{props.suggestions.map((s) => <option key={s} value={s} />)}</datalist>
       ) : null}
-      {flat.length > 0 && (
+      {chips && flat.length > 0 && (
         <div className="word-chips" aria-label="Kiểu chữ từng từ">
           {flat.map((f, i) => (
             <span key={i} className="chip-wrap">
@@ -79,7 +85,7 @@ export default function TitleEditor(props: {
           ))}
         </div>
       )}
-      <div className="muted small">Bấm vào từ để đổi <i>viết tay</i> ⇄ <b>IN HOA</b>; bấm ⏎ giữa hai từ để xuống dòng / nối dòng.</div>
+      {chips && <div className="muted small">Bấm vào từ để đổi <i>viết tay</i> ⇄ <b>IN HOA</b>; bấm ⏎ giữa hai từ để xuống dòng / nối dòng.</div>}
     </div>
   )
 }

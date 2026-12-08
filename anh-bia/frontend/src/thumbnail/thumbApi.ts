@@ -1,7 +1,7 @@
 /** API ảnh bìa (/api/thumbnails …) — danh sách ở anh-bia/backend/anhbia/routes.py. */
 import { req } from '../api'
 import type { ThemeId } from './engine/brand'
-import type { Design, Side, TemplateId, TitleLines } from './engine/design'
+import type { Design, Preset, Side, TemplateId, TitleLines } from './engine/design'
 import type { Face } from './engine/render'
 import type { Catalog } from './engine/checks'
 
@@ -32,9 +32,13 @@ export interface ThumbRecord {
   cutout?: Cutout
   /** "nền mới" để ghép ca sĩ lên */
   backdrop?: { url: string; width: number; height: number } | null
+  /** "Mẫu của kênh" chép vào lúc tạo — dùng dựng thiết kế đầu tiên */
+  preset?: Preset | null
   created_at: string
   updated_at: string
   created_by?: string | null
+  /** người sửa cuối (ảnh bìa cũ: null) */
+  updated_by?: string | null
 }
 export interface Cutout {
   status?: 'pending' | 'running' | 'done' | 'error'
@@ -100,6 +104,35 @@ export interface AiRun {
   cost_usd: number
   seconds: number
   result: { image_notes: string; proposals: AiProposal[]; background_advice: string; background_prompt: string }
+  /** đề xuất làm cho bản nào (máy chủ ghi lúc gửi): mã ảnh nền + tên bài / ca sĩ / mẫu */
+  basis?: AiBasis
+}
+export interface AiBasis {
+  bg: string | null
+  title?: string | null
+  singer?: string | null
+  template?: string | null
+}
+export interface AiJob {
+  id: string
+  status: 'queued' | 'running' | 'done' | 'error'
+  basis: AiBasis
+  result?: (AiRun & { calls: number; total_cost_usd: number }) | null
+  error?: string | null
+}
+export interface ChannelTemplate {
+  id: string
+  name: string
+  preset: Preset
+  created_at: string
+  created_by?: string | null
+}
+export interface YtPreview {
+  video_id: string
+  video: { id: string; title?: string | null; channel_id?: string | null; channel_title?: string | null; thumbnail?: string | null; privacy?: string | null; source: string } | null
+  channel: { id?: string | null; title?: string | null; thumbnail?: string | null; source: string } | null
+  same_channel: boolean | null
+  version: ThumbVersion
 }
 export interface ThumbSummary {
   id: string
@@ -107,7 +140,11 @@ export interface ThumbSummary {
   background_url: string
   latest_url: string | null
   versions: number
+  /** tên bài / ca sĩ đang hiện trên ảnh bìa (để tìm) */
+  title?: string
+  singer?: string
   updated_at: string
+  updated_by?: string | null
   created_by?: string | null
 }
 
@@ -136,17 +173,33 @@ export const thumbApi = {
   restore: (id: string) => req<ThumbRecord>('POST', `${B}/${id}/restore`),
   purge: (id: string) => req<{ ok: boolean }>('DELETE', `${B}/${id}/purge`),
   emptyTrash: () => req<{ purged: number }>('DELETE', `${B}/trash`),
-  create: (f: File, info: { name?: string; singer?: string; composer?: string } = {}) =>
+  create: (f: File, info: { name?: string; singer?: string; composer?: string; template_id?: string } = {}) =>
     req<ThumbRecord>('POST', B, undefined, file(f, f.name || 'anh-nen.png',
       Object.fromEntries(Object.entries(info).filter(([, v]) => v)) as Record<string, string>)),
   get: (id: string) => req<ThumbRecord>('GET', `${B}/${id}`),
   save: (id: string, patch: { name?: string; design?: Design | null; base_rev?: number; hints?: ThumbRecord['hints'] }) => req<ThumbRecord>('PUT', `${B}/${id}`, patch),
   background: (id: string, f: File, baseRev: number) =>
     req<ThumbRecord>('POST', `${B}/${id}/background`, undefined, file(f, f.name || 'anh-nen.png', { base_rev: String(baseRev) })),
-  /** baseRev: máy chủ từ chối (409) nếu ảnh bìa vừa bị người khác sửa. keepDesign: chỉ lưu design kèm phiên bản. */
-  export: (id: string, jpeg: Blob, design: Design, baseRev: number, keepDesign = false) =>
+  /** baseRev: máy chủ từ chối (409) nếu ảnh bìa vừa bị người khác sửa. keepDesign: chỉ lưu design kèm phiên bản.
+   *  key: mã một lần bấm — gửi lại cùng mã thì máy chủ trả đúng phiên bản đã lưu (không tạo trùng). */
+  export: (id: string, jpeg: Blob, design: Design, baseRev: number, keepDesign = false, key?: string) =>
     req<{ version: ThumbVersion; thumbnail: ThumbRecord }>('POST', `${B}/${id}/export`, undefined,
-      file(jpeg, 'bia.jpg', { design: JSON.stringify(design), base_rev: String(baseRev), ...(keepDesign ? { keep_design: '1' } : {}) })),
+      file(jpeg, 'bia.jpg', { design: JSON.stringify(design), base_rev: String(baseRev), ...(keepDesign ? { keep_design: '1' } : {}),
+        ...(key ? { export_key: key } : {}) })),
+  /** Xung đột: lưu phần mình sửa thành ảnh bìa riêng. tags: mã phiên bản ảnh đang xem; files: ảnh lấy từ bộ nhớ
+   *  trình duyệt (khi ảnh đang xem đã bị thay trên máy chủ — máy chủ trả 412). */
+  fork: (id: string, body: { design: Design; name?: string; hints?: ThumbRecord['hints']; bg_tag?: string | null; mask_tag?: string | null; backdrop_tag?: string | null },
+    files: { background?: Blob; mask?: Blob; backdrop?: Blob } = {}) => {
+    const fd = new FormData()
+    fd.append('design', JSON.stringify(body.design))
+    if (body.name) fd.append('name', body.name)
+    if (body.hints) fd.append('hints', JSON.stringify(body.hints))
+    for (const k of ['bg_tag', 'mask_tag', 'backdrop_tag'] as const) if (body[k]) fd.append(k, body[k]!)
+    if (files.background) fd.append('background', files.background, 'background.jpg')
+    if (files.mask) fd.append('mask', files.mask, 'mask.png')
+    if (files.backdrop) fd.append('backdrop', files.backdrop, 'backdrop.jpg')
+    return req<ThumbRecord>('POST', `${B}/${id}/fork`, undefined, fd)
+  },
   duplicate: (id: string, name?: string) => req<ThumbRecord>('POST', `${B}/${id}/duplicate`, name ? { name } : {}),
   remove: (id: string) => req<{ ok: boolean }>('DELETE', `${B}/${id}`),
   catalog: () => req<Catalog>('GET', `${B}/catalog`),
@@ -165,7 +218,17 @@ export const thumbApi = {
   suggest: (id: string, note?: string) =>
     req<AiRun & { calls: number; total_cost_usd: number }>('POST', `${B}/${id}/suggest`, note ? { note } : {}),
   setYoutube: (id: string, video: string, version?: number) =>
-    req<{ ok: boolean; video_id: string; message: string }>('POST', `${B}/${id}/youtube`, { video, ...(version ? { version } : {}) }),
+    req<{ ok: boolean; video_id: string; message: string; thumbnail: ThumbRecord }>('POST', `${B}/${id}/youtube`, { video, ...(version ? { version } : {}) }),
+  youtubePreview: (id: string, video: string, version?: number) =>
+    req<YtPreview>('POST', `${B}/${id}/youtube/preview`, { video, ...(version ? { version } : {}) }),
+  suggestJob: (id: string, note?: string) => req<AiJob>('POST', `${B}/${id}/suggest-jobs`, note ? { note } : {}),
+  suggestJobStatus: (id: string, job: string) => req<AiJob>('GET', `${B}/${id}/suggest-jobs/${job}`),
+  templates: () => req<{ templates: ChannelTemplate[]; default: string | null }>('GET', `${B}/templates`),
+  addTemplate: (name: string, design: Design, makeDefault = false) =>
+    req<{ templates: ChannelTemplate[]; default: string | null }>('POST', `${B}/templates`, { name, design, default: makeDefault }),
+  patchTemplate: (tid: string, patch: { name?: string; default?: boolean; design?: Design }) =>
+    req<{ templates: ChannelTemplate[]; default: string | null }>('PATCH', `${B}/templates/${tid}`, patch),
+  removeTemplate: (tid: string) => req<{ templates: ChannelTemplate[]; default: string | null }>('DELETE', `${B}/templates/${tid}`),
 }
 
 const imgCache = new Map<string, Promise<HTMLImageElement>>()
@@ -185,4 +248,10 @@ export function loadImage(url: string): Promise<HTMLImageElement> {
     imgCache.set(url, p)
   }
   return p
+}
+
+/** Mã phiên bản tệp trong URL (?v=…): máy chủ so mã này để biết ảnh đang xem còn đúng là tệp trên máy chủ không. */
+export const urlTag = (url: string | null | undefined): string | null => {
+  const m = url ? /[?&]v=([^&]+)/.exec(url) : null
+  return m ? m[1] : null
 }

@@ -53,6 +53,9 @@ enabled = false
 # Tách nền ca sĩ: lần đầu tự tải model (~171 MB) về thư mục dữ liệu. Máy mạnh (RAM >= 16 GB) có thể dùng
 # model = "birefnet-lite" cho tóc đẹp hơn (chậm hơn ~10 lần).
 model = "isnet-general-use"
+# -1 = dùng nửa số lõi CPU cho tách nền, chừa phần còn lại cho trình duyệt: kéo chữ không bị giật trong vài giây máy
+# đang tách nền (đo trên máy 4 lõi: giật 0,7 giây -> 0,2 giây; tách nền 2,0 -> 2,7 giây). 0 = dùng hết các lõi.
+threads = -1
 """
 
 

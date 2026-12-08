@@ -65,6 +65,8 @@ base_url = "{mock_url}/models/"
 [youtube]
 token_url = "{mock_url}/oauth2/token"
 upload_base = "{mock_url}/upload"
+api_base = "{mock_url}"
+oembed_url = "{mock_url}/oembed"
 """)
     from fastapi.testclient import TestClient
 

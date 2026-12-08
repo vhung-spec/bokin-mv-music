@@ -15,7 +15,11 @@ export interface Design {
   v: 1
   template: TemplateId
   side: Side
+  /** "Tự động": bên chữ theo mặt ca sĩ (đổi ảnh gốc thì tự tính lại). Thiết kế cũ không có = chọn tay. */
+  sideMode?: 'auto' | 'manual'
   theme: ThemeId
+  /** tên (không dấu) người dùng bấm "Giữ cách viết" ở cảnh báo chính tả — không cảnh báo lại */
+  spellOk?: string[]
   fields: {
     kicker: string
     title: TitleLines
@@ -156,4 +160,34 @@ export function parseTracks(raw: string): string[] {
 export function plain(s: string): string {
   return s.replace(/đ/g, 'd').replace(/Đ/g, 'D').normalize('NFD').replace(/[̀-ͯ]/g, '')
     .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+}
+
+/** "Mẫu của kênh" chép vào ảnh bìa lúc tạo (máy chủ đã lọc: chỉ phong cách, không có chữ / ảnh riêng). */
+export interface Preset {
+  template?: TemplateId
+  side?: 'auto' | Side
+  theme?: 'auto' | ThemeId
+  style?: Partial<Design['style']>
+  fields?: Partial<Pick<Design['fields'], 'kicker' | 'creditLabel' | 'albumLabel' | 'subtitle' | 'columns'>>
+  person?: Partial<Pick<PersonFx, 'keep' | 'dim' | 'rim' | 'behind'>>
+  template_id?: string
+  template_name?: string
+}
+
+/** Thiết kế đầu tiên của ảnh bìa tạo từ mẫu: mặc định (theo tên bài / ca sĩ nhập lúc tạo) + phong cách của mẫu.
+ *  Bên chữ / tông "auto" = theo gợi ý từ ảnh (mặt ca sĩ, màu nền). */
+export function applyPreset(base: Design, p: Preset | null | undefined, suggested: { side: Side; theme: ThemeId }): Design {
+  if (!p) return base
+  const template = p.template ?? base.template
+  const title = template === base.template ? base.fields.title : template === 'album' ? albumTitle() : base.fields.title
+  return {
+    ...base,
+    template,
+    side: p.side && p.side !== 'auto' ? p.side : suggested.side,
+    sideMode: p.side && p.side !== 'auto' ? 'manual' : 'auto',
+    theme: p.theme && p.theme !== 'auto' ? p.theme : suggested.theme,
+    fields: { ...base.fields, ...(p.fields ?? {}), title },
+    style: { ...base.style, ...(p.style ?? {}) },
+    person: { ...base.person, ...(p.person ?? {}) },
+  }
 }

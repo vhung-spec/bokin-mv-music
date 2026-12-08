@@ -13,7 +13,12 @@ phần `anh-bia-*` của `ci.yml` (đang ghi đường dẫn `anh-bia/`).
 - Hướng dẫn nhân viên: [`docs/HUONG_DAN.md`](docs/HUONG_DAN.md)
 - Kế hoạch, phân tích kênh mẫu, lựa chọn font / thư viện: [`docs/KE_HOACH.md`](docs/KE_HOACH.md)
 
-![Trình sửa](docs/anh/cong_cu_mv.jpg)
+Trình sửa (1.1): ảnh lớn bên trái, 3 mục **Nội dung / Chữ & bố cục / Ảnh & ca sĩ** bên phải; **Hoàn tác / Làm lại**
+(Ctrl+Z / Ctrl+Y); xuất đúng thiết kế lúc bấm, không trùng phiên bản khi bấm đúp / mạng chập chờn; cảnh báo nói rõ chỗ + nút
+sửa; **Mẫu của kênh**; tìm không dấu; hai người cùng sửa thì lưu được phần mình thành bản riêng; xem trước kênh / video trước
+khi đặt ảnh bìa YouTube. Chi tiết và số đo: [`docs/BAO_CAO_HE_THONG.md`](docs/BAO_CAO_HE_THONG.md) mục 13.
+
+![Trình sửa ở 1366×768](docs/anh/trinh_sua_1366.jpg)
 
 ## Chạy
 
@@ -126,7 +131,9 @@ khi có bảng này: mọi người đăng nhập lại một lần.
 ## Đặt ảnh bìa cho video YouTube (tùy chọn)
 
 Đặt `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `YOUTUBE_REFRESH_TOKEN` (OAuth của kênh, quyền `youtube.upload` hoặc
-`youtube.force-ssl`) trong biến môi trường. Trình sửa sẽ hiện ô **Đặt làm ảnh bìa video YouTube**.
+`youtube.force-ssl`) trong biến môi trường. Trình sửa: **Phiên bản & đăng → YouTube…** ở phiên bản muốn đặt → **Kiểm tra**
+(hiện kênh, video, ảnh hiện tại → ảnh sẽ đặt) → xác nhận. Token chỉ có quyền `youtube.upload` thì không đọc được tên kênh:
+đặt `[youtube] channel_name = "…"` (và `channel_id`) trong `config.toml` để hộp xác nhận ghi đúng kênh.
 
 ## Phát triển
 
@@ -138,9 +145,11 @@ ANHBIA_TEST_MODELS=../data/models ANHBIA_TEST_PHOTO=<ảnh.jpg> python -m pytest
 
 # giao diện: chạy thử với máy chủ ở cổng 8010, build lại dist trước khi commit (CI kiểm tra dist khớp mã nguồn)
 cd anh-bia/frontend && npm ci && npm run dev
+npm run test:unit   # kiểm thử đơn vị: hoàn tác, tự lưu / xuất, cảnh báo, tìm kiếm (Node, không cần trình duyệt)
 npm run build
 
 # nghiệm thu giao diện (Playwright, Chromium) với app đang chạy
+#   app có đăng nhập: ANHBIA_USER / ANHBIA_PASS; MOCK_URL=<máy giả lập> để thử AI về muộn (backend/tests/mock_services.py)
 node anh-bia/tools/nghiem_thu.js http://127.0.0.1:8010 <ảnh nền ca sĩ một bên .jpg> <thư mục ảnh chụp> [kết quả.json]
 ```
 

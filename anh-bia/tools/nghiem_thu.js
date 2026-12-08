@@ -1,43 +1,48 @@
-// Nghiệm thu GIAO DIỆN app "Ảnh bìa YouTube" (app riêng, anh-bia/) — Playwright, Chromium:
+// Nghiệm thu GIAO DIỆN app "Ảnh bìa YouTube" (app riêng, anh-bia/) — Playwright, Chromium.
 //
-//  - Lần đầu mở: tạo tài khoản quản trị (hoặc đăng nhập bằng ANHBIA_USER / ANHBIA_PASS); app tắt đăng nhập thì bỏ qua
-//  - Tạo ảnh bìa bằng tệp ảnh nền + tên bài / ca sĩ / nhạc sĩ → mở trình sửa
-//  - Tìm mặt ca sĩ → gợi ý đặt chữ phía bên kia; font tiếng Việt nạp đủ; bản xem trước cỡ nhỏ
-//  - Tách nền ca sĩ (máy chủ, model ONNX): làm tối riêng nền giữ ca sĩ sáng, viền sáng, chữ đè người → cảnh báo +
-//    "Đặt chữ sau ca sĩ", ghép ca sĩ lên nền mới, vùng ca sĩ trong khung hướng dẫn
-//  - ✨ Claude đề xuất: 3 phương án có ảnh vẽ thử; bấm dùng → thiết kế đổi + tự lưu; hoàn tác; prompt ảnh nền
-//  - Mẫu MV đơn: gõ tên bài → chia dòng xen kẽ viết tay / IN HOA; kiểm tra tự động (sai dấu theo danh mục, có nút sửa)
-//  - Xuất JPG 1920×1080 ≤ 2 MB, lưu phiên bản; "Xuất 3 tông màu" thêm 3 phiên bản
-//  - Mẫu Album: dán mô tả YouTube có mốc giờ → danh sách bài sạch, tự chia 2 cột khi dài
-//  - Mẫu MV + nhạc sĩ; nhân bản; tải lại trang vẫn giữ thiết kế (tự lưu)
-//  - Trang Tài khoản + nhật ký (quản trị); không tràn ngang ở 1366×768 và 1920×1080; ghi lỗi console
+// Quy trình chính (nhân viên): chọn ảnh → nhập tên bài, ca sĩ → xem kết quả cuối → Xuất JPG. Kịch bản đi đúng các bước đó
+// và các ca hồi quy của đợt 1 + 2 (BOKIN_Anh_Bia_Lenh_Claude):
+//  - Bố cục: thanh trên (Danh sách, tên, trạng thái lưu, Hoàn tác / Làm lại, Xuất JPG), 3 mục Nội dung / Chữ & bố cục /
+//    Ảnh & ca sĩ; ở 1366×768 thấy tên bài, ca sĩ, ảnh và nút Xuất JPG mà không cuộn trang; không tràn ngang 1366 / 1920
+//  - Màu thật mặc định; "Xem vùng đã tách" có nhãn + "Xem ảnh thật"; xuất lúc đang bật lớp trợ giúp → JPG khớp khung vẽ
+//  - Hoàn tác / làm lại: kéo, gõ, đổi bộ chữ, sửa theo cảnh báo, dùng gợi ý AI — mỗi việc một bước; lịch sử riêng từng ảnh bìa
+//  - Xuất chính xác: xuất trong lúc đang tự lưu (sửa "Thuy Lan" rồi bấm xuất ngay), bấm đúp, mạng chậm, mạng đứt rồi gửi lại
+//  - Đặt ảnh bìa YouTube: xem trước kênh / video / ảnh phiên bản; video kênh khác bị chặn (dịch vụ YouTube giả lập)
+//  - Cảnh báo có chỗ + cách sửa, "Giữ cách viết"; album 2 cột; mở thiết kế kiểu cũ
+//  - Mẫu của kênh (quản trị); tìm "mua chieu"; hai người cùng sửa (409 → lưu thành bản riêng); quyền người duyệt;
+//    đổi ảnh gốc khi gợi ý AI đang chạy (đề xuất đánh dấu "bản trước")
 //
-// Claude: chạy máy chủ app với [claude] base_url trỏ tới máy giả lập (backend/tests/mock_services.py) và
-// ANTHROPIC_API_KEY bất kỳ — hoặc khóa thật (tốn ~0,04 USD mỗi lần đề xuất).
+// Claude / YouTube: chạy máy chủ app với [claude] base_url và [youtube] *_url trỏ tới máy giả lập
+// (backend/tests/mock_services.py), ANTHROPIC_API_KEY và YOUTUBE_CLIENT_ID / _SECRET / _REFRESH_TOKEN bất kỳ.
 // Chạy: node anh-bia/tools/nghiem_thu.js <base_url> <ảnh nền ca sĩ một bên .jpg> <thư mục ảnh> [tệp kết quả .json]
+//   biến môi trường: ANHBIA_USER / ANHBIA_PASS (app đã có quản trị), MOCK_URL (máy giả lập, để chỉnh độ trễ Claude)
 const { chromium } = require('playwright');
 const fs = require('fs');
 
 const [base, bgPath, out, resPath] = process.argv.slice(2);
+const MOCK = process.env.MOCK_URL || '';
 fs.mkdirSync(out, { recursive: true });
-const res = { kiem: [], loi_console: [], anh: [] };
+const res = { kiem: [], loi_console: [], anh: [], thoi_gian: {} };
 const ok = (what, cond, detail) => {
   res.kiem.push({ kiem: what, dat: !!cond, ...(detail !== undefined ? { chi_tiet: detail } : {}) });
-  console.log((cond ? '  ĐẠT   ' : '  CHƯA  ') + what + (detail !== undefined && !cond ? `  [${JSON.stringify(detail)}]` : ''));
+  console.log((cond ? '  ĐẠT   ' : '  CHƯA  ') + what + (detail !== undefined && !cond ? `  [${JSON.stringify(detail).slice(0, 400)}]` : ''));
 };
+// lỗi console "được chờ đợi" (ca cố ý làm đứt mạng / 409 / 403) không tính là lỗi
+const EXPECTED = [/409/, /Conflict/i, /net::ERR_FAILED/, /Failed to load resource.*(403|409)/, /ERR_INTERNET_DISCONNECTED/];
 
 (async () => {
   const b = await chromium.launch();
   let state; // phiên đăng nhập dùng lại cho các cửa sổ sau
-  const page = async (w, h) => {
-    const ctx = await b.newContext({ viewport: { width: w, height: h }, acceptDownloads: true, ...(state ? { storageState: state } : {}) });
+  const page = async (w, h, st = state) => {
+    const ctx = await b.newContext({ viewport: { width: w, height: h }, acceptDownloads: true, ...(st ? { storageState: st } : {}) });
     const p = await ctx.newPage();
-    p.on('console', (m) => m.type() === 'error' && res.loi_console.push(m.text()));
+    p.on('console', (m) => m.type() === 'error' && !EXPECTED.some((r) => r.test(m.text())) && res.loi_console.push(m.text()));
     p.on('pageerror', (e) => res.loi_console.push(String(e)));
+    p.on('dialog', (d) => (d.type() === 'prompt' ? d.accept(p._prompt ?? '') : d.accept()));
     return p;
   };
   const shot = async (p, name) => {
-    await p.waitForTimeout(600);
+    await p.waitForTimeout(500);
     await p.screenshot({ path: `${out}/${name}.jpg`, type: 'jpeg', quality: 85 });
     res.anh.push(`${name}.jpg`);
   };
@@ -49,13 +54,23 @@ const ok = (what, cond, detail) => {
     await p.waitForTimeout(500);
   };
   const thumbId = (p) => p.evaluate(() => location.hash.split('/')[2]);
-  const api = (p, url) => p.evaluate((u) => fetch(u).then((r) => r.json()), url);
-  const card = (p, h) => p.locator('.thumb-panel .card', { has: p.locator(`h3:text-is("${h}")`) });
+  const api = (p, url, method = 'GET', body) => p.evaluate(([u, m, bd]) => fetch(u, {
+    method: m, headers: bd ? { 'Content-Type': 'application/json' } : undefined, body: bd ? JSON.stringify(bd) : undefined,
+  }).then(async (r) => ({ status: r.status, ...(await r.json().catch(() => ({}))) })), [url, method, body]);
+  const rec0 = (p, id) => api(p, `/api/thumbnails/${id}`);
+  const ver = (p, id, n) => api(p, `/api/thumbnails/${id}/versions/${n}`);
+  const tab = (p, name) => p.click(`role=tab[name="${name}"]`);
+  const sec = (p, h) => p.locator('.tab-body:not([hidden]) .card', { has: p.locator(`h3:text-is("${h}")`) });
+  const titleIn = (p) => p.locator('#panel-content .title-editor input').first();
+  const singerIn = (p) => p.locator('#panel-content label:has-text("Ca sĩ") input');
+  const checks = (p) => p.$$eval('.checks li', (xs) => xs.map((x) => x.textContent));
+  const undoBtn = (p) => p.locator('button[aria-label="Hoàn tác"]');
+  const redoBtn = (p) => p.locator('button[aria-label="Làm lại"]');
+  const saveState = (p) => p.locator('.save-state').textContent();
   const setRange = (loc, v) => loc.evaluate((el, v) => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, String(v));
     el.dispatchEvent(new Event('input', { bubbles: true }));
   }, v);
-  // độ sáng trung bình 5×5 điểm ảnh quanh (x, y) trên khung xem chính 1280×720
   const lum = (p, pts) => p.evaluate((pts) => {
     const ctx = document.querySelector('.stage canvas').getContext('2d');
     return pts.map(([x, y]) => {
@@ -66,25 +81,67 @@ const ok = (what, cond, detail) => {
     });
   }, pts);
   const rgb = (p, x, y) => p.evaluate(([x, y]) => Array.from(document.querySelector('.stage canvas').getContext('2d').getImageData(x, y, 1, 1).data.slice(0, 3)), [x, y]);
-  const waitSaved = async (p, id, pred, n = 30) => {
+  const waitRec = async (p, id, pred, n = 30) => {
     for (let i = 0; i < n; i++) {
-      const r = await api(p, `/api/thumbnails/${id}`);
+      const r = await rec0(p, id);
       if (pred(r)) return r;
       await p.waitForTimeout(300);
     }
-    return api(p, `/api/thumbnails/${id}`);
+    return rec0(p, id);
   };
+  const waitSaved = async (p) => p.waitForFunction(() => /Đã lưu/.test(document.querySelector('.save-state')?.textContent || ''), null, { timeout: 15000 }).catch(() => null);
+  // kéo trên khung xem (tỉ lệ khung 0..1)
+  const drag = async (p, [x0, y0], [x1, y1], steps = 8) => {
+    const bb = await p.locator('.stage').boundingBox();
+    await p.mouse.move(bb.x + bb.width * x0, bb.y + bb.height * y0);
+    await p.mouse.down();
+    await p.mouse.move(bb.x + bb.width * x1, bb.y + bb.height * y1, { steps });
+    await p.mouse.up();
+  };
+  const exportNow = async (p, id) => {
+    const before = (await rec0(p, id)).versions.length;
+    const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 30000 }).catch(() => null), p.click('.export-btn')]);
+    const r = await waitRec(p, id, (x) => x.versions.length > before, 60);
+    const last = r.versions[r.versions.length - 1];
+    const v = last ? await api(p, `/api/thumbnails/${id}/versions/${last.n}`) : null; // kèm thiết kế đã dùng để xuất
+    return { rec: r, v, dl, added: r.versions.length - before };
+  };
+  // so JPG phiên bản với khung vẽ chính (cùng 1280×720): sai lệch trung bình mỗi kênh màu
+  const diffJpgCanvas = (p, url) => p.evaluate(async (u) => {
+    const im = new Image();
+    im.src = u;
+    await im.decode();
+    const c = document.createElement('canvas');
+    c.width = 1280;
+    c.height = 720;
+    const x = c.getContext('2d');
+    x.drawImage(im, 0, 0, 1280, 720);
+    const a = x.getImageData(0, 0, 1280, 720).data;
+    const bb = document.querySelector('.stage canvas').getContext('2d').getImageData(0, 0, 1280, 720).data;
+    let s = 0, n = 0;
+    for (let i = 0; i < a.length; i += 16) { s += Math.abs(a[i] - bb[i]) + Math.abs(a[i + 1] - bb[i + 1]) + Math.abs(a[i + 2] - bb[i + 2]); n += 3; }
+    return s / n;
+  }, url);
+  const saveJpg = async (p, url, name) => {
+    const b64 = await p.evaluate((u) => fetch(u).then((r) => r.blob()).then((bl) => new Promise((ok) => {
+      const fr = new FileReader();
+      fr.onload = () => ok(String(fr.result).split(',')[1]);
+      fr.readAsDataURL(bl);
+    })), url);
+    fs.writeFileSync(`${out}/${name}`, Buffer.from(b64, 'base64'));
+    res.anh.push(name);
+  };
+  const mock = async (st) => MOCK && fetch(`${MOCK}/_mock/state`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(st) }).catch(() => null);
 
-  const p = await page(1536, 864);
+  const p = await page(1366, 768);
 
-  // ---------------- mở app: tạo quản trị lần đầu / đăng nhập
+  // ================================================================ mở app
   await p.goto(base + '/');
   await p.waitForSelector('text=/Làm ảnh bìa mới|Tạo tài khoản quản trị|Đăng nhập/');
   const t0 = await text(p);
   let authOn = false;
   if (/Tạo tài khoản quản trị/.test(t0)) {
     authOn = true;
-    await shot(p, '00_tao_quan_tri');
     await p.fill('label:has-text("Tên hiển thị") input', 'Quản trị');
     await p.fill('label:has-text("Tên đăng nhập") input', 'quantri');
     await p.fill('label:has-text("Mật khẩu") >> nth=0 >> input', 'matkhau-nghiem-thu');
@@ -98,43 +155,71 @@ const ok = (what, cond, detail) => {
   }
   await p.waitForSelector('text=Làm ảnh bìa mới', { timeout: 15000 });
   state = await p.context().storageState();
+  const me = await api(p, '/api/auth/me');
+  const isAdmin = !authOn || me.user?.role === 'admin';
   ok('Mở app → trang danh sách ảnh bìa' + (authOn ? ' (sau khi đăng nhập)' : ''), true);
   await shot(p, '01_danh_sach');
 
-  // ---------------- tạo từ tệp (kèm tên bài / ca sĩ / nhạc sĩ)
+  // ================================================================ "Mưa Chiều" – Thúy Lan: từ ảnh tới JPG
+  const T = Date.now();
   const nf = p.locator('.drop .new-fields input');
   await nf.nth(0).fill('Mưa Chiều');
   await nf.nth(1).fill('Thúy Lan');
-  await nf.nth(2).fill('Anh Bằng');
   await p.setInputFiles('.drop input[type=file]', bgPath);
   await p.waitForFunction(() => /#\/sua\/.+/.test(location.hash), null, { timeout: 20000 });
   await ready(p);
+  const tOpen = Date.now() - T;
   const id = await thumbId(p);
-  let rec = await waitSaved(p, id, (r) => r.design);
-  ok('Tạo ảnh bìa từ tệp → mở trình sửa, có thiết kế mặc định', !!rec.design, { id });
-  ok('Tìm thấy mặt ca sĩ trên ảnh nền', rec.faces.length >= 1, rec.faces);
+  let rec = await waitRec(p, id, (r) => r.design);
+  ok('Tạo ảnh bìa từ tệp + tên bài + ca sĩ → mở trình sửa, có thiết kế', !!rec.design && rec.design.fields.singer === 'Thúy Lan', { id });
   const face = rec.faces[0];
   const expectSide = face ? (face.x + face.w / 2 < 0.5 ? 'right' : 'left') : 'right';
   ok('Chữ tự đặt phía không có mặt ca sĩ', rec.design.side === expectSide, { side: rec.design.side, face });
-  ok('Tên bài / ca sĩ / nhạc sĩ nhập lúc tạo được điền sẵn', JSON.stringify(rec.design.fields.title).includes('Mưa') && rec.design.fields.singer === 'Thúy Lan' && rec.design.fields.composer === 'Anh Bằng', { title: rec.design.fields.title, hints: rec.hints });
-  const fontsOk = await p.evaluate(() => ['Great Vibes', 'Playfair Display', 'Cormorant SC'].every((f) => document.fonts.check(`60px "${f}"`, 'Mưa Chiều Ngày Xưa')));
-  ok('Font viết tay / serif / caps đã nạp (có dấu tiếng Việt)', fontsOk);
-  ok('Có 2 bản xem trước nhỏ (trang chủ / gợi ý)', (await p.$$('.previews figure canvas')).length >= 2);
+  // bố cục 1366×768: thấy tên bài, ca sĩ, ảnh, Xuất JPG không cần cuộn trang
+  const vis = await p.evaluate(() => {
+    const inView = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; };
+    return {
+      ten_bai: inView(document.querySelector('#panel-content .title-editor input')),
+      ca_si: inView([...document.querySelectorAll('#panel-content label')].find((l) => /^Ca sĩ/.test(l.textContent))?.querySelector('input')),
+      anh: inView(document.querySelector('.stage')),
+      xuat: inView(document.querySelector('.export-btn')),
+      cuon_trang: document.scrollingElement.scrollHeight > innerHeight + 1,
+      muc: [...document.querySelectorAll('[role=tab]')].map((t) => t.textContent),
+      mo_san: document.querySelector('[role=tab][aria-selected=true]')?.textContent,
+    };
+  });
+  ok('1366×768: thấy Tên bài, Ca sĩ, ảnh, nút Xuất JPG mà không cuộn trang', vis.ten_bai && vis.ca_si && vis.anh && vis.xuat && !vis.cuon_trang, vis);
+  ok('Bên phải 3 mục Nội dung / Chữ & bố cục / Ảnh & ca sĩ, mở sẵn "Nội dung"', vis.muc.join('|') === 'Nội dung|Chữ & bố cục|Ảnh & ca sĩ' && vis.mo_san === 'Nội dung', vis.muc);
+  const top = await p.evaluate(() => document.querySelector('.editor-bar').innerText);
+  ok('Thanh trên: Danh sách, tên ảnh bìa, trạng thái lưu, Hoàn tác, Làm lại, Xuất JPG', /Danh sách/.test(top) && /(Đã lưu|Đang lưu|Chưa lưu được)/.test(top) && /Xuất JPG/.test(top)
+    && (await undoBtn(p).count()) === 1 && (await redoBtn(p).count()) === 1 && (await p.inputValue('.thumb-name')) === 'Mưa Chiều', top);
+  ok('Màu thật mặc định: không phủ lớp vùng tách / khung mặt', (await p.$$('.guides, .guide-label')).length === 0);
+  ok('Giữ bản xem trước 168×94 (có ô thời lượng) và bản điện thoại', (await p.$$eval('.previews canvas', (cs) => cs.map((c) => `${c.width}x${c.height}`))).join() === '360x202,168x94');
+  await waitSaved(p);
+  const ex1 = await exportNow(p, id);
+  const tJpg = Date.now() - T;
+  res.thoi_gian = { mo_trinh_sua_ms: tOpen, tu_chon_anh_toi_jpg_ms: tJpg };
+  ok(`Xuất JPG 1920×1080 ≤ 2 MB, trình duyệt tải về (tự động: ${(tJpg / 1000).toFixed(1)} giây từ chọn ảnh)`, ex1.v && ex1.v.width === 1920 && ex1.v.height === 1080
+    && ex1.v.bytes <= 2 * 1024 * 1024 && !!ex1.dl && /\.jpe?g$/i.test(ex1.dl.suggestedFilename()), ex1.v);
+  ok('Phiên bản lưu đúng thiết kế lúc bấm xuất (= thiết kế trên máy chủ)', JSON.stringify(ex1.v.design) === JSON.stringify((await rec0(p, id)).design), ex1.v && Object.keys(ex1.v));
+  const d1 = await diffJpgCanvas(p, ex1.v.url);
+  ok('JPG khớp khung vẽ (sai lệch màu trung bình < 6/255)', d1 < 6, d1.toFixed(2));
+  await saveJpg(p, ex1.v.url, 'xuat_thu_mua_chieu.jpg');
+  await shot(p, '02_trinh_sua_1366');
 
-  // ---------------- tách nền ca sĩ
+  // ================================================================ Ảnh & ca sĩ: tách nền, lớp trợ giúp
+  await tab(p, 'Ảnh & ca sĩ');
   const seg = await api(p, '/api/thumbnails/segment-status');
   ok('Tách nền ca sĩ đã bật ở máy chủ', seg.enabled && seg.ready, seg);
-  rec = await waitSaved(p, id, (r) => r.cutout && ['done', 'error'].includes(r.cutout.status), 600);
+  rec = await waitRec(p, id, (r) => r.cutout && ['done', 'error'].includes(r.cutout.status), 600);
   const cut = rec.cutout || {};
-  ok('Máy chủ tự tách nền ca sĩ sau khi tạo (mặt nạ PNG)', cut.status === 'done' && !!cut.url, { status: cut.status, model: cut.model, seconds: cut.seconds, error: cut.error });
-  const pc = card(p, 'Ca sĩ (tách nền)');
+  ok('Máy chủ tự tách nền ca sĩ sau khi tạo (mặt nạ PNG)', cut.status === 'done' && !!cut.url, { status: cut.status, error: cut.error });
+  const pc = sec(p, '2. Tách nền ca sĩ');
   await pc.locator('text=Đã tách ca sĩ khỏi nền').waitFor({ timeout: 15000 }).catch(() => null);
-  ok('Thẻ "Ca sĩ (tách nền)" báo đã tách, các tùy chọn bật được', await pc.locator('fieldset.person-fx').evaluate((el) => !el.disabled));
-  if (cut.bbox && face) {
-    const pcx = cut.bbox.x + cut.bbox.w / 2, fcx = face.x + face.w / 2;
-    ok('Vùng ca sĩ tách được nằm cùng phía mặt ca sĩ', (pcx < 0.5) === (fcx < 0.5), { bbox: cut.bbox, face });
-  }
-  // điểm chắc chắn là người / chắc chắn là nền (phía ca sĩ, ngoài khối chữ) — đọc từ mặt nạ
+  const secs = await p.$$eval('#panel-image h3', (hs) => hs.map((h) => h.textContent));
+  ok('Mục Ảnh & ca sĩ tách rõ: Ảnh gốc (Thay ảnh gốc) / Tách nền / Đổi nền phía sau ca sĩ / Chỉnh vị trí ca sĩ',
+    secs.join('|') === '1. Ảnh gốc|2. Tách nền ca sĩ|3. Đổi nền phía sau ca sĩ|4. Chỉnh vị trí ca sĩ' && (await p.$$('button:has-text("Thay ảnh gốc…")')).length === 1, secs);
+  // điểm chắc chắn là người / nền — đọc từ mặt nạ
   const pts = cut.url ? await p.evaluate(async (url) => {
     const im = new Image();
     im.src = url;
@@ -158,11 +243,23 @@ const ok = (what, cond, detail) => {
       if (d < best && all(X, Y, true)) { best = d; person = [X, Y]; }
       if (!bgp && (left ? X < 560 : X > 720) && Y < 400 && all(X, Y, false)) bgp = [X, Y];
     }
-    return { person, bg: bgp, right: Math.round(Math.max(...[...Array(720).keys()].map((Y) => {
-      for (let X = 1279; X >= 0; X--) if (a[(Y * 1280 + X) * 4 + 3] >= 128) return left ? X : 1280 - X;
-      return 0;
-    }))), left };
+    return { person, bg: bgp, left };
   }, cut.url) : null;
+  // lớp "Xem vùng đã tách": có nhãn + "Xem ảnh thật"; khung vẽ (ảnh xuất) không đổi
+  const real0 = await p.evaluate(() => document.querySelector('.stage canvas').toDataURL('image/png').length);
+  await pc.locator('label:has-text("Xem vùng đã tách") input').check();
+  await p.waitForTimeout(500);
+  const lbl = await p.locator('.guide-label').textContent().catch(() => '');
+  const real1 = await p.evaluate(() => document.querySelector('.stage canvas').toDataURL('image/png').length);
+  ok('"Xem vùng đã tách": hiện nhãn "không có trong ảnh xuất" + nút "Xem ảnh thật", khung vẽ không đổi', /không có trong ảnh xuất/.test(lbl) && /Xem ảnh thật/.test(lbl) && real0 === real1, lbl);
+  await shot(p, '03_xem_vung_da_tach');
+  // xuất lúc lớp trợ giúp đang bật: JPG không có lớp xanh, khớp khung vẽ
+  const exG = await exportNow(p, id);
+  const dG = await diffJpgCanvas(p, exG.v.url);
+  ok('Xuất lúc đang bật lớp trợ giúp: JPG không có lớp xanh (khớp khung vẽ màu thật)', dG < 6, dG.toFixed(2));
+  await p.click('.guide-label button:has-text("Xem ảnh thật")');
+  ok('Bấm "Xem ảnh thật" → tắt lớp trợ giúp', (await p.$$('.guides, .guide-label')).length === 0);
+
   if (pts && pts.person && pts.bg) {
     const [p0, b0] = await lum(p, [pts.person, pts.bg]);
     await setRange(pc.locator('.slider:has-text("Làm tối nền (trừ ca sĩ)") input'), 0.5);
@@ -171,49 +268,35 @@ const ok = (what, cond, detail) => {
     ok('"Làm tối nền (trừ ca sĩ)": nền tối đi, ca sĩ giữ nguyên độ sáng', Math.abs(p1 - p0) <= Math.max(3, p0 * 0.04) && (b1 < b0 * 0.75 || b0 < 20),
       { ca_si: [Math.round(p0), Math.round(p1)], nen: [Math.round(b0), Math.round(b1)] });
   } else ok('Tìm được điểm người / điểm nền trên mặt nạ để đo', false, pts);
-  const h0 = await p.evaluate(() => document.querySelector('.stage canvas').toDataURL().length);
   await setRange(pc.locator('.slider:has-text("Viền sáng quanh ca sĩ") input'), 0.8);
-  await p.waitForTimeout(500);
-  const h1 = await p.evaluate(() => document.querySelector('.stage canvas').toDataURL().length);
-  rec = await waitSaved(p, id, (r) => r.design.person && r.design.person.rim === 0.8 && r.design.person.dim === 0.5);
-  ok('"Viền sáng quanh ca sĩ" vẽ lại ảnh + tự lưu (dim 0,5, viền 0,8)', h0 !== h1 && rec.design.person.rim === 0.8, rec.design.person);
-  await p.check('text=Hiện khung mặt / ca sĩ / vùng giờ');
-  await shot(p, '02c_tach_nen_vien_sang');
-  await p.uncheck('text=Hiện khung mặt / ca sĩ / vùng giờ');
+  rec = await waitRec(p, id, (r) => r.design.person && r.design.person.rim === 0.8 && r.design.person.dim === 0.5);
+  ok('Viền sáng / tối nền tự lưu (dim 0,5, viền 0,8)', rec.design.person.rim === 0.8, rec.design.person);
 
-  // kéo khối chữ chạm vào người → cảnh báo chính xác theo mặt nạ → "Đặt chữ sau ca sĩ"
+  // kéo khối chữ chạm người → cảnh báo có chỗ + cách sửa → "Đặt chữ sau ca sĩ"
   if (pts) {
-    // kéo dần khối chữ về phía ca sĩ (mỗi lần 40 px khung) tới khi app báo đè người
-    const stage = await p.locator('.stage').boundingBox();
-    const k = stage.width / 1280, dir = pts.left ? -1 : 1;
     let warns = [], hit = null;
+    const k = pts.left ? -1 : 1;
     for (let i = 0; i < 14 && !hit; i++) {
-      const sx0 = stage.x + stage.width * (pts.left ? 0.8 : 0.2), sy0 = stage.y + stage.height * 0.5;
-      await p.mouse.move(sx0, sy0);
-      await p.mouse.down();
-      await p.mouse.move(sx0 + dir * 40 * k, sy0, { steps: 4 });
-      await p.mouse.up();
+      const x0 = pts.left ? 0.8 : 0.2;
+      await drag(p, [x0, 0.5], [x0 + k * 0.032, 0.5], 4);
       await p.waitForTimeout(250);
-      warns = await p.$$eval('.checks li', (xs) => xs.map((x) => x.textContent));
-      hit = warns.find((t) => /Chữ đè lên (người|mặt) ca sĩ/.test(t));
+      warns = await checks(p);
+      hit = warns.find((t) => /đè lên (người|mặt) ca sĩ/.test(t));
     }
-    const offX = (await api(p, `/api/thumbnails/${id}`)).design.offset.x;
-    ok('Kéo chữ chạm ca sĩ → cảnh báo chữ đè người / mặt ca sĩ, nút sửa không đẩy chữ sang phía ca sĩ', !!hit
-      && !/Đưa chữ sang (trái|phải)/.test(hit), { warns, offX });
+    ok('Kéo chữ chạm ca sĩ → "Tên bài đè lên người/mặt ca sĩ" + nút sửa', !!hit && /^(⚠️ )?(Tên bài|Ca sĩ|Dòng)/.test(hit.replace(/^\W+/, '')), warns);
     const fixBtn = p.locator('.checks li', { hasText: 'đè lên người ca sĩ' }).locator('button:has-text("Đặt chữ sau ca sĩ")');
     if (await fixBtn.count()) await fixBtn.click();
     else await pc.locator('label:has-text("Chữ nằm sau ca sĩ") input').check();
-    rec = await waitSaved(p, id, (r) => r.design.person.behind === true);
+    rec = await waitRec(p, id, (r) => r.design.person.behind === true);
     await p.waitForTimeout(400);
-    const warns2 = await p.$$eval('.checks li', (xs) => xs.map((x) => x.textContent));
-    ok('"Chữ nằm sau ca sĩ" → tóc / vai che chữ, hết cảnh báo đè người', rec.design.person.behind === true
-      && !warns2.some((t) => /đè lên (người|mặt) ca sĩ/.test(t)), warns2);
-    await shot(p, '02d_chu_sau_ca_si');
-    await p.click('text=Khối chữ về chỗ chuẩn');
+    const warns2 = await checks(p);
+    ok('"Chữ nằm sau ca sĩ" → hết cảnh báo đè người', rec.design.person.behind === true && !warns2.some((t) => /đè lên (người|mặt) ca sĩ/.test(t)), warns2);
+    await shot(p, '04_chu_sau_ca_si');
+    await p.click('.stage-tools button:has-text("Chữ về chỗ chuẩn")');
     await pc.locator('label:has-text("Chữ nằm sau ca sĩ") input').uncheck();
   }
 
-  // ghép ca sĩ lên nền mới (ảnh nền khác tải lên)
+  // đổi nền phía sau ca sĩ
   const b64 = await p.evaluate(() => {
     const c = document.createElement('canvas');
     c.width = 1600;
@@ -232,213 +315,543 @@ const ok = (what, cond, detail) => {
     }
     return c.toDataURL('image/jpeg', 0.9).split(',')[1];
   });
+  const nen = sec(p, '3. Đổi nền phía sau ca sĩ');
   const beforeSwap = pts && pts.bg ? await rgb(p, ...pts.bg) : null;
-  await pc.locator('input[type=file]').setInputFiles({ name: 'nen-moi.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(b64, 'base64') });
-  rec = await waitSaved(p, id, (r) => r.backdrop && r.design.person.swap === true);
+  await nen.locator('input[type=file]').setInputFiles({ name: 'nen-moi.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(b64, 'base64') });
+  rec = await waitRec(p, id, (r) => r.backdrop && r.design.person.swap === true);
   await p.waitForTimeout(800);
   const afterSwap = pts && pts.bg ? await rgb(p, ...pts.bg) : null;
   const moved = beforeSwap && afterSwap ? beforeSwap.reduce((s, v, i) => s + Math.abs(v - afterSwap[i]), 0) : 0;
-  ok('Ghép ca sĩ lên nền mới: tải nền mới → nền đổi, ca sĩ giữ nguyên chỗ', !!rec.backdrop && rec.design.person.swap === true && moved > 30,
-    { backdrop: rec.backdrop && rec.backdrop.width, truoc: beforeSwap, sau: afterSwap });
-  await shot(p, '02e_ghep_nen_moi');
-  // nền có sẵn + dời / phóng ca sĩ
-  await pc.locator('.scene button[title="Sân khấu đèn rọi"]').click();
-  rec = await waitSaved(p, id, (r) => r.design.person.scene === 'san-khau');
-  await p.click('button:has-text("👤 Dời ca sĩ")');
+  ok('Đổi nền phía sau ca sĩ: tải nền mới → nền đổi, ca sĩ giữ nguyên chỗ', !!rec.backdrop && rec.design.person.swap === true && moved > 30, { truoc: beforeSwap, sau: afterSwap });
+  await nen.locator('.scene button[title="Sân khấu đèn rọi"]').click();
+  rec = await waitRec(p, id, (r) => r.design.person.scene === 'san-khau');
+  await sec(p, '4. Chỉnh vị trí ca sĩ').locator('button:has-text("Kéo ca sĩ trên ảnh")').click();
+  await drag(p, [0.5, 0.5], [0.4, 0.55], 5);
+  await p.keyboard.press('-');
+  rec = await waitRec(p, id, (r) => r.design.person.x < -60 && r.design.person.scale < 1);
+  ok('Chỉnh vị trí ca sĩ: kéo + thu nhỏ trên ảnh', rec.design.person.swap && rec.design.person.x < -60 && rec.design.person.scale < 1, rec.design.person);
+  await shot(p, '05_doi_nen_ca_si');
+  await sec(p, '4. Chỉnh vị trí ca sĩ').locator('button:has-text("Về chỗ cũ")').click();
+  await nen.locator('label:has-text("Ghép ca sĩ lên nền mới") input').uncheck();
+  rec = await waitRec(p, id, (r) => r.design.person.swap === false && r.design.person.x === 0);
+  ok('Bỏ ghép nền → về ảnh gốc', rec.design.person.swap === false, rec.design.person);
+
+  // ================================================================ hoàn tác / làm lại
+  await tab(p, 'Nội dung');
+  await waitSaved(p);
   {
-    const bb = await p.locator('.stage').boundingBox();
-    await p.mouse.move(bb.x + bb.width * 0.5, bb.y + bb.height * 0.5);
-    await p.mouse.down();
-    await p.mouse.move(bb.x + bb.width * 0.4, bb.y + bb.height * 0.55, { steps: 5 });
-    await p.mouse.up();
-    await p.keyboard.press('-');
+    // kéo = 1 bước
+    const off0 = (await rec0(p, id)).design.offset;
+    await p.click('.stage-tools button:has-text("Dời chữ")');
+    await drag(p, [expectSide === 'right' ? 0.75 : 0.25, 0.5], [expectSide === 'right' ? 0.72 : 0.28, 0.42], 20);
+    await waitSaved(p);
+    const off1 = (await rec0(p, id)).design.offset;
+    await undoBtn(p).click();
+    const r1 = await waitRec(p, id, (r) => r.design.offset.x === off0.x && r.design.offset.y === off0.y);
+    ok('Kéo chữ (20 lần dời) → 1 lần Hoàn tác về đúng chỗ cũ', (off1.x !== off0.x || off1.y !== off0.y) && r1.design.offset.x === off0.x && r1.design.offset.y === off0.y, { off0, off1, sau: r1.design.offset });
+    await redoBtn(p).click();
+    const r2 = await waitRec(p, id, (r) => r.design.offset.x === off1.x && r.design.offset.y === off1.y);
+    ok('Làm lại → về chỗ vừa kéo', r2.design.offset.x === off1.x && r2.design.offset.y === off1.y, r2.design.offset);
+    await undoBtn(p).click();
+    await waitSaved(p);
   }
-  rec = await waitSaved(p, id, (r) => r.design.person.x < -60 && r.design.person.scale < 1);
-  ok('Nền có sẵn "Sân khấu đèn rọi" + kéo / thu nhỏ ca sĩ trên ảnh', rec.design.person.swap && rec.design.person.x < -60 && rec.design.person.y > 20 && rec.design.person.scale < 1, rec.design.person);
-  await shot(p, '02f_nen_co_san_doi_ca_si');
-  ok('Thu nhỏ / dời ca sĩ làm lộ đường cắt mép ảnh gốc → cảnh báo', /cắt ngang ca sĩ ở mép/.test(await text(p)), rec.cutout && rec.cutout.bbox);
-  await pc.locator('button:has-text("Về chỗ cũ")').click();
-  rec = await waitSaved(p, id, (r) => r.design.person.x === 0 && r.design.person.scale === 1);
-  await pc.locator('label:has-text("Ghép ca sĩ lên nền mới") input').uncheck();
-  await setRange(pc.locator('.slider:has-text("Làm tối nền (trừ ca sĩ)") input'), 0.3);
-  await setRange(pc.locator('.slider:has-text("Viền sáng quanh ca sĩ") input'), 0.5);
-  rec = await waitSaved(p, id, (r) => r.design.person.swap === false && r.design.person.dim === 0.3);
-  ok('Bỏ ghép nền mới → về ảnh nền gốc (giữ viền sáng 0,5, tối nền 0,3)', rec.design.person.swap === false && rec.design.person.rim === 0.5, rec.design.person);
-
-  // ---------------- ✨ Claude đề xuất
-  const ai = p.locator('.ai-card');
-  const st = await api(p, '/api/thumbnails/ai-status');
-  ok('Claude API đã cấu hình ở máy chủ', st.configured, st);
-  const themeBefore = (await api(p, `/api/thumbnails/${id}`)).design.theme;
-  await ai.locator('button.primary').click();
-  await ai.locator('.ai-props li').nth(2).waitFor({ timeout: 120000 });
-  await p.waitForFunction(() => document.querySelectorAll('.ai-props img').length === 3, null, { timeout: 15000 });
-  const props = await ai.locator('.ai-props li b').allTextContents();
-  ok('Claude đề xuất: 3 phương án, mỗi phương án có ảnh vẽ thử', props.length === 3, props);
-  const prevOk = await p.evaluate(() => Array.from(document.querySelectorAll('.ai-props img')).every((im) => im.naturalWidth === 480 && im.naturalHeight === 270));
-  ok('Ảnh vẽ thử đúng khung 16:9 (480×270)', prevOk);
-  rec = await api(p, `/api/thumbnails/${id}`);
-  ok('Kết quả lưu ở ảnh bìa (mục ai), không đổi thiết kế', rec.ai && rec.ai.last && rec.ai.last.result.proposals.length === 3 && rec.design.theme === themeBefore, rec.ai && rec.ai.calls);
-  await shot(p, '02a_claude_de_xuat');
-  const want = rec.ai.last.result.proposals[1];
-  await ai.locator('.ai-props li').nth(1).locator('button:has-text("Dùng phương án này")').click();
-  rec = await waitSaved(p, id, (r) => r.design.theme === want.theme && r.design.template === want.template);
-  ok('Bấm "Dùng phương án này" → thiết kế đổi theo phương án, tự lưu', rec.design.theme === want.theme && rec.design.template === want.template
-    && JSON.stringify(rec.design.fields.title) === JSON.stringify(want.title_lines) && rec.design.style.serif === want.serif_font, { theme: rec.design.theme, template: rec.design.template });
-  ok('Claude biết vùng ca sĩ: phương án có hiệu ứng ca sĩ (chữ sau ca sĩ / viền sáng / tối nền) được áp dụng',
-    rec.design.person.behind === !!want.person_behind && rec.design.person.rim === (want.rim_light ?? rec.design.person.rim)
-    && (cut.status !== 'done' || rec.ai.last.result.proposals.some((x) => x.person_behind || x.rim_light > 0 || x.background_dim > 0)),
-    { person: rec.design.person, want: { behind: want.person_behind, rim: want.rim_light, dim: want.background_dim } });
-  await shot(p, '02b_dung_phuong_an');
-  await ai.locator('button:has-text("Về thiết kế trước")').click();
-  rec = await waitSaved(p, id, (r) => r.design.theme === themeBefore && r.design.template === 'mv' && r.design.person.behind === false);
-  ok('"Về thiết kế trước" → trả lại thiết kế cũ', rec.design.theme === themeBefore && rec.design.template === 'mv' && rec.design.person.rim === 0.5, rec.design.theme);
-  await ai.locator('summary').click();
-  const promptTxt = await ai.locator('.ai-bg textarea').inputValue();
-  ok('Có nhận xét ảnh nền + prompt tạo lại (không chữ, không logo)', /no text/i.test(promptTxt), promptTxt.slice(0, 80));
-
-  // ---------------- MV đơn: tiêu đề + ca sĩ + kiểm tra
-  const chu = card(p, 'Chữ');
-  const titleInput = chu.locator('.title-editor input').first();
-  await titleInput.fill('Giọt Nước Mắt Ngà');
-  await chu.locator('label:has-text("Ca sĩ") input').fill('Thúy Lan');
-  await p.waitForTimeout(400);
-  const chips = await chu.locator('.word-chip').evaluateAll((xs) => xs.map((x) => x.className.replace('word-chip', '').trim()));
-  ok('Tiêu đề 4 từ → 4 dòng xen kẽ viết tay / IN HOA', chips.length === 4 && chips[0] !== chips[1] && chips[1] !== chips[2], chips);
-  await chu.locator('.word-chip').nth(1).click();
-  await p.waitForTimeout(300);
-  const chips2 = await chu.locator('.word-chip').evaluateAll((xs) => xs.map((x) => x.className.replace('word-chip', '').trim()));
-  ok('Bấm vào từ đổi kiểu chữ', chips2[1] !== chips[1], chips2);
-  await chu.locator('.word-chip').nth(1).click();
-  await p.check('text=Hiện khung mặt / ca sĩ / vùng giờ');
-  await p.waitForTimeout(500);
-  const t1 = await text(p);
-  ok('Kiểm tra tự động: không lỗi chặn với bố cục chuẩn', !(await p.$('.checks li.error')), t1.match(/Kiểm tra[\s\S]{0,300}/)?.[0]);
-  await shot(p, '02_mv_don');
-  // các dòng chữ không chồng lên nhau, kể cả khi đổi bộ font phối sẵn
   {
-    const over = [];
-    for (const pair of ['Kênh (mặc định)', 'Phòng trà', 'Hiện đại']) {
-      await p.click(`.font-pairs button:has-text("${pair}")`);
-      await p.waitForTimeout(1200);
-      if ((await text(p)).includes('chồng lên nhau')) over.push(pair);
-    }
-    ok('Các dòng chữ không chồng lên nhau (3 bộ font phối sẵn)', over.length === 0, over);
-    await p.click('.font-pairs button:has-text("Kênh (mặc định)")');
-    await p.waitForTimeout(800);
+    // gõ tiếng Việt một mạch = 1 bước; Ctrl+Z trong ô nhập là hoàn tác của ô (không đụng lịch sử thiết kế)
+    const ti = titleIn(p);
+    await ti.click();
+    await ti.press('End');
+    await p.keyboard.type(' Ngày Xưa', { delay: 40 });
+    await p.waitForTimeout(300);
+    const v1 = await ti.inputValue();
+    ok('Gõ tiếng Việt có dấu vào Tên bài giữ đúng chữ', v1 === 'Mưa Chiều Ngày Xưa', v1);
+    await p.locator('.stage').focus();
+    await p.keyboard.press('Control+z');
+    await p.waitForTimeout(300);
+    const v2 = await ti.inputValue();
+    ok('Ctrl+Z (ngoài ô nhập) → bỏ cả cụm vừa gõ trong một bước', v2 === 'Mưa Chiều', v2);
+    await p.keyboard.press('Control+y');
+    await p.waitForTimeout(300);
+    ok('Ctrl+Y → gõ lại cả cụm', (await ti.inputValue()) === 'Mưa Chiều Ngày Xưa', await ti.inputValue());
+    await p.keyboard.press('Control+z');
+    await p.waitForTimeout(200);
+  }
+  {
+    // đổi bộ chữ = 1 bước; làm việc mới sau hoàn tác thì mất "làm lại"
+    await tab(p, 'Chữ & bố cục');
+    const s0 = (await rec0(p, id)).design.style.serif;
+    await p.click('.pair-grid button:has-text("Phòng trà")');
+    await p.waitForTimeout(300);
+    await undoBtn(p).click();
+    await p.waitForTimeout(300);
+    const canRedo = await redoBtn(p).isEnabled();
+    await p.click('.pair-grid button:has-text("Hiện đại")');
+    await p.waitForTimeout(300);
+    ok('Đổi bộ chữ = 1 bước; làm việc mới sau Hoàn tác thì xóa "Làm lại"', canRedo && !(await redoBtn(p).isEnabled()), { s0 });
+    await undoBtn(p).click();
+    rec = await waitRec(p, id, (r) => r.design.style.serif === s0);
+    ok('Hoàn tác về bộ chữ cũ', rec.design.style.serif === s0, rec.design.style.serif);
   }
 
-  // sai dấu theo danh mục → cảnh báo + nút sửa
-  await titleInput.fill('Mua Chieu');
-  await p.waitForTimeout(600);
-  const warnTxt = await p.$$eval('.checks li', (xs) => xs.map((x) => x.textContent));
-  const hasFix = warnTxt.some((t) => /Mưa Chiều/.test(t));
-  ok('Gõ "Mua Chieu" → cảnh báo sai dấu, gợi ý "Mưa Chiều"', hasFix, warnTxt);
-  if (hasFix) {
-    await p.locator('.checks li', { hasText: 'Mưa Chiều' }).locator('button').first().click();
+  // ================================================================ Chữ & bố cục: font, vị trí chữ
+  {
+    const sideBtns = await p.$$eval('#panel-layout [aria-label="Vị trí chữ"] button', (bs) => bs.map((x) => x.textContent));
+    ok('Vị trí chữ: Trái / Tự động / Phải', sideBtns.join('|') === 'Chữ bên trái|Tự động|Chữ bên phải', sideBtns);
+    const pairs = await p.$$eval('.pair-grid .pair-sample', (xs) => xs.map((x) => x.textContent));
+    ok('Bộ chữ xem trước bằng chính tên bài đang có', pairs.length >= 4 && pairs.every((t) => /Mưa|MƯA|CHIỀU/.test(t)), pairs.slice(0, 3));
+    await p.click('#panel-layout summary:has-text("Tùy chỉnh thêm")');
+    const fp = p.locator('#panel-layout .font-pick > button').first();
+    await fp.scrollIntoViewIfNeeded();
+    const f0 = (await rec0(p, id)).design.style.serif;
+    await fp.focus();
+    await p.keyboard.press('ArrowDown'); // mở bằng phím
+    await p.waitForSelector('.font-pop');
+    const r = await p.evaluate(() => { const e = document.querySelector('.font-pop').getBoundingClientRect(); return { top: e.top, bottom: e.bottom, h: e.height, vh: innerHeight }; });
+    ok('Danh sách font không bị cắt (nằm trọn trong cửa sổ, cao ≥ 150 px)', r.top >= 0 && r.bottom <= r.vh && r.h >= 150, r);
+    await shot(p, '06_danh_sach_font');
+    await p.keyboard.press('ArrowDown');
+    await p.keyboard.press('Enter');
+    rec = await waitRec(p, id, (x) => x.design.style.serif !== f0);
+    ok('Chọn font bằng bàn phím (↓ Enter)', rec.design.style.serif !== f0 && !(await p.$('.font-pop')), { f0, f1: rec.design.style.serif });
+    await undoBtn(p).click();
+    await p.click('#panel-layout summary:has-text("Tùy chỉnh thêm")');
+  }
+
+  // ================================================================ AI: chỉ chạy khi bấm, vẫn sửa trong lúc chờ, 1 bước hoàn tác
+  {
+    const ai = p.locator('.ai-card');
+    const st = await api(p, '/api/thumbnails/ai-status');
+    ok('Claude API đã cấu hình ở máy chủ', st.configured, st);
+    const calls0 = (await rec0(p, id)).ai?.calls || 0;
+    await p.waitForTimeout(1500);
+    ok('Không tự gọi Claude khi mở / sửa (chỉ chạy khi bấm)', ((await rec0(p, id)).ai?.calls || 0) === calls0, calls0);
+    await mock({ anthropic_delay: 2.5 });
+    await ai.locator('button.primary').click();
+    await p.waitForSelector('.ai-phase', { timeout: 5000 }).catch(() => null);
+    const phase = await p.locator('.ai-phase').textContent().catch(() => '');
+    // vẫn sửa được trong lúc chờ
+    await tab(p, 'Nội dung');
+    await singerIn(p).fill('Thúy Lan');
+    const editable = await singerIn(p).isEditable();
+    await tab(p, 'Chữ & bố cục');
+    await ai.locator('.ai-props li').nth(2).waitFor({ timeout: 120000 });
+    await p.waitForFunction(() => document.querySelectorAll('.ai-props img').length === 3, null, { timeout: 15000 });
+    ok('Gợi ý bố cục: báo đang chờ / đang xử lý, vẫn sửa được, xong có 3 phương án + "Dùng phương án này"', /Đang|Claude đang/.test(phase) && editable
+      && (await ai.locator('.ai-props li button:has-text("Dùng phương án này")').count()) === 3, phase);
+    await shot(p, '07_goi_y_bo_cuc');
+    const before = (await rec0(p, id)).design;
+    await ai.locator('.ai-props li').nth(1).locator('button:has-text("Dùng phương án này")').click();
+    await waitSaved(p);
+    const after = (await rec0(p, id)).design;
+    await undoBtn(p).click();
+    rec = await waitRec(p, id, (r) => JSON.stringify(r.design) === JSON.stringify(before));
+    ok('Dùng phương án AI → 1 lần Hoàn tác về đúng thiết kế trước', JSON.stringify(after) !== JSON.stringify(before) && JSON.stringify(rec.design) === JSON.stringify(before),
+      { theme: [before.theme, after.theme] });
+    await mock({ anthropic_delay: 0.2 });
+  }
+
+  // ================================================================ cảnh báo có chỗ + cách sửa; sửa "Thuy Lan" rồi xuất ngay (đang tự lưu)
+  await tab(p, 'Nội dung');
+  {
+    await singerIn(p).fill('Thuy Lan');
+    await p.waitForTimeout(500);
+    const w = await checks(p);
+    const sp = w.find((t) => /Ca sĩ "Thuy Lan" khác danh mục/.test(t));
+    ok('Ca sĩ "Thuy Lan" → cảnh báo tiếng Việt, nút "Sửa thành "Thúy Lan"" và "Giữ cách viết"', !!sp && /Sửa thành "Thúy Lan"/.test(sp) && /Giữ cách viết/.test(sp), w);
+    await p.waitForTimeout(1500);
+    await waitSaved(p);
+    await p.locator('.checks li', { hasText: 'Thuy Lan' }).locator('button:has-text("Sửa thành")').click();
+    // bấm Xuất JPG ngay (thay đổi còn đang chờ tự lưu)
+    const st0 = await saveState(p);
+    const ex = await exportNow(p, id);
+    ok('Sửa "Thuy Lan" → bấm Xuất ngay khi đang tự lưu: phiên bản có "Thúy Lan", máy chủ cũng là "Thúy Lan"', ex.v.design.fields.singer === 'Thúy Lan'
+      && ex.rec.design.fields.singer === 'Thúy Lan' && ex.added === 1, { trang_thai_luc_bam: st0, v: ex.v.design.fields.singer });
+    await undoBtn(p).click(); // hoàn tác sửa cảnh báo = 1 bước
+    await p.waitForTimeout(300);
+    ok('Hoàn tác "Sửa thành" = 1 bước (về "Thuy Lan")', (await singerIn(p).inputValue()) === 'Thuy Lan', await singerIn(p).inputValue());
+    await p.locator('.checks li', { hasText: 'Thuy Lan' }).locator('button:has-text("Giữ cách viết")').click();
     await p.waitForTimeout(400);
-    ok('Bấm nút sửa → tiêu đề thành "Mưa Chiều"', (await titleInput.inputValue()) === 'Mưa Chiều', await titleInput.inputValue());
+    ok('"Giữ cách viết" → không nhắc lại tên đó', !(await checks(p)).some((t) => /Thuy Lan/.test(t)));
+    await singerIn(p).fill('Thúy Lan');
+    // tên bài dài, nhiều dấu
+    await titleIn(p).fill('Chuyện Tình Không Dĩ Vãng Nữa Đâu Người Ơi');
+    await p.waitForTimeout(700);
+    const w2 = await checks(p);
+    ok('Tên bài dài nhiều dấu: không lỗi chặn; nếu chữ nhỏ thì cảnh báo nói rõ cỡ 168×94', !(await p.$('.checks li.error')) && w2.every((t) => !/nhỏ/.test(t) || /168×94/.test(t)), w2);
+    await shot(p, '08_ten_bai_dai');
+    // chữ chạm ô thời lượng → "Dời chữ lên"
+    await p.click('.stage-tools button:has-text("Dời chữ")');
+    await p.locator('.stage').focus();
+    for (let i = 0; i < 12; i++) await p.keyboard.press('Shift+ArrowDown');
+    await p.waitForTimeout(500);
+    const w3 = await checks(p);
+    const tm = w3.find((t) => /chạm ô thời lượng video \(góc dưới phải\)|sát mép dưới/.test(t));
+    ok('Dời chữ xuống đáy → cảnh báo nói rõ chỗ (ô thời lượng / mép dưới) + nút dời', !!tm && /Dời chữ (lên|vào trong)/.test(tm), w3);
+    if (tm) {
+      await p.locator('.checks li', { hasText: /thời lượng|mép dưới/ }).first().locator('button').first().click();
+      await p.waitForTimeout(500);
+      ok('Bấm nút → hết cảnh báo đó', !(await checks(p)).some((t) => /thời lượng video|sát mép dưới/.test(t)), await checks(p));
+    }
+    await titleIn(p).fill('Mưa Chiều');
+    await p.click('.stage-tools button:has-text("Chữ về chỗ chuẩn")').catch(() => null);
+    await waitSaved(p);
   }
-  await shot(p, '03_kiem_tra_chinh_ta');
 
-  // ---------------- xuất
-  const before = (await api(p, `/api/thumbnails/${id}`)).versions.length;
-  const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 30000 }).catch(() => null), p.click('.thumb-panel .card:has(h3:text-is("Xuất")) button.primary')]);
-  rec = await waitSaved(p, id, (r) => r.versions.length > before);
-  const v = rec.versions[rec.versions.length - 1];
-  ok('Xuất JPG 1920×1080, ≤ 2 MB, lưu phiên bản', v && v.width === 1920 && v.height === 1080 && v.bytes <= 2 * 1024 * 1024, v);
-  ok('Trình duyệt tải tệp JPG về', !!dl && /\.jpe?g$/i.test(dl.suggestedFilename()), dl && dl.suggestedFilename());
-  if (v) {
-    const head = await p.evaluate((u) => fetch(u).then(async (r) => ({ type: r.headers.get('content-type'), n: (await r.arrayBuffer()).byteLength })), v.url);
-    ok('Ảnh phiên bản đọc lại được (image/jpeg)', /jpeg/.test(head.type || '') && head.n === v.bytes, head);
-    // lưu nguyên tệp JPG đã xuất (đúng bản tải về, 1920×1080)
-    const jpg = await p.evaluate((u) => fetch(u).then((r) => r.blob()).then((bl) => new Promise((ok) => {
-      const fr = new FileReader();
-      fr.onload = () => ok(String(fr.result).split(',')[1]);
-      fr.readAsDataURL(bl);
-    })), v.url);
-    fs.writeFileSync(`${out}/04_ket_qua_mv.jpg`, Buffer.from(jpg, 'base64'));
-    res.anh.push('04_ket_qua_mv.jpg');
+  // ================================================================ xuất: bấm đúp, mạng chậm, mạng đứt rồi gửi lại
+  {
+    let r0 = await rec0(p, id);
+    const n0 = r0.versions.length;
+    // bấm đúp + bấm thêm ngay (trong lúc lần đầu còn đang xuất)
+    const idle = () => p.waitForFunction(() => !/Đang xuất/.test(document.querySelector('.export-btn')?.textContent || ''), null, { timeout: 30000 });
+    await p.dblclick('.export-btn');
+    await waitRec(p, id, (r) => r.versions.length > n0, 60);
+    await idle();
+    await p.waitForTimeout(1500);
+    r0 = await rec0(p, id);
+    const dbl = r0.versions.length - n0;
+    // 3 lần bấm liền nhau trong cùng một khung hình (trước khi nút kịp chuyển "Đang xuất…")
+    await p.locator('.export-btn').evaluate((el) => { el.click(); el.click(); el.click(); });
+    await waitRec(p, id, (r) => r.versions.length > n0 + dbl, 60);
+    await idle();
+    await p.waitForTimeout(1500);
+    r0 = await rec0(p, id);
+    ok('Bấm đúp / bấm 3 lần liền "Xuất JPG" → mỗi lần chỉ 1 phiên bản', dbl === 1 && r0.versions.length === n0 + 2, { bam_dup: dbl, bam_3: r0.versions.length - n0 - dbl });
+
+    // mạng chậm: trong lúc gửi vẫn sửa; phiên bản giữ đúng thiết kế lúc bấm, thay đổi sau đó lưu sau
+    const exportUrl = `**/api/thumbnails/${id}/export`;
+    await p.route(exportUrl, async (route) => { await new Promise((r) => setTimeout(r, 3000)); await route.continue(); });
+    const n1 = r0.versions.length;
+    await p.click('.export-btn');
+    await p.waitForTimeout(300);
+    await singerIn(p).fill('Thúy Lan & Hoàng Oanh');
+    r0 = await waitRec(p, id, (r) => r.versions.length > n1 && r.design.fields.singer === 'Thúy Lan & Hoàng Oanh', 60);
+    const vs = await ver(p, id, r0.versions[r0.versions.length - 1].n);
+    ok('Mạng chậm 3 giây: phiên bản = thiết kế lúc bấm ("Thúy Lan"), sửa trong lúc chờ vẫn được lưu sau', vs.design.fields.singer === 'Thúy Lan'
+      && r0.design.fields.singer === 'Thúy Lan & Hoàng Oanh' && r0.versions.length === n1 + 1, { v: vs.design.fields.singer, now: r0.design.fields.singer });
+    await p.unroute(exportUrl);
+    await singerIn(p).fill('Thúy Lan');
+    await waitSaved(p);
+
+    // mạng đứt SAU khi máy chủ đã nhận: trình duyệt không thấy trả lời → gửi lại cùng mã → không trùng phiên bản
+    let cut1 = 0;
+    await p.route(exportUrl, async (route) => {
+      if (cut1++ === 0) {
+        await route.fetch(); // máy chủ nhận + lưu
+        return route.abort('internetdisconnected'); // nhưng trình duyệt mất trả lời
+      }
+      return route.continue();
+    });
+    r0 = await rec0(p, id);
+    const n2 = r0.versions.length;
+    await p.click('.export-btn');
+    r0 = await waitRec(p, id, (r) => r.versions.length > n2, 60);
+    await p.waitForFunction(() => !/Đang xuất/.test(document.querySelector('.export-btn')?.textContent || ''), null, { timeout: 30000 });
+    await p.waitForTimeout(800);
+    r0 = await rec0(p, id);
+    ok('Mạng đứt sau khi máy chủ đã nhận → tự gửi lại, không tạo phiên bản trùng', r0.versions.length === n2 + 1 && cut1 >= 2, { them: r0.versions.length - n2, lan_gui: cut1 });
+    await p.unroute(exportUrl);
   }
-  await p.click('text=Xuất 3 tông màu');
-  rec = await waitSaved(p, id, (r) => r.versions.length >= before + 4);
-  ok('"Xuất 3 tông màu" thêm 3 phiên bản (tím / xanh / vàng)', rec.versions.length === before + 4, rec.versions.map((x) => x.n));
-  const themes = await p.evaluate(async (u) => (await (await fetch(u)).json()).versions.length, `/api/thumbnails/${id}`);
-  ok('Danh sách phiên bản hiện đủ', (await p.$$('.versions li')).length === themes, themes);
 
-  // ---------------- MV + nhạc sĩ
-  await p.click('.thumb-panel .card:has(h3:text-is("Mẫu")) .seg.wrap button:nth-child(2)');
-  await p.waitForTimeout(400);
-  await card(p, 'Chữ').locator('label:has-text("Nhạc sĩ") input').fill('Anh Bằng');
-  await p.waitForTimeout(500);
-  ok('Mẫu "MV + nhạc sĩ" có ô nhạc sĩ, không lỗi chặn', !(await p.$('.checks li.error')));
-  await shot(p, '05_mv_nhac_si');
+  // ================================================================ Phiên bản & đăng: 3 tông, YouTube (xem trước kênh / video / ảnh)
+  {
+    await p.click('.publish-toggle');
+    await p.waitForSelector('.publish-pop');
+    const n0 = (await rec0(p, id)).versions.length;
+    await p.click('.publish-pop button:has-text("Xuất 3 tông màu")');
+    rec = await waitRec(p, id, (r) => r.versions.length >= n0 + 3, 60);
+    ok('"Xuất 3 tông màu" (tách khỏi nút Xuất JPG) thêm 3 phiên bản, thiết kế giữ tông', rec.versions.length === n0 + 3, rec.versions.length - n0);
+    await shot(p, '09_phien_ban_dang');
+    const yt = await api(p, '/api/thumbnails/youtube-status');
+    if (yt.configured) {
+      await p.locator('.publish-pop .versions li').first().locator('button:has-text("YouTube…")').click();
+      await p.fill('.yt-confirm input', 'https://www.youtube.com/watch?v=OTHERCHAN01');
+      await p.click('.yt-confirm button:has-text("Kiểm tra")');
+      await p.waitForSelector('.yt-preview', { timeout: 15000 });
+      const blk = await p.locator('.yt-preview').textContent();
+      ok('Video của kênh khác → báo rõ, không cho đăng', /thuộc kênh khác/.test(blk) && await p.locator('.yt-preview button.primary').isDisabled(), blk.slice(0, 200));
+      await p.fill('.yt-confirm input', 'dQw4w9WgXcQ');
+      await p.click('.yt-confirm button:has-text("Kiểm tra")');
+      await p.waitForSelector('.yt-preview', { timeout: 15000 });
+      const pv = await p.locator('.yt-preview').textContent();
+      const nImg = await p.$$eval('.yt-imgs img', (xs) => xs.length);
+      ok('Trước khi đăng: hiện kênh, video, ảnh bìa hiện tại → ảnh phiên bản sẽ đặt', /Kênh đăng/.test(pv) && /Video/.test(pv) && /Sẽ đặt: v\d+/.test(pv) && nImg === 2, pv.slice(0, 240));
+      await shot(p, '10_youtube_xac_nhan');
+      await p.click('.yt-preview button.primary');
+      rec = await waitRec(p, id, (r) => (r.youtube || []).length > 0);
+      ok('Xác nhận → đặt ảnh bìa (dịch vụ YouTube giả lập), ghi lại video + phiên bản', (rec.youtube || []).some((y) => y.video_id === 'dQw4w9WgXcQ'), rec.youtube);
+      await p.click('.modal-head button').catch(() => null);
+    } else ok('YouTube giả lập đã cấu hình (bỏ qua ca đặt ảnh bìa)', false, yt);
+    await p.keyboard.press('Escape');
+  }
 
-  // ---------------- Album: dán mô tả YouTube
-  await p.click('.thumb-panel .card:has(h3:text-is("Mẫu")) .seg.wrap button:nth-child(3)');
-  await p.waitForTimeout(400);
-  const ta = card(p, 'Chữ').locator('textarea');
-  await ta.fill('');
-  const desc = [
-    'Danh sách bài hát:', '00:00 Mưa Chiều', '04:12 1. Giọt Nước Mắt Ngà', '08:40 Chiều Mưa Biên Giới', '13:05 - Đắp Mộ Cuộc Tình',
-    '17:30 Sầu Tím Thiệp Hồng', '21:58 Nỗi Buồn Hoa Phượng', '26:20 Duyên Phận', '30:45 Tình Lỡ', '35:10 Hai Lối Mộng',
-    '39:30 Lan Và Điệp', '44:02 Người Tình Không Đến', '48:15 Chuyện Tình Không Dĩ Vãng', '52:40 Đêm Nguyện Cầu', '57:05 Ai Cho Tôi Tình Yêu',
-  ].join('\n');
-  await ta.focus();
-  await p.evaluate((txt) => {
-    const el = document.querySelector('.thumb-panel fieldset textarea');
-    const dt = new DataTransfer();
-    dt.setData('text/plain', txt);
-    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
-  }, desc);
-  await p.waitForTimeout(600);
-  const tracks = (await ta.inputValue()).split('\n').filter(Boolean);
-  ok('Dán mô tả có mốc giờ → 14 bài, bỏ mốc giờ / số thứ tự', tracks.length === 14 && !tracks.some((t) => /\d\d:\d\d|^\d+\.|^-/.test(t)) && tracks[1] === 'Giọt Nước Mắt Ngà', tracks);
-  const colsTxt = await card(p, 'Chữ').locator('.muted.small', { hasText: ' bài' }).last().textContent();
-  ok('14 bài → tự chia 2 cột', /2 cột/.test(colsTxt), colsTxt);
-  await shot(p, '06_album');
+  // ================================================================ Album 2 cột
+  {
+    await tab(p, 'Nội dung');
+    await p.click('#panel-content .seg.wrap button:has-text("Album")');
+    await p.waitForTimeout(400);
+    const ta = p.locator('#panel-content textarea');
+    await ta.fill('');
+    const desc = ['Danh sách bài hát:', '00:00 Mưa Chiều', '04:12 1. Giọt Nước Mắt Ngà', '08:40 Chiều Mưa Biên Giới', '13:05 - Đắp Mộ Cuộc Tình',
+      '17:30 Sầu Tím Thiệp Hồng', '21:58 Nỗi Buồn Hoa Phượng', '26:20 Duyên Phận', '30:45 Tình Lỡ', '35:10 Hai Lối Mộng',
+      '39:30 Lan Và Điệp', '44:02 Người Tình Không Đến', '48:15 Chuyện Tình Không Dĩ Vãng', '52:40 Đêm Nguyện Cầu', '57:05 Ai Cho Tôi Tình Yêu'].join('\n');
+    await ta.focus();
+    await p.evaluate((txt) => {
+      const el = document.querySelector('#panel-content textarea');
+      const dt = new DataTransfer();
+      dt.setData('text/plain', txt);
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    }, desc);
+    await p.waitForTimeout(600);
+    const tracks = (await ta.inputValue()).split('\n').filter(Boolean);
+    ok('Album: dán mô tả có mốc giờ → 14 bài sạch', tracks.length === 14 && !tracks.some((t) => /\d\d:\d\d|^\d+\.|^-/.test(t)) && tracks[1] === 'Giọt Nước Mắt Ngà', tracks.slice(0, 3));
+    await p.click('#panel-content button:has-text("2 cột")');
+    await p.waitForTimeout(500);
+    const cols = await p.locator('#panel-content .muted.small', { hasText: ' bài' }).last().textContent();
+    ok('Album chọn 2 cột', /2 cột/.test(cols), cols);
+    await waitSaved(p);
+    const exA = await exportNow(p, id);
+    ok('Xuất album 2 cột', exA.v && exA.v.design.template === 'album' && exA.v.design.fields.columns === 2, exA.v && exA.v.design.fields.columns);
+    await saveJpg(p, exA.v.url, 'xuat_thu_album_2_cot.jpg');
+    await shot(p, '11_album_2_cot');
+    await p.reload();
+    await ready(p);
+    ok('Tải lại trang vẫn giữ mẫu album', /Tiêu đề album/.test(await text(p)));
+    await p.click('#panel-content .seg.wrap button:has-text("MV một bài")');
+    await titleIn(p).fill('Mưa Chiều');
+    await waitSaved(p);
+  }
 
-  // ---------------- tự lưu + tải lại
-  rec = await waitSaved(p, id, (r) => r.design && r.design.template === 'album' && r.design.fields.tracks.filter(Boolean).length === 14);
-  ok('Tự lưu thiết kế (mẫu album, 14 bài)', rec.design.template === 'album', rec.design.template);
-  await p.reload();
-  await ready(p);
-  ok('Tải lại trang vẫn giữ mẫu album', /Tiêu đề album/.test(await text(p)));
+  // ================================================================ thiết kế kiểu cũ (chưa có sideMode / spellOk / person) vẫn mở + xuất
+  {
+    const r = await rec0(p, id);
+    const old = JSON.parse(JSON.stringify(r.design));
+    delete old.sideMode;
+    delete old.spellOk;
+    delete old.person;
+    delete old.style.lineGap;
+    const put = await api(p, `/api/thumbnails/${id}`, 'PUT', { design: old, base_rev: r.rev });
+    ok('Ghi thiết kế kiểu cũ qua API', put.status === 200 || put.rev > r.rev, put.status);
+    await p.reload();
+    await ready(p);
+    const e0 = res.loi_console.length;
+    const ex = await exportNow(p, id);
+    ok('Mở thiết kế kiểu cũ: vẽ được, xuất được, không lỗi', ex.added === 1 && res.loi_console.length === e0, ex.v && ex.v.n);
+  }
 
-  // ---------------- nhân bản
-  await p.click('text=Nhân bản');
-  await p.waitForFunction((old) => location.hash.split('/')[2] !== old, id, { timeout: 15000 });
-  await ready(p);
-  const id2 = await thumbId(p);
-  const rec2 = await api(p, `/api/thumbnails/${id2}`);
-  ok('Nhân bản → ảnh bìa mới cùng thiết kế, chưa có phiên bản', rec2.design && rec2.design.template === 'album' && rec2.versions.length === 0, { id2 });
+  // ================================================================ lịch sử riêng từng ảnh bìa
+  {
+    await titleIn(p).fill('Mưa Chiều Tím');
+    await waitSaved(p);
+    await p.click('.publish-toggle');
+    await p.click('.publish-pop button:has-text("Nhân bản ảnh bìa")');
+    await p.waitForFunction((old) => location.hash.split('/')[2] !== old, id, { timeout: 15000 });
+    await ready(p);
+    const id2 = await thumbId(p);
+    ok('Nhân bản → ảnh bìa mới, chưa có hoàn tác', !(await undoBtn(p).isEnabled()), { id2 });
+    await p.goto(`${base}/#/sua/${id}`);
+    await ready(p);
+    await undoBtn(p).click();
+    await p.waitForTimeout(300);
+    ok('Quay lại ảnh bìa cũ → vẫn hoàn tác được bước trước đó', (await titleIn(p).inputValue()) === 'Mưa Chiều', await titleIn(p).inputValue());
+    await waitSaved(p);
+  }
 
-  // ---------------- danh sách + kích thước màn hình
-  await p.goto(base + '/#/');
-  await p.waitForSelector('.thumb-card');
-  ok('Danh sách hiện các ảnh bìa đã làm', (await p.$$('.thumb-card')).length >= 2);
+  // ================================================================ hai người cùng sửa → 409 → lưu thành bản riêng
+  {
+    const a = await page(1366, 768);
+    await a.goto(`${base}/#/sua/${id}`);
+    await ready(a);
+    const bb = await page(1366, 768);
+    await bb.goto(`${base}/#/sua/${id}`);
+    await ready(bb);
+    await singerIn(bb).fill('Hoàng Oanh');
+    await waitSaved(bb);
+    await titleIn(a).fill('Mưa Chiều Bản Của Tôi');
+    await a.waitForSelector('.conflict-bar', { timeout: 15000 }).catch(() => null);
+    const bar = await a.locator('.conflict-bar').textContent().catch(() => '');
+    ok('Người thứ hai lưu sau → dải báo xung đột, giữ phần mình sửa trên màn hình', /chưa được lưu/.test(bar) && (await titleIn(a).inputValue()) === 'Mưa Chiều Bản Của Tôi'
+      && /Xung đột|người khác|Chưa lưu/.test(await saveState(a)), { bar, save: await saveState(a) });
+    await shot(a, '12_xung_dot');
+    const srv = await rec0(a, id);
+    ok('Máy chủ giữ bản của người lưu trước (Hoàng Oanh), không bị ghi đè', srv.design.fields.singer === 'Hoàng Oanh' && !JSON.stringify(srv.design.fields.title).includes('Của'), srv.design.fields.singer);
+    await a.click('.conflict-bar button:has-text("Lưu phần tôi sửa thành bản riêng")');
+    await a.waitForFunction((old) => location.hash.split('/')[2] !== old, id, { timeout: 20000 });
+    await ready(a);
+    const fid = await thumbId(a);
+    const fr = await rec0(a, fid);
+    ok('"Lưu phần tôi sửa thành bản riêng" → ảnh bìa mới có đúng thiết kế đang sửa + cùng ảnh gốc', JSON.stringify(fr.design.fields.title).includes('Của')
+      && fr.design.fields.singer === 'Thúy Lan' && !!fr.background && (await a.$$('.conflict-bar')).length === 0, { fid, name: fr.name });
+    // vòng 2: "Mở bản mới nhất"
+    await singerIn(bb).fill('Hoàng Oanh 2');
+    await waitSaved(bb);
+    await p.goto(`${base}/#/`);
+    const c = await page(1366, 768);
+    await c.goto(`${base}/#/sua/${id}`);
+    await ready(c);
+    await singerIn(bb).fill('Hoàng Oanh 3');
+    await waitSaved(bb);
+    await singerIn(c).fill('Sửa của C');
+    await c.waitForSelector('.conflict-bar', { timeout: 15000 }).catch(() => null);
+    await c.click('.conflict-bar button:has-text("Mở bản mới nhất")');
+    await c.waitForFunction(() => !document.querySelector('.conflict-bar'), null, { timeout: 15000 }).catch(() => null);
+    await ready(c);
+    ok('"Mở bản mới nhất" → bỏ bản nháp (đã xác nhận), hiện bản trên máy chủ', (await singerIn(c).inputValue()) === 'Hoàng Oanh 3', await singerIn(c).inputValue());
+    for (const x of [a, bb, c]) await x.context().close();
+  }
+
+  // ================================================================ đổi ảnh gốc khi gợi ý AI đang chạy → đề xuất đánh dấu "bản trước"
+  {
+    const q = await page(1366, 768);
+    await q.goto(`${base}/#/sua/${id}`);
+    await ready(q);
+    await tab(q, 'Chữ & bố cục');
+    await mock({ anthropic_delay: 4 });
+    await q.locator('.ai-card button.primary').click();
+    await q.waitForTimeout(600);
+    await tab(q, 'Ảnh & ca sĩ');
+    const flipped = await q.evaluate(async (src) => {
+      const im = new Image();
+      im.src = src;
+      await im.decode();
+      const c = document.createElement('canvas');
+      c.width = im.naturalWidth;
+      c.height = im.naturalHeight;
+      const x = c.getContext('2d');
+      x.translate(c.width, 0);
+      x.scale(-1, 1);
+      x.drawImage(im, 0, 0);
+      return c.toDataURL('image/jpeg', 0.9).split(',')[1];
+    }, (await rec0(q, id)).background.url);
+    await q.locator('#panel-image input[type=file]').first().setInputFiles({ name: 'anh-goc-moi.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(flipped, 'base64') });
+    await waitRec(q, id, (r) => r.background && !r.background.url.includes(rec.background.url.split('?v=')[1] || '§'), 40);
+    const d0 = JSON.stringify((await rec0(q, id)).design);
+    const calls0 = (await rec0(q, id)).ai?.calls || 0;
+    await tab(q, 'Chữ & bố cục');
+    // đợi đúng lượt gợi ý đang chạy xong (nút hết "Đang đề xuất…"), không lấy kết quả cũ đang hiện
+    await q.waitForFunction(() => !/Đang đề xuất/.test(document.querySelector('.ai-card button.primary')?.textContent || ''), null, { timeout: 90000 }).catch(() => null);
+    await q.waitForTimeout(800);
+    const after = await rec0(q, id);
+    const stale = await q.locator('.ai-stale').textContent().catch(() => '');
+    ok('Đổi ảnh gốc khi gợi ý AI đang chạy → kết quả mới về ghi "làm cho bản trước", không tự áp dụng', (after.ai?.calls || 0) === calls0 + 1
+      && /bản trước/.test(stale) && /ảnh gốc/.test(stale) && JSON.stringify(after.design) === d0, { stale, calls: [calls0, after.ai?.calls] });
+    await shot(q, '13_ai_ve_muon');
+    const rr = await waitRec(q, id, (r) => r.cutout && r.cutout.status === 'done', 600);
+    ok('Tách nền chạy lại cho ảnh gốc mới (kết quả cũ về muộn bị bỏ)', rr.cutout.status === 'done', rr.cutout.status);
+    await mock({ anthropic_delay: 0.2 });
+    await q.context().close();
+  }
+
+  // ================================================================ mẫu của kênh (quản trị)
+  if (isAdmin) {
+    const q = await page(1366, 768);
+    await q.goto(`${base}/#/sua/${id}`);
+    await ready(q);
+    await tab(q, 'Chữ & bố cục');
+    await q.click('.swatch:has-text("Vàng phòng trà")');
+    await q.click('#panel-layout summary:has-text("Tùy chỉnh thêm")');
+    const TPL = `Mẫu phòng trà nghiệm thu ${Date.now() % 100000}`;
+    q._prompt = TPL;
+    await q.click('button:has-text("Lưu làm mẫu của kênh…")');
+    await q.waitForTimeout(1200);
+    const tl = await api(q, '/api/thumbnails/templates');
+    const tpl = (tl.templates || []).find((t) => t.name === TPL);
+    ok('Quản trị lưu "Mẫu của kênh" (chỉ phong cách, không có tên bài / ca sĩ / ảnh)', !!tpl && tpl.preset.theme === 'vang'
+      && !/"(title|singer|composer|tracks)"/.test(JSON.stringify(tpl.preset)) && tl.default === tpl.id, tpl && tpl.preset);
+    await q.goto(`${base}/#/`);
+    await q.waitForSelector('text=Làm ảnh bìa mới');
+    const opts = await q.$$eval('.drop select option', (xs) => xs.map((x) => x.textContent));
+    ok('Tạo ảnh bìa: chọn mẫu, mẫu mặc định chọn sẵn', opts[0] && opts[0].includes(TPL) && opts.some((o) => /Mẫu chuẩn/.test(o)), opts);
+    const nf2 = q.locator('.drop .new-fields input');
+    await nf2.nth(0).fill('Đêm Đông');
+    await nf2.nth(1).fill('Lệ Thu');
+    await q.setInputFiles('.drop input[type=file]', bgPath);
+    await q.waitForFunction(() => /#\/sua\/.+/.test(location.hash), null, { timeout: 20000 });
+    await ready(q);
+    const nid = await thumbId(q);
+    const nr = await waitRec(q, nid, (r) => r.design);
+    ok('Ảnh bìa tạo từ mẫu: lấy tông của mẫu, tên bài / ca sĩ là của ảnh bìa mới', nr.design.theme === 'vang' && nr.design.fields.singer === 'Lệ Thu'
+      && JSON.stringify(nr.design.fields.title).includes('Đêm') && nr.preset && nr.preset.template_name === TPL, { theme: nr.design.theme, preset: nr.preset && nr.preset.template_name });
+    // đổi mẫu mặc định chỉ ảnh hưởng ảnh bìa tạo sau
+    await api(q, `/api/thumbnails/templates/${tpl.id}`, 'PATCH', { default: false });
+    const nr2 = await rec0(q, nid);
+    ok('Bỏ mẫu mặc định không đổi ảnh bìa đã tạo', nr2.design.theme === 'vang', nr2.design.theme);
+    await q.click('a:has-text("Danh sách")');
+    await q.click('button:has-text("Mẫu của kênh")');
+    await q.waitForSelector('.tpl-list li');
+    await shot(q, '14_mau_cua_kenh');
+    await q.click('.modal-head button').catch(() => null);
+    await q.context().close();
+  }
+
+  // ================================================================ danh sách: tìm "mua chieu", người sửa cuối
+  {
+    await p.goto(`${base}/#/`);
+    await p.reload();
+    await p.waitForSelector('.thumb-card');
+    const all = (await p.$$('.thumb-card')).length;
+    await p.fill('.list-search', 'mua chieu');
+    await p.waitForTimeout(300);
+    const names = await p.$$eval('.thumb-card .tc-body', (xs) => xs.map((x) => x.innerText));
+    ok('Tìm "mua chieu" (không dấu) → chỉ ảnh bìa "Mưa Chiều…"', names.length >= 1 && names.length < all && names.every((n) => /Mưa Chiều/.test(n)), { all, names: names.slice(0, 4) });
+    await p.fill('.list-search', 'DEM DONG');
+    await p.waitForTimeout(300);
+    const n2 = await p.$$eval('.thumb-card .tc-body b', (xs) => xs.map((x) => x.textContent));
+    ok('Tìm "DEM DONG" thấy "Đêm Đông" (đ/Đ)', !isAdmin || n2.some((n) => /Đêm Đông/.test(n)), n2);
+    await p.fill('.list-search', 'thuy lan');
+    await p.waitForTimeout(300);
+    const n3 = await p.$$eval('.thumb-card .tc-body', (xs) => xs.map((x) => x.innerText));
+    ok('Tìm theo ca sĩ "thuy lan"; thẻ hiện tên bài – ca sĩ, người sửa cuối, thời gian, số phiên bản', n3.length >= 1 && n3.some((t) => /Thúy Lan/.test(t) && /phiên bản|chưa xuất/.test(t) && /sửa /.test(t)), n3.slice(0, 2));
+    const lst = await api(p, '/api/thumbnails');
+    const items = lst.items || lst;
+    const sorted = items.every((x, i) => i === 0 || items[i - 1].updated_at >= x.updated_at);
+    // bản một máy (tắt đăng nhập): không có tên người sửa -> để trống
+    ok('Danh sách mới sửa trước; ghi người sửa cuối' + (authOn ? '' : ' (tắt đăng nhập: để trống)'), sorted && (authOn ? items.some((x) => x.updated_by) : items.every((x) => !x.updated_by)), items.slice(0, 2).map((x) => [x.name, x.updated_by]));
+    await shot(p, '15_tim_kiem');
+    await p.fill('.list-search', '');
+  }
+
+  // ================================================================ quyền: người duyệt chỉ xem
+  if (authOn && isAdmin) {
+    const u = await api(p, '/api/users', 'POST', { username: `duyet${Date.now() % 100000}`, password: 'matkhau-duyet-1', role: 'reviewer', display_name: 'Người duyệt' });
+    const r = await page(1366, 768, null);
+    await r.goto(base + '/');
+    await r.fill('label:has-text("Tên đăng nhập") input', u.username);
+    await r.fill('label:has-text("Mật khẩu") input', 'matkhau-duyet-1');
+    await r.click('button:has-text("Đăng nhập")');
+    await r.waitForSelector('.thumb-card', { timeout: 15000 });
+    await r.goto(`${base}/#/sua/${id}`);
+    await ready(r);
+    const roTxt = await r.locator('.save-state').textContent();
+    const put = await api(r, `/api/thumbnails/${id}`, 'PUT', { design: (await rec0(r, id)).design, base_rev: (await rec0(r, id)).rev });
+    const ytp = await api(r, `/api/thumbnails/${id}/youtube/preview`, 'POST', { video: 'dQw4w9WgXcQ' });
+    ok('Người duyệt: trình sửa chỉ xem, không có Xuất JPG; máy chủ chặn lưu / xem trước YouTube (403)', /Chỉ xem/.test(roTxt) && (await r.$$('.export-btn')).length === 0
+      && put.status === 403 && ytp.status === 403, { roTxt, put: put.status, ytp: ytp.status });
+    await r.context().close();
+  }
+
+  // ================================================================ cỡ màn hình
   for (const [w, h] of [[1366, 768], [1920, 1080]]) {
     const q = await page(w, h);
     await q.goto(`${base}/#/sua/${id}`);
     await ready(q);
-    ok(`Trình sửa không tràn ngang ở ${w}×${h}`, await noOverflow(q));
-    await shot(q, `07_trinh_sua_${w}`);
-    await q.close();
+    const of = [];
+    for (const t of ['Nội dung', 'Chữ & bố cục', 'Ảnh & ca sĩ']) {
+      await tab(q, t);
+      await q.waitForTimeout(200);
+      if (!(await noOverflow(q))) of.push(t);
+    }
+    ok(`Trình sửa không tràn ngang ở ${w}×${h} (cả 3 mục)`, of.length === 0, of);
+    await tab(q, 'Nội dung');
+    await shot(q, `16_trinh_sua_${w}`);
+    await q.goto(`${base}/#/`);
+    await q.waitForSelector('.thumb-card');
+    ok(`Danh sách không tràn ngang ở ${w}×${h}`, await noOverflow(q));
+    await q.context().close();
   }
-
-  // ---------------- tài khoản + nhật ký (quản trị)
-  await p.goto(base + '/#/tai-khoan');
-  await p.waitForSelector('text=Thêm tài khoản');
-  await p.waitForSelector('text=Nhật ký thao tác');
-  await p.waitForTimeout(800);
-  const logTxt = await text(p);
-  ok('Trang Tài khoản có nhật ký: xuất ảnh bìa, Claude đề xuất', !authOn || (/Xuất ảnh bìa/.test(logTxt) && /Claude đề xuất/.test(logTxt)), logTxt.match(/Nhật ký[\s\S]{0,300}/)?.[0]);
-  await shot(p, '08_tai_khoan');
 
   ok('Không có lỗi console', res.loi_console.length === 0, res.loi_console.slice(0, 5));
   await b.close();
   const pass = res.kiem.filter((k) => k.dat).length;
-  console.log(`\n${pass}/${res.kiem.length} mục đạt`);
+  console.log(`\n${pass}/${res.kiem.length} mục đạt · tự động từ chọn ảnh tới JPG: ${(res.thoi_gian.tu_chon_anh_toi_jpg_ms / 1000).toFixed(1)} giây`);
   if (resPath) fs.writeFileSync(resPath, JSON.stringify(res, null, 2));
   process.exit(pass === res.kiem.length ? 0 : 1);
 })().catch((e) => {

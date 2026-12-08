@@ -15,8 +15,10 @@ import io
 import json
 import logging
 import os
+import threading
 import time
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from PIL import Image
@@ -24,8 +26,8 @@ from PIL import Image
 from . import segment, storage
 from . import thumbnails as T
 from .config import get_settings
-from .db import get_db, now
-from .errors import BadRequest, ProviderError, ProviderNotConfigured
+from .db import get_db, new_id, now
+from .errors import BadRequest, NotFound, ProviderError, ProviderNotConfigured
 
 log = logging.getLogger("anhbia.ai")
 
@@ -330,10 +332,21 @@ def _call(cfg: dict, image_b64: str, context: dict) -> tuple[dict, Any]:
     return raw, resp
 
 
+def basis(t: dict) -> dict:
+    """Đề xuất làm cho bản nào: mã phiên bản ảnh nền + tên bài / ca sĩ / mẫu lúc gửi. Trình duyệt so với bản đang mở:
+    khác thì ghi "đề xuất của bản trước" và không tự áp dụng."""
+    design = t.get("design") or {}
+    fields = design.get("fields") if isinstance(design.get("fields"), dict) else {}
+    bg = storage.abs_path(t.get("background") or "")
+    return {"bg": T._mtime_tag(bg) if bg else None, "title": _title_text(fields.get("title")) or (t.get("hints") or {}).get("title"),
+            "singer": _txt(fields.get("singer")), "template": design.get("template")}
+
+
 def suggest(tid: str, note: str | None, user: str | None) -> dict:
     """Gọi Claude (đồng bộ, thường 15–60 giây), lưu kết quả vào ảnh bìa (không đổi thiết kế, không tăng rev)."""
     cfg = _cfg()
     t = T.get_row(tid)
+    made_for = basis(t)
     note = _txt(note, MAX_NOTE)
     image_b64 = _image_b64(t)
     t0 = time.time()
@@ -344,7 +357,7 @@ def suggest(tid: str, note: str | None, user: str | None) -> dict:
     cost = (u.input_tokens * float(cfg["price_in_per_mtok"]) + u.output_tokens * float(cfg["price_out_per_mtok"])) / 1e6
     entry = {"at": now(), "by": user, "model": getattr(resp, "model", cfg["model"]), "note": note or None,
              "input_tokens": u.input_tokens, "output_tokens": u.output_tokens, "cost_usd": round(cost, 4),
-             "seconds": round(time.time() - t0, 1), "result": result}
+             "seconds": round(time.time() - t0, 1), "result": result, "basis": made_for}
     db = get_db()
     with db.lock:
         cur = T.get_row(tid)
@@ -354,3 +367,52 @@ def suggest(tid: str, note: str | None, user: str | None) -> dict:
         db.update("thumbnails", tid, {"ai": ai})
     log.info("Claude đề xuất ảnh bìa %s: %d+%d token, %.4f USD, %.1f s", tid, u.input_tokens, u.output_tokens, cost, entry["seconds"])
     return {**entry, "calls": ai["calls"], "total_cost_usd": ai["cost_usd"]}
+
+
+# ------------------------------------------------------------------ chạy nền: trang không phải giữ kết nối 15–60 giây
+# POST /suggest-jobs trả ngay {id, status: queued}; trang hỏi GET /suggest-jobs/{id} mỗi giây: queued (đang chờ lượt —
+# tối đa 2 yêu cầu Claude cùng lúc trên máy chủ) → running (Claude đang xem ảnh) → done (kèm kết quả) | error (kèm lý do).
+# Trạng thái chỉ giữ trong bộ nhớ (máy chủ khởi động lại thì trang báo lỗi, bấm đề xuất lại); kết quả đã xong vẫn nằm
+# ở bản ghi ảnh bìa (mục ai.last) như cách cũ.
+
+MAX_PARALLEL = 2
+_POOL = ThreadPoolExecutor(max_workers=MAX_PARALLEL, thread_name_prefix="anhbia-ai")
+_JOBS: dict[str, dict] = {}
+_JOBS_LOCK = threading.Lock()
+
+
+def _job_public(j: dict) -> dict:
+    return {k: j.get(k) for k in ("id", "status", "at", "started_at", "finished_at", "basis", "result", "error")}
+
+
+def start_job(tid: str, note: str | None, user: str | None) -> dict:
+    t = T.get_row(tid)
+    st = status()
+    if not st["configured"]:
+        raise ProviderNotConfigured(st["status"])
+    job = {"id": new_id("ai"), "tid": tid, "status": "queued", "at": now(), "basis": basis(t)}
+    with _JOBS_LOCK:
+        done = [k for k, v in _JOBS.items() if v["status"] in ("done", "error")]
+        for k in done[:-100] if len(_JOBS) > 200 else []:
+            _JOBS.pop(k, None)
+        _JOBS[job["id"]] = job
+
+    def run():
+        job.update(status="running", started_at=now())
+        try:
+            job.update(result=suggest(tid, note, user), status="done")
+        except (ProviderError, BadRequest, NotFound) as e:
+            job.update(error=str(e), status="error")
+        except Exception as e:  # noqa: BLE001
+            log.exception("Claude đề xuất %s lỗi", tid)
+            job.update(error=f"Lỗi máy chủ khi gọi Claude: {type(e).__name__}", status="error")
+        job["finished_at"] = now()
+    _POOL.submit(run)
+    return _job_public(job)
+
+
+def job_status(tid: str, job_id: str) -> dict:
+    j = _JOBS.get(job_id)
+    if not j or j["tid"] != tid:
+        raise NotFound("Không còn thông tin lần đề xuất này (máy chủ vừa khởi động lại?) — bấm đề xuất lại")
+    return _job_public(j)

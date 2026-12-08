@@ -4,11 +4,18 @@ import type { Design } from './design'
 import { TIMESTAMP_ZONE } from './render'
 import type { Box, LayoutInfo, PersonMap, Placed } from './render'
 
+export interface Fix {
+  label: string
+  apply: (d: Design) => Design
+}
 export interface Issue {
   level: 'error' | 'warn' | 'info'
+  /** nói rõ CHỖ nào và cách sửa, vd. "Tên bài chạm ô thời lượng video (góc dưới phải)" */
   text: string
-  /** gợi ý sửa một chạm (vd. sửa dấu theo danh mục) */
-  fix?: { label: string; apply: (d: Design) => Design }
+  /** sửa một chạm (vd. "Dời chữ lên") */
+  fix?: Fix
+  /** cách thứ hai (vd. "Giữ cách viết" khi danh mục gợi ý sửa dấu) */
+  alt?: Fix
 }
 export interface Catalog {
   songs: { title: string; composer?: string }[]
@@ -34,8 +41,13 @@ export function personCover(m: PersonMap, b: Box): number {
 }
 
 const ROLE_LABEL: Record<Placed['role'], string> = {
-  title: 'tên bài', kicker: 'dòng chữ nhỏ', singer: 'tên ca sĩ', credit: 'dòng sáng tác', 'album-label': 'chữ "Album"',
-  subtitle: 'dòng phụ', track: 'danh sách bài', logo: 'logo',
+  title: 'Tên bài', kicker: 'Dòng chữ nhỏ', singer: 'Tên ca sĩ', credit: 'Dòng sáng tác', 'album-label': 'Chữ "Album"',
+  subtitle: 'Dòng phụ', track: 'Danh sách bài', logo: 'Logo',
+}
+/** Tên phần chữ, viết hoa đầu câu ("Tên bài", "Tiêu đề album"…); lower: giữa câu. */
+const roleName = (d: Design, r: Placed['role'], lower = false) => {
+  const n = r === 'title' && d.template === 'album' ? 'Tiêu đề album' : ROLE_LABEL[r]
+  return lower ? n.charAt(0).toLowerCase() + n.slice(1) : n
 }
 
 /** Tìm tên chuẩn trong danh mục khi chỉ khác dấu / hoa thường: "Mua chieu" → "Mưa Chiều". */
@@ -75,24 +87,29 @@ export function runChecks(d: Design, info: LayoutInfo, catalog: Catalog | null, 
   const title = titleText(d.fields.title).trim()
   const pm = person && person.cx !== null ? person : null
   const behind = !!(pm && d.person?.behind)
-  const otherSide = (x: Design): Design => ({ ...x, side: x.side === 'right' ? 'left' : 'right', offset: { x: 0, y: 0 } })
+  const otherLabel = d.side === 'right' ? 'trái' : 'phải'
+  const otherSide = (x: Design): Design => ({ ...x, side: x.side === 'right' ? 'left' : 'right', sideMode: 'manual', offset: { x: 0, y: 0 } })
+  const shift = (dx: number, dy: number) => (x: Design): Design => ({ ...x, offset: { x: Math.round(x.offset.x + dx), y: Math.round(x.offset.y + dy) } })
+  const R = (r: Placed['role'], lower = false) => roleName(d, r, lower)
 
-  if (!title) out.push({ level: 'error', text: 'Chưa có tên bài / tiêu đề' })
+  if (!title) out.push({ level: 'error', text: `Chưa có ${d.template === 'album' ? 'tiêu đề album' : 'tên bài'} — nhập ở mục "Nội dung"` })
 
   // các dòng chữ chồng lên nhau (nét mực thật, kể cả dấu tiếng Việt và nét hoa viết tay)
   const lines = texts.filter((t) => t.role !== 'track')
-  let overlap = false
-  for (let i = 0; i < lines.length && !overlap; i++) for (let j = i + 1; j < lines.length; j++) {
+  let pair: [Placed, Placed] | null = null
+  for (let i = 0; i < lines.length && !pair; i++) for (let j = i + 1; j < lines.length; j++) {
     const a = lines[i].box, b = lines[j].box
     if (inter(a, b) > Math.min(area(a), area(b)) * 0.04) {
-      overlap = true
+      pair = a.y <= b.y ? [lines[i], lines[j]] : [lines[j], lines[i]]
       break
     }
   }
-  if (overlap) out.push({ level: 'warn', text: 'Có hai dòng chữ chồng lên nhau',
-    fix: { label: 'Giãn dòng thêm', apply: (x) => ({ ...x, style: { ...x.style, lineGap: Math.min(3, (x.style.lineGap ?? 1) + 0.6) } }) } })
+  if (pair) out.push({ level: 'warn', text: pair[0].role === pair[1].role
+    ? `Hai dòng ${R(pair[0].role, true)} chồng lên nhau`
+    : `${R(pair[0].role)} chồng lên ${R(pair[1].role, true)}`,
+  fix: { label: 'Giãn dòng thêm', apply: (x) => ({ ...x, style: { ...x.style, lineGap: Math.min(3, (x.style.lineGap ?? 1) + 0.6) } }) } })
   if (info.personCut?.length)
-    out.push({ level: 'warn', text: `Ảnh gốc cắt ngang ca sĩ ở mép ${info.personCut.join(', ')} — đường cắt đang lộ ra: kéo ca sĩ sát mép đó, phóng to, hoặc về chỗ cũ`,
+    out.push({ level: 'warn', text: `Mép ${info.personCut.join(', ')} của ảnh gốc cắt ngang ca sĩ — đường cắt đang lộ ra (kéo ca sĩ sát mép đó hoặc phóng to)`,
       fix: { label: 'Ca sĩ về chỗ cũ', apply: (x) => ({ ...x, person: { ...x.person, x: 0, y: 0, scale: 1 } }) } })
   // dời ca sĩ ra hẳn ngoài khung
   if (person && person.cx === null && d.person?.swap)
@@ -104,12 +121,13 @@ export function runChecks(d: Design, info: LayoutInfo, catalog: Catalog | null, 
   for (const f0 of behind ? [] : info.faces) {
     // khung mặt từ máy chủ khá sát (trán → cằm): nới thêm tóc và hai bên má
     const f = { x: f0.x - f0.w * 0.15, y: f0.y - f0.h * 0.25, w: f0.w * 1.3, h: f0.h * 1.35 }
-    const hit = texts.reduce((a, t) => a + inter(t.box, f), 0)
+    const hits = texts.map((t) => ({ t, a: inter(t.box, f) })).sort((a, b) => b.a - a.a)
+    const hit = hits.reduce((a, h) => a + h.a, 0)
     if (hit > area(f) * 0.08) {
       // mặt ở phía chữ -> đổi bên; chữ bị kéo sang phía ca sĩ -> đưa khối chữ về chỗ chuẩn
       const faceOnTextSide = (f0.x + f0.w / 2 > W / 2) === (d.side === 'right')
-      out.push({ level: 'warn', text: 'Chữ đè lên mặt ca sĩ — đổi bên chữ hoặc kéo khối chữ ra xa',
-        fix: faceOnTextSide || (!d.offset.x && !d.offset.y) ? { label: `Đưa chữ sang ${d.side === 'right' ? 'trái' : 'phải'}`, apply: otherSide }
+      out.push({ level: 'warn', text: `${R(hits[0].t.role)} đè lên mặt ca sĩ`,
+        fix: faceOnTextSide || (!d.offset.x && !d.offset.y) ? { label: `Đưa chữ sang ${otherLabel}`, apply: otherSide }
           : { label: 'Khối chữ về chỗ chuẩn', apply: (x) => ({ ...x, offset: { x: 0, y: 0 } }) } })
       faceHit = true
       break
@@ -119,41 +137,71 @@ export function runChecks(d: Design, info: LayoutInfo, catalog: Catalog | null, 
   if (pm) {
     const worst = texts.map((t) => ({ t, c: personCover(pm, t.box) })).sort((a, b) => b.c - a.c)[0]
     const pc = (v: number) => `${Math.round(v * 100)} %`
+    const toBehind: Fix = { label: 'Đặt chữ sau ca sĩ', apply: (x) => ({ ...x, person: { ...x.person, behind: true } }) }
     if (!behind && worst && worst.c > 0.12 && !faceHit) {
       const sameSide = (pm.cx! > W / 2) === (d.side === 'right')
-      out.push({ level: 'warn', text: `Chữ đè lên người ca sĩ (${pc(worst.c)} ${ROLE_LABEL[worst.t.role]}) — đổi bên chữ, kéo khối chữ ra xa, hoặc đặt chữ sau ca sĩ`,
-        fix: sameSide ? { label: `Đưa chữ sang ${d.side === 'right' ? 'trái' : 'phải'}`, apply: otherSide }
-          : { label: 'Đặt chữ sau ca sĩ', apply: (x) => ({ ...x, person: { ...x.person, behind: true } }) } })
+      out.push({ level: 'warn', text: `${R(worst.t.role)} đè lên người ca sĩ (${pc(worst.c)} chữ bị che)`,
+        fix: sameSide ? { label: `Đưa chữ sang ${otherLabel}`, apply: otherSide } : toBehind,
+        alt: sameSide ? toBehind : undefined })
     } else if (behind && worst && worst.c > 0.3) {
-      out.push({ level: 'warn', text: `Ca sĩ che mất ~${pc(worst.c)} ${ROLE_LABEL[worst.t.role]} — kéo khối chữ ra xa hoặc đặt chữ trước ca sĩ`,
+      out.push({ level: 'warn', text: `Ca sĩ che mất ~${pc(worst.c)} ${R(worst.t.role, true)}`,
         fix: { label: 'Đặt chữ trước ca sĩ', apply: (x) => ({ ...x, person: { ...x.person, behind: false } }) } })
     } else if (behind && (!worst || worst.c < 0.01)) {
       out.push({ level: 'info', text: 'Chữ chưa chạm ca sĩ nên "chữ sau ca sĩ" chưa thấy tác dụng — kéo khối chữ lại gần ca sĩ hoặc tăng cỡ chữ' })
     }
   }
-  // vùng giờ video + sát mép
-  if (texts.some((t) => inter(t.box, TIMESTAMP_ZONE) > 0))
-    out.push({ level: 'warn', text: 'Chữ nằm trong góc dưới phải — YouTube đè thời lượng video lên chỗ này' })
+  // ô thời lượng video (YouTube đè "4:32" lên góc dưới phải)
+  const inTime = texts.filter((t) => inter(t.box, TIMESTAMP_ZONE) > 0)
+  // dời lên vừa đủ để cả khối chữ ra khỏi ô thời lượng
+  const timeDy = inTime.length ? Math.max(...inTime.map((t) => t.box.y + t.box.h)) - TIMESTAMP_ZONE.y + 8 : 0
+  if (inTime.length)
+    out.push({ level: 'warn', text: `${R(inTime[0].role)} chạm ô thời lượng video (góc dưới phải)`,
+      fix: { label: 'Dời chữ lên', apply: shift(0, -timeDy) } })
+  // sát mép / tràn khung: dời khối chữ vào trong vừa đủ
   const m = 16
-  if (texts.some((t) => t.box.x < m || t.box.y < m * 0.5 || t.box.x + t.box.w > W - m || t.box.y + t.box.h > H - m * 0.5))
-    out.push({ level: 'warn', text: 'Chữ sát mép hoặc tràn ra ngoài khung',
-      fix: { label: 'Về vị trí chuẩn', apply: (x) => ({ ...x, offset: { x: 0, y: 0 } }) } })
+  const edge = texts.map((t) => {
+    const b = t.box
+    const l = m - b.x, r = b.x + b.w - (W - m), tp = m * 0.5 - b.y, bt = b.y + b.h - (H - m * 0.5)
+    return { t, l, r, tp, bt }
+  }).filter((e) => e.l > 0 || e.r > 0 || e.tp > 0 || e.bt > 0)
+  if (edge.length) {
+    const e0 = edge[0]
+    const where = e0.l > 0 ? 'trái' : e0.r > 0 ? 'phải' : e0.tp > 0 ? 'trên' : 'dưới'
+    const dx = Math.max(0, ...edge.map((e) => e.l)) - Math.max(0, ...edge.map((e) => e.r))
+    const dy = Math.max(0, ...edge.map((e) => e.tp)) - Math.max(0, ...edge.map((e) => e.bt))
+    const ddx = dx + Math.sign(dx) * 4
+    let ddy = dy + Math.sign(dy) * 4
+    // dời vào xong mà (dòng nào đó) chạm ô thời lượng: dời lên thêm cho ra khỏi ô đó — một lần bấm hết cả hai cảnh báo
+    const after = texts.map((t) => ({ ...t.box, x: t.box.x + ddx, y: t.box.y + ddy })).filter((b) => inter(b, TIMESTAMP_ZONE) > 0)
+    if (after.length && ddy <= 0) ddy -= Math.max(...after.map((b) => b.y + b.h)) - TIMESTAMP_ZONE.y + 8
+    out.push({ level: 'warn', text: `${R(e0.t.role)} sát mép ${where} hoặc tràn ra ngoài khung`,
+      fix: { label: 'Dời chữ vào trong', apply: shift(ddx, ddy) } })
+  }
   const logo = info.placed.find((p) => p.role === 'logo')
-  if (logo && texts.some((t) => inter(t.box, logo.box) > area(logo.box) * 0.02))
-    out.push({ level: 'warn', text: 'Chữ chạm vào logo kênh',
-      fix: { label: `Đưa logo sang ${d.side === 'right' ? 'trái' : 'phải'}`, apply: (x) => ({ ...x, style: { ...x.style, logo: x.side === 'right' ? 'left' : 'right' } }) } })
+  const onLogo = logo ? texts.find((t) => inter(t.box, logo.box) > area(logo.box) * 0.02) : undefined
+  if (logo && onLogo)
+    out.push({ level: 'warn', text: `${R(onLogo.role)} chạm vào logo kênh`,
+      fix: { label: `Đưa logo sang ${otherLabel}`, apply: (x) => ({ ...x, style: { ...x.style, logo: x.side === 'right' ? 'left' : 'right' } }) } })
 
   // đọc được ở cỡ nhỏ: cỡ 168×94 ("Video tiếp theo") — chữ hoa cao ~0,7 cỡ chữ
+  const bigger: Fix | undefined = d.style.textScale < 1.29
+    ? { label: 'Tăng cỡ chữ', apply: (x) => ({ ...x, style: { ...x.style, textScale: Math.min(1.3, Math.round((x.style.textScale + 0.1) * 100) / 100) } }) }
+    : undefined
   if (title && info.titleMin > 0) {
     const px = info.titleMin * 0.7 * (168 / W)
-    if (px < 5.5) out.push({ level: 'warn', text: `Tên bài nhỏ khi xem ở cỡ 168×94 (chữ cao ~${px.toFixed(1)} px) — bớt chữ hoặc tăng cỡ` })
+    if (px < 5.5) out.push({ level: 'warn', text: d.template === 'album'
+      ? `Tiêu đề album nhỏ khi xem ở cỡ 168×94 (chữ cao ~${px.toFixed(1)} px) — bớt chữ hoặc tăng cỡ`
+      : `Tên bài nhỏ khi xem ở cỡ 168×94 (chữ cao ~${px.toFixed(1)} px) — bớt chữ hoặc tăng cỡ`, fix: bigger })
   }
-  if (info.trackSize !== null && info.trackSize < 13)
-    out.push({ level: 'info', text: `Danh sách bài cỡ ${Math.round(info.trackSize)} px — trên điện thoại chỉ đọc được khi phóng to (bình thường với ảnh album dài)` })
+  if (info.trackSize !== null && info.trackSize < 13) {
+    const n = d.fields.tracks.filter((t) => t.trim()).length
+    out.push({ level: 'info', text: `Danh sách bài (${n} bài) cỡ ${Math.round(info.trackSize)} px — khó đọc trên điện thoại, chỉ rõ khi phóng to (bình thường với album dài)`,
+      fix: info.trackCols < 2 && n > 6 ? { label: 'Chia 2 cột', apply: (x) => ({ ...x, fields: { ...x.fields, columns: 2 } }) } : undefined })
+  }
 
   // nền sáng sau chữ
   if (bgLuma !== null && bgLuma > 0.55)
-    out.push({ level: 'warn', text: 'Nền sau chữ khá sáng, chữ ánh bạc khó đọc',
+    out.push({ level: 'warn', text: `Nền sau ${d.template === 'album' ? 'tiêu đề album' : 'tên bài'} khá sáng — chữ ánh bạc khó đọc`,
       fix: { label: 'Làm tối nền sau chữ', apply: (x) => ({ ...x, style: { ...x.style, shade: Math.min(0.8, x.style.shade + 0.25) } }) } })
 
   // tên bài lặp trong danh sách
@@ -162,33 +210,39 @@ export function runChecks(d: Design, info: LayoutInfo, catalog: Catalog | null, 
     d.fields.tracks.forEach((t, i) => {
       const k = plain(t)
       if (!k) return
-      if (seen.has(k)) out.push({ level: 'warn', text: `Tên bài lặp: "${t.toLocaleUpperCase('vi')}" ở số ${trackNo(d, seen.get(k)!)} và ${trackNo(d, i)}`,
+      if (seen.has(k)) out.push({ level: 'warn', text: `Danh sách bài: "${t.toLocaleUpperCase('vi')}" lặp ở số ${trackNo(d, seen.get(k)!)} và ${trackNo(d, i)}`,
         fix: { label: `Bỏ số ${trackNo(d, i)}`, apply: (x) => ({ ...x, fields: { ...x.fields, tracks: x.fields.tracks.filter((_, j) => j !== i) } }) } })
       else seen.set(k, i)
     })
   }
 
-  // chính tả theo danh mục
+  // chính tả theo danh mục (người dùng bấm "Giữ cách viết" thì không nhắc lại tên đó)
   if (catalog) {
+    const ok = new Set((d.spellOk ?? []).map((x) => x.normalize('NFC')))
+    const keep = (name: string): Fix => ({ label: 'Giữ cách viết', apply: (x) => ({ ...x, spellOk: [...(x.spellOk ?? []).filter((y) => y !== name), name].slice(-50) }) })
     const songs = catalog.songs.map((s) => s.title)
     const checkName = (name: string, list: string[], what: string, apply: (x: Design, v: string) => Design) => {
-      if (!name.trim()) return
-      const r = canonical(name, list)
-      if (!r.exact && r.match) out.push({ level: 'warn', text: `${what} "${name}" có thể sai dấu — danh mục ghi "${r.match}"`,
-        fix: { label: `Sửa thành "${r.match}"`, apply: (x) => apply(x, r.match!) } })
+      const n = name.normalize('NFC').trim()
+      if (!n || ok.has(n)) return
+      const r = canonical(n, list)
+      if (!r.exact && r.match) out.push({ level: 'warn', text: `${what} "${n}" khác danh mục ("${r.match}") — có thể sai dấu`,
+        fix: { label: `Sửa thành "${r.match}"`, apply: (x) => apply(x, r.match!) }, alt: keep(n) })
     }
     if (d.template !== 'album') {
-      const r = canonical(title, songs)
-      if (!r.exact && r.match) {
-        const fixed = r.match
-        out.push({ level: 'warn', text: `Tên bài "${title}" có thể sai dấu — danh mục ghi "${fixed}"`,
-          fix: { label: `Sửa thành "${fixed}"`, apply: (x) => ({ ...x, fields: { ...x.fields, title: respell(x.fields.title, fixed) } }) } })
-      } else if (!r.match && title && catalog.songs.length)
-        out.push({ level: 'info', text: `"${title}" chưa có trong danh mục bài hát — kiểm tra lại chính tả` })
+      if (!ok.has(title)) {
+        const r = canonical(title, songs)
+        if (!r.exact && r.match) {
+          const fixed = r.match
+          out.push({ level: 'warn', text: `Tên bài "${title}" khác danh mục ("${fixed}") — có thể sai dấu`,
+            fix: { label: `Sửa thành "${fixed}"`, apply: (x) => ({ ...x, fields: { ...x.fields, title: respell(x.fields.title, fixed) } }) },
+            alt: keep(title) })
+        } else if (!r.match && title && catalog.songs.length)
+          out.push({ level: 'info', text: `Tên bài "${title}" chưa có trong danh mục bài hát — kiểm tra lại chính tả`, fix: keep(title) })
+      }
       checkName(d.fields.singer, catalog.singers, 'Ca sĩ', (x, v) => ({ ...x, fields: { ...x.fields, singer: v } }))
       if (d.template === 'mv-credit') checkName(d.fields.composer, catalog.composers, 'Nhạc sĩ', (x, v) => ({ ...x, fields: { ...x.fields, composer: v } }))
     } else {
-      d.fields.tracks.forEach((t, i) => t.trim() && checkName(t, songs, `Bài số ${trackNo(d, i)}`, (x, v) => ({ ...x, fields: { ...x.fields,
+      d.fields.tracks.forEach((t, i) => t.trim() && checkName(t, songs, `Danh sách bài, số ${trackNo(d, i)}:`, (x, v) => ({ ...x, fields: { ...x.fields,
         tracks: x.fields.tracks.map((y, j) => (j === i ? v : y)) } })))
     }
   }

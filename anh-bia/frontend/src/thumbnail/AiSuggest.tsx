@@ -54,17 +54,49 @@ function personNote(p: AiProposal): string {
   return out.length ? ` · ${out.join(', ')}` : ''
 }
 
+/** Giữ chữ đang có (tên bài, ca sĩ, mẫu…), chỉ lấy bố cục / màu / font của phương án — dùng cho đề xuất của bản trước. */
+export function proposalLayoutOnly(p: AiProposal, cur: Design): Design {
+  const d = proposalToDesign({ ...p, template: cur.template }, cur)
+  return { ...d, fields: cur.fields }
+}
+
+/** Bản đang mở, để biết đề xuất về sau có còn đúng bản này không. */
+export interface Basis {
+  bg: string | null
+  title: string
+  singer: string
+  template: string
+}
+const norm = (s: string | null | undefined) => (s ?? '').normalize('NFC').trim().toLocaleLowerCase('vi')
+/** Lý do đề xuất không còn khớp bản đang mở ('' = khớp / không rõ). */
+export function staleReason(made: Partial<Basis> | null | undefined, now: Basis): string {
+  if (!made) return ''
+  const why: string[] = []
+  if (made.bg && now.bg && made.bg !== now.bg) why.push('ảnh gốc')
+  if ((made.title != null && norm(made.title) !== norm(now.title)) || (made.singer != null && made.singer !== '' && norm(made.singer) !== norm(now.singer))
+    || (made.template && made.template !== now.template)) why.push('nội dung')
+  return why.join(' và ')
+}
+
+type Phase = 'idle' | 'sending' | 'queued' | 'running' | 'done' | 'error'
+const PHASE_TEXT: Record<Phase, string> = {
+  idle: '', sending: 'Đang gửi yêu cầu…', queued: 'Đang chờ lượt (máy chủ đang làm đề xuất khác)…',
+  running: 'Claude đang xem ảnh và soạn 3 phương án…', done: 'Đã có đề xuất', error: 'Đề xuất lỗi',
+}
+
 interface Props {
   rec: ThumbRecord
   design: Design
   /** ảnh nền, logo, khung mặt, ca sĩ đã tách nền, nền mới — như khung chính */
   assets: Assets
   fontsOk: boolean
+  /** bản đang mở (mã ảnh gốc + nội dung) */
+  basis: Basis
   onApply: (d: Design) => void
   onRun: (ai: NonNullable<ThumbRecord['ai']>) => void
 }
 
-export default function AiSuggest({ rec, design, assets, fontsOk, onApply, onRun }: Props) {
+export default function AiSuggest({ rec, design, assets, fontsOk, basis, onApply, onRun }: Props) {
   const bg = assets.bg
   const toast = useToast()
   const [st, setSt] = useState<AiStatus | null>(null)
@@ -72,19 +104,29 @@ export default function AiSuggest({ rec, design, assets, fontsOk, onApply, onRun
   const [keyIn, setKeyIn] = useState('')
   const [keyBusy, setKeyBusy] = useState(false)
   const [note, setNote] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [phase, setPhase] = useState<Phase>('idle')
   const [secs, setSecs] = useState(0)
   const [err, setErr] = useState('')
   const [run, setRun] = useState<AiRun | null>(rec.ai?.last ?? null)
+  /** bản đề xuất được làm cho: lần gửi trong phiên này = bản lúc bấm; đề xuất cũ đã lưu = basis máy chủ ghi */
+  const [made, setMade] = useState<Partial<Basis> | null>((rec.ai?.last?.basis as Partial<Basis>) ?? null)
   const [imgs, setImgs] = useState<string[]>([])
   const [applied, setApplied] = useState<number | null>(null)
-  const before = useRef<Design | null>(null)
   const designRef = useRef(design)
   designRef.current = design
+  const basisRef = useRef(basis)
+  basisRef.current = basis
   const promptEl = useRef<HTMLTextAreaElement>(null)
+  const alive = useRef(true)
+  const busy = phase === 'sending' || phase === 'queued' || phase === 'running'
+  const stale = run ? staleReason(made, basis) : ''
 
   useEffect(() => {
+    alive.current = true
     thumbApi.aiStatus().then(setSt).catch(() => setSt(null))
+    return () => {
+      alive.current = false
+    }
   }, [])
 
   useEffect(() => {
@@ -95,11 +137,11 @@ export default function AiSuggest({ rec, design, assets, fontsOk, onApply, onRun
     return () => window.clearInterval(iv)
   }, [busy])
 
-  // vẽ thử 3 phương án (khung 480×270) trên một canvas ẩn
+  // vẽ thử 3 phương án (khung 480×270) trên một canvas ẩn — đề xuất của bản trước: vẽ đúng cách sẽ áp dụng (giữ chữ)
   useEffect(() => {
     if (!run || !bg || !fontsOk) return
     let dead = false
-    const designs = run.result.proposals.map((p) => proposalToDesign(p, designRef.current))
+    const designs = run.result.proposals.map((p) => (stale ? proposalLayoutOnly(p, designRef.current) : proposalToDesign(p, designRef.current)))
     // mỗi phương án có thể dùng font khác: tải xong mới vẽ
     Promise.all(designs.map((d) => ensureFonts(designFonts(d.style)))).then(() => {
       if (dead) return
@@ -119,33 +161,47 @@ export default function AiSuggest({ rec, design, assets, fontsOk, onApply, onRun
     return () => {
       dead = true
     }
-  }, [run, assets, fontsOk])
+  }, [run, assets, fontsOk, !!stale])
 
   const ask = async () => {
-    setBusy(true)
+    const snap = { ...basisRef.current }
+    setPhase('sending')
     setErr('')
     try {
-      const r = await thumbApi.suggest(rec.id, note.trim() || undefined)
+      let job = await thumbApi.suggestJob(rec.id, note.trim() || undefined)
+      let fails = 0
+      while (alive.current && (job.status === 'queued' || job.status === 'running')) {
+        setPhase(job.status)
+        await new Promise((r) => setTimeout(r, 1000))
+        if (!alive.current) return
+        try {
+          job = await thumbApi.suggestJobStatus(rec.id, job.id)
+          fails = 0
+        } catch (e: any) {
+          if (e?.status === 404 || ++fails >= 5) throw e
+        }
+      }
+      if (!alive.current) return
+      if (job.status === 'error' || !job.result) throw new Error(job.error || 'Claude không trả về kết quả')
+      const r = job.result
       setRun(r)
+      // đề xuất làm cho bản lúc bấm (ảnh / chữ có thể đã đổi trong lúc chờ)
+      setMade(snap)
       setApplied(null)
+      setPhase('done')
       onRun({ last: r, calls: r.calls, cost_usd: r.total_cost_usd })
     } catch (e: any) {
+      if (!alive.current) return
       setErr(e.message)
+      setPhase('error')
       toast(e.message, 'error')
-    } finally {
-      setBusy(false)
     }
   }
   const apply = (i: number) => {
     if (!run) return
-    if (applied === null) before.current = designRef.current
-    onApply(proposalToDesign(run.result.proposals[i], designRef.current))
+    const p = run.result.proposals[i]
+    onApply(stale ? proposalLayoutOnly(p, designRef.current) : proposalToDesign(p, designRef.current))
     setApplied(i)
-  }
-  const undo = () => {
-    if (before.current) onApply(before.current)
-    before.current = null
-    setApplied(null)
   }
   const copyPrompt = async () => {
     const text = run?.result.background_prompt ?? ''
@@ -176,7 +232,7 @@ export default function AiSuggest({ rec, design, assets, fontsOk, onApply, onRun
   const res = run?.result
   return (
     <div className="card ai-card">
-      <h3>✨ Claude đề xuất</h3>
+      <h3>✨ Gợi ý bố cục (Claude)</h3>
       {off ? (
         isAdmin ? (
           <div className="ai-key">
@@ -188,22 +244,31 @@ export default function AiSuggest({ rec, design, assets, fontsOk, onApply, onRun
           </div>
         ) : <p className="muted small">{st!.status}. Nhờ quản trị nhập khóa Claude API là dùng được.</p>
       ) : (
-        <p className="muted small">Claude xem ảnh nền và tên bài, đưa 3 phương án chữ đúng phong cách kênh. Bấm một phương án để dùng, rồi sửa tiếp như thường.</p>
+        <p className="muted small">Claude chỉ chạy khi bấm nút. Trong lúc chờ (15–60 giây) vẫn sửa ảnh bìa bình thường; xong sẽ có 3 phương án, bấm "Dùng phương án này" để áp dụng (Ctrl+Z để hoàn tác).</p>
       )}
       <textarea className="ai-note" rows={2} maxLength={500} value={note} disabled={busy || off}
         onChange={(e) => setNote(e.target.value)}
         placeholder="Ghi chú cho Claude (không bắt buộc): vd. muốn tông ấm, có nêu tên nhạc sĩ, đây là liên khúc…" />
       <div className="row">
         <button className="primary" disabled={busy || off || !bg} onClick={ask}>
-          {busy ? `Claude đang xem ảnh… ${secs} giây` : run ? 'Đề xuất lại' : '✨ Đề xuất bố cục'}
+          {busy ? `Đang đề xuất… ${secs} giây` : run ? 'Gợi ý bố cục lại' : '✨ Gợi ý bố cục'}
         </button>
-        {applied !== null && <button className="ghost small" onClick={undo} title="Bỏ phương án vừa chọn, về thiết kế trước đó">↶ Về thiết kế trước</button>}
       </div>
-      {busy && <p className="muted small">Thường mất 15–60 giây.</p>}
-      {err && !busy && <p className="error small">{err}</p>}
+      {phase !== 'idle' && phase !== 'done' && (
+        <p className={`small ai-phase ${phase}`} role="status" aria-live="polite">
+          {phase === 'error' ? `⛔ ${PHASE_TEXT.error}: ${err}` : `⏳ ${PHASE_TEXT[phase]}`}
+          {phase === 'error' && !off && <button className="small" onClick={ask}>Thử lại</button>}
+        </p>
+      )}
 
       {res && (
         <>
+          {stale && (
+            <div className="ai-stale small" role="note">
+              ⚠ Đề xuất này làm cho <b>bản trước</b> ({stale} đã đổi sau khi gửi). Bấm dùng sẽ chỉ lấy bố cục, màu, font — giữ nguyên chữ đang có.
+              <button className="small" disabled={busy || off} onClick={ask}>Gợi ý cho bản hiện tại</button>
+            </div>
+          )}
           {res.image_notes && <p className="small ai-notes">{res.image_notes}</p>}
           <ul className="ai-props">
             {res.proposals.map((p, i) => (
@@ -215,7 +280,7 @@ export default function AiSuggest({ rec, design, assets, fontsOk, onApply, onRun
                   <b>{i === 0 ? '★ ' : ''}{p.label}</b>
                   <div className="muted small">{TEMPLATE_LABELS[p.template]} · {THEMES[p.theme].label} · chữ bên {p.side === 'right' ? 'phải' : 'trái'}{personNote(p)}</div>
                   {p.why && <div className="small">{p.why}</div>}
-                  <button className="small" disabled={applied === i} onClick={() => apply(i)}>{applied === i ? '✓ Đang dùng' : 'Dùng phương án này'}</button>
+                  <button className="small" onClick={() => apply(i)}>{applied === i ? '✓ Đã dùng — dùng lại' : stale ? 'Dùng bố cục này' : 'Dùng phương án này'}</button>
                 </div>
               </li>
             ))}

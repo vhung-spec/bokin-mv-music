@@ -58,6 +58,42 @@ async def yt_thumb(request: Request, videoId: str):
     return {"items": [{"default": {"url": "mock"}}]}
 
 
+# kênh của token giả lập; video "OTHERCHAN01" thuộc kênh khác; "PRIVATE0001" không đọc được (riêng tư)
+MOCK_CHANNEL = {"id": "UCmockNhacTrinh", "title": "Nhạc Trịnh Tân Thời (giả lập)"}
+
+
+@app.get("/youtube/v3/channels")
+async def yt_channels(request: Request, mine: str = ""):
+    _yt_auth(request)
+    if STATE.get("yt_scope") == "upload":  # token chỉ có youtube.upload: YouTube trả 403
+        raise HTTPException(403, "insufficientPermissions")
+    return {"items": [{"id": MOCK_CHANNEL["id"], "snippet": {"title": MOCK_CHANNEL["title"],
+                                                            "thumbnails": {"default": {"url": "/mock/kenh.jpg"}}}}]}
+
+
+@app.get("/youtube/v3/videos")
+async def yt_videos(request: Request, id: str = ""):
+    _yt_auth(request)
+    if STATE.get("yt_scope") == "upload":
+        raise HTTPException(403, "insufficientPermissions")
+    if id.startswith("PRIVATE"):
+        return {"items": []}
+    other = id.startswith("OTHERCHAN")
+    return {"items": [{"id": id, "snippet": {
+        "title": f"Video giả lập {id}", "channelId": "UCkhac" if other else MOCK_CHANNEL["id"],
+        "channelTitle": "Kênh khác" if other else MOCK_CHANNEL["title"],
+        "thumbnails": {"medium": {"url": f"/mock/{id}.jpg"}}}, "status": {"privacyStatus": "public"}}]}
+
+
+@app.get("/oembed")
+async def yt_oembed(url: str = ""):
+    vid = url.rsplit("v=", 1)[-1]
+    if vid.startswith("PRIVATE"):
+        raise HTTPException(401, "private")
+    return {"title": f"Video giả lập {vid}", "author_name": "Kênh khác" if vid.startswith("OTHERCHAN") else MOCK_CHANNEL["title"],
+            "thumbnail_url": f"/mock/{vid}.jpg"}
+
+
 # ------------------------------------------------------------------ Claude API (giả lập) — "Claude đề xuất" ảnh bìa
 # STATE["anthropic_mode"]: ok (mặc định) | refusal | max_tokens | rate_limit | bad_json | empty
 

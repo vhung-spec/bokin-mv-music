@@ -1,6 +1,6 @@
 # Báo cáo hệ thống: App "Ảnh bìa" (tạo thumbnail YouTube cho kênh Nhạc Trịnh Tân Thời)
 
-> Phiên bản 1.0.4 · 08/12/2026 · Mã nguồn: `github.com/vhung-spec/bokin-mv-music`, nhánh `claude/epic-bohr-tjjdh4`,
+> Phiên bản 1.1.0 · 08/12/2026 (đã làm hai đợt theo bản rà soát — xem **mục 13**) · Mã nguồn: `github.com/vhung-spec/bokin-mv-music`, nhánh `claude/epic-bohr-tjjdh4`,
 > thư mục `anh-bia/`. Báo cáo này viết để gửi một trợ lý AI khác (ChatGPT) rà soát và đề xuất tối ưu.
 
 ---
@@ -49,7 +49,7 @@ Trả lời bằng tiếng Việt, dạng bảng + giải thích ngắn.
 | AI | **✨ Claude đề xuất**: gửi ảnh nền thu nhỏ + khung mặt + lưới vùng ca sĩ + tên bài + danh mục → 3 phương án bố cục (mỗi phương án vẽ thử ngay), nhận xét ảnh nền, prompt tiếng Anh để tạo lại ảnh nền; ~0,03–0,06 USD / lần, có ghi chi phí |
 | Xuất | JPG 1920×1080 (hoặc 1280×720) ≤ 2 MB, tự hạ chất lượng; mỗi lần xuất là một phiên bản (v1, v2…); "Xuất 3 tông màu" cho thử A/B; đặt làm thumbnail YouTube qua API (nếu cấu hình OAuth) |
 | Cộng tác | Tự lưu (debounce 800 ms, tuần tự), số phiên bản `rev` chống ghi đè (409 khi người khác vừa sửa), khôi phục thay đổi chưa lưu khi mất phiên; nhân bản ảnh bìa |
-| Quản lý | Danh sách ảnh bìa (chưa có ô tìm kiếm); **thùng rác** 30 ngày (lấy lại / xóa hẳn / tự dọn); tài khoản + nhật ký thao tác; phiên đăng nhập lưu máy chủ (đăng xuất mọi máy); logo kênh, danh mục tên bài |
+| Quản lý | Danh sách ảnh bìa có **tìm không dấu** theo tên bài / ca sĩ, người sửa cuối; **Mẫu của kênh** (quản trị); **thùng rác** 30 ngày (lấy lại / xóa hẳn / tự dọn); tài khoản + nhật ký thao tác; phiên đăng nhập lưu máy chủ (đăng xuất mọi máy); logo kênh, danh mục tên bài |
 
 ## 3. Kiến trúc
 
@@ -127,7 +127,12 @@ Vite 5, TypeScript 5.6, @fontsource (font OFL).
 - Ảnh bìa `/thumbnails`: `GET ""` (danh sách + số trong thùng rác), `POST ""` (tạo từ tệp), `GET/PUT/DELETE /{id}`
   (PUT kèm `base_rev`, 409 nếu cũ), `POST /{id}/background`, `POST /{id}/export` (nhận JPG đã vẽ + thiết kế),
   `GET /{id}/versions/{n}/download`, `POST /{id}/duplicate`, `POST /{id}/youtube`, `POST /{id}/cutout`,
-  `POST|DELETE /{id}/backdrop`, `POST /{id}/suggest` (Claude).
+  `POST|DELETE /{id}/backdrop`, `POST /{id}/suggest` (Claude, chờ kết quả), `POST /{id}/suggest-jobs` +
+  `GET /{id}/suggest-jobs/{job}` (Claude chạy nền, hỏi trạng thái), `GET /{id}/versions/{n}` (phiên bản + thiết kế đã
+  xuất), `POST /{id}/youtube/preview` (kênh / video / ảnh trước khi đặt), `POST /{id}/fork` (lưu bản nháp thành ảnh
+  bìa riêng khi xung đột; 412 `{need}` nếu cần gửi kèm tệp ảnh đang xem).
+- Mẫu của kênh: `GET|POST /thumbnails/templates`, `PATCH|DELETE /thumbnails/templates/{id}` (quản trị); `POST ""` nhận
+  `template_id`.
 - Thùng rác: `GET|DELETE /thumbnails/trash`, `POST /{id}/restore`, `DELETE /{id}/purge`.
 - Cấu hình chung: `GET|PUT /thumbnails/catalog`, `GET /thumbnails/brand`, `POST|DELETE /thumbnails/brand/logo`,
   `GET /thumbnails/{youtube,ai,segment}-status`, `PUT /thumbnails/ai-key`.
@@ -163,7 +168,7 @@ Mảng (versions, youtube…) lưu JSON trong một cột; mọi thay đổi = �
 | Claude đề xuất | 15–60 s, 0,03–0,06 USD / lần |
 | Xuất JPG 1920×1080 | vài trăm ms ở máy văn phòng (chưa đo chính thức) |
 | App Windows | bộ cài 75 MB, bản portable 107 MB (gồm onnxruntime, OpenCV; model 171 MB tải lần đầu) |
-| Vẽ lại khi kéo chữ | mỗi thay đổi thiết kế vẽ lại toàn bộ canvas trong `requestAnimationFrame` + chạy kiểm tra (chưa đo FPS) |
+| Vẽ lại khi kéo chữ | trong lúc kéo chỉ vẽ lại khung chính; kiểm tra + 2 ảnh xem trước chạy khi nhả chuột. Số đo trước / sau ở mục 13 |
 
 ## 9. Kiểm thử và phát hành
 
@@ -175,6 +180,10 @@ Mảng (versions, youtube…) lưu JSON trong một cột; mọi thay đổi = �
 - Chưa có kiểm thử đơn vị cho engine giao diện (render / checks) và chưa có kiểm thử so ảnh (visual regression).
 
 ## 10. Hạn chế đã biết / câu hỏi mở
+
+> Cập nhật 1.1.0: đã xử lý **hoàn tác / làm lại** (1), **độ trễ kéo** (2), **thanh bên dài + ô font bị che** (5), **hai người
+> cùng sửa** — nay giữ bản nháp và cho lưu thành bản riêng (6), **mẫu do quản trị tạo** (12, chưa có khóa bố cục / làm hàng
+> loạt), **kiểm thử đơn vị** cho lịch sử / tự lưu / cảnh báo (14, chưa có so ảnh). Chi tiết ở mục 13. Phần còn lại giữ nguyên.
 
 1. **ThumbEditor.tsx 796 dòng**: một component giữ quá nhiều trạng thái (thiết kế, lưu, xung đột, tách nền, chế độ kéo,
    xuất…); khó bảo trì. Chưa có **hoàn tác / làm lại (Ctrl+Z)** trong trình sửa (chỉ có "về thiết kế trước" sau khi áp
@@ -224,3 +233,53 @@ Mảng (versions, youtube…) lưu JSON trong một cột; mọi thay đổi = �
 | 10_trinh_sua_1366.jpg | Trình sửa ở màn hình 1366×768 |
 | 11_tai_khoan.jpg | Trang tài khoản + nhật ký |
 | 12_ket_qua_xuat.jpg | Một ảnh bìa đã xuất |
+
+## 13. Đã làm theo bản rà soát (đợt 1 + 2, phiên bản 1.1.0)
+
+### Đợt 1
+
+| Việc | Đã làm | Tệp chính |
+|---|---|---|
+| Bố cục gọn | Thanh trên: ← Danh sách, tên, **Đã lưu / Đang lưu… / Chưa lưu được** (+ Thử lại), ↶ ↷, **Phiên bản & đăng ▾**, nút chính **Xuất JPG**. Ảnh ~2/3 trái (giữ xem trước 168×94 có ô giờ giả + điện thoại); phải 3 mục **Nội dung / Chữ & bố cục / Ảnh & ca sĩ**, mỗi mục cuộn riêng, chuyển mục không mất gì (giữ mounted, chỉ `hidden`). Bộ chữ xem trước bằng chính tên bài; sửa từng từ, giãn dòng, trang trí nằm trong **Tùy chỉnh thêm**. Danh sách font đặt `position: fixed` theo cửa sổ, tự mở lên khi gần đáy, đi theo khi cuộn, dùng được bàn phím (↑ ↓ Home End PgUp PgDn Enter Esc). 1366×768: thấy tên bài, ca sĩ, ảnh, Xuất JPG không cuộn trang | `ThumbEditor.tsx`, `PersonCard.tsx`, `PublishPanel.tsx`, `FontPicker.tsx`, `thumb.css` |
+| Màu thật | Mặc định không phủ gì; **Xem vùng đã tách** hiện nhãn "lớp này không có trong ảnh xuất" + **Xem ảnh thật**; lớp trợ giúp là phần tử DOM riêng, không bao giờ vào JPG | `ThumbEditor.tsx`, `PersonCard.tsx` |
+| Hoàn tác / làm lại | `History<T>`: nhóm `drag:<n>` gộp cả lần kéo; gõ / thanh trượt gộp trong 1,2 s; đổi bộ chữ, nút sửa cảnh báo, dùng gợi ý AI = 1 bước; việc mới sau hoàn tác xóa nhánh làm lại; 100 bước / ảnh bìa, nhớ 20 ảnh bìa gần nhất; lịch sử bỏ khi thiết kế trên máy chủ khác bản cuối của lịch sử. Ctrl+Z / Ctrl+Y ở cửa sổ, **trong ô nhập để trình duyệt tự hoàn tác** (không phá bộ gõ tiếng Việt). Đổi ảnh gốc / nền tải lên (không khôi phục đúng tệp được) → báo rõ và bắt đầu lịch sử mới | `engine/history.ts` |
+| Xuất chính xác | Lúc bấm: chép thiết kế + tài nguyên, vẽ JPG ngay (chờ font, ảnh, logo, mặt nạ), **giữ chỗ trong hàng ghi** (`Saver.serial`) — các thay đổi trước lúc bấm lưu trước, sau lúc bấm lưu sau; cùng một thiết kế vào JPG và vào bản ghi phiên bản. Mỗi lần bấm một `export_key`; máy chủ gặp lại khóa thì trả đúng phiên bản cũ (kiểm **trước** `base_rev`) → bấm đúp, mạng đứt rồi gửi lại không ra phiên bản trùng; tự gửi lại khi lỗi mạng / 502–504. Giữ 2 cỡ và giới hạn 2 MB. **Xuất 3 tông màu**, **Đặt làm ảnh bìa YouTube** tách khỏi nút Xuất | `engine/saver.ts`, `ThumbEditor.tsx`, `thumbnails.py add_version` |
+| YouTube | Hộp xác nhận: **Kiểm tra** → kênh đã cấp quyền (`channels?mine=true`, không được thì theo `channel_name` trong cấu hình), tên + kênh của video (`videos`, không được thì oEmbed), ảnh bìa hiện tại → ảnh phiên bản sẽ đặt. Video kênh khác: chặn. Không xác nhận được: phải tick "tôi đã kiểm tra". Quyền kiểm ở máy chủ như cũ (người duyệt 403) | `youtube.py`, `routes.py /youtube/preview`, `PublishPanel.tsx` |
+
+### Đợt 2
+
+| Việc | Đã làm | Tệp chính |
+|---|---|---|
+| Cảnh báo có chỗ + cách sửa | Nêu dòng nào (Tên bài, Tên ca sĩ, Dòng chữ nhỏ, Sáng tác…) và chỗ nào: *"Tên bài chạm ô thời lượng video (góc dưới phải)"* → **Dời chữ lên** (dời vừa đủ); *sát mép* → **Dời chữ vào trong** (tính cả ô thời lượng sau khi dời — một lần bấm hết cả hai); đè mặt / người → đổi bên hoặc **Đặt chữ sau ca sĩ** (nút phụ). Sai dấu → **Sửa thành "…"** hoặc **Giữ cách viết** (lưu `spellOk`, không nhắc lại). Album: *Tiêu đề album nhỏ* tách riêng khỏi *Danh sách bài … khó đọc* (thông tin, nút **Chia 2 cột**) | `engine/checks.ts` |
+| Mẫu của kênh | Quản trị lưu mẫu từ thiết kế đang mở; máy chủ lọc theo danh sách trắng (`clean_preset`): loại mẫu, bên chữ (auto/trái/phải), tông, font, cỡ, giãn dòng, trang trí, logo, chữ cố định (MV OFFICIAL, "Sáng tác:"…), hiệu ứng ca sĩ — **không** giữ tên bài, danh sách bài, ca sĩ, nhạc sĩ, ảnh, mặt nạ. Lúc tạo ảnh bìa chép mẫu vào cột `preset` → đổi / xóa mẫu hay đổi mặc định chỉ ảnh hưởng ảnh bìa tạo sau. Ảnh bìa cũ (không có `preset`) giữ mặc định cũ | `thumbnails.py`, `routes.py /templates`, `ThumbList.tsx`, `design.ts applyPreset` |
+| Tìm kiếm | Ô **Tìm theo tên bài hoặc ca sĩ**, bỏ dấu cả đ/Đ, mọi từ phải có; thẻ hiện tên bài – ca sĩ, **người sửa cuối** (`updated_by`, dữ liệu cũ để trống — không lấy người tạo), lúc sửa, số phiên bản; mới sửa trước | `ThumbList.tsx matches`, `thumbnails.py list_items` |
+| Hai người cùng sửa | Giữ `base_rev` + 409. Khi 409: ngừng tự lưu, **giữ bản nháp trên màn hình** (và trong `sessionStorage`), dải báo ai lưu, lúc nào. **Lưu phần tôi sửa thành bản riêng** = `POST /{id}/fork` với đúng JSON đang xem + tag `?v=` của ảnh gốc / mặt nạ / nền đang xem; máy chủ thấy tệp đã đổi thì trả 412 `{need}` và trình duyệt gửi kèm chính các ảnh đang hiển thị. **Mở bản mới nhất** hỏi lại rồi mới bỏ nháp | `ThumbEditor.tsx`, `thumbnails.py fork` |
+| AI | Claude chỉ chạy khi bấm; chạy nền (`suggest-jobs`, tối đa 2 việc song song), giao diện hỏi trạng thái mỗi giây: *Đang gửi… / Đang chờ lượt… / Claude đang xem ảnh…*; vẫn sửa bình thường. Kết quả ghi `basis` (tag ảnh gốc, tên bài, ca sĩ, loại mẫu lúc gửi); khác bản hiện tại → *"làm cho bản trước (ảnh gốc / nội dung đã đổi)"*, không bao giờ tự áp; bấm dùng chỉ lấy bố cục / màu / font, giữ chữ đang có. Mặt nạ tách nền về muộn của ảnh gốc cũ bị bỏ (so URL ảnh nền) | `ai.py`, `AiSuggest.tsx`, `ThumbEditor.tsx` |
+| Độ trễ kéo | Đo trước bằng `tools`-style Playwright (khung hình rAF + PerformanceObserver longtask) rồi tách `performance.measure` cho `render`, `checks`, `previews`, `personMap`. Thắt cổ chai: album — dò cỡ chữ danh sách bài tạo hàng trăm `FabricText` chỉ để đo mỗi khung hình. Sửa: nhớ kết quả đo (xóa khi font nạp xong), trong lúc kéo chỉ vẽ khung chính (kiểm tra + 2 ảnh xem trước chạy khi nhả chuột), `personMap` nhớ theo mặt nạ / ảnh / phóng-dời ảnh / vị trí-cỡ-lật ca sĩ | `engine/render.ts`, `ThumbEditor.tsx` |
+
+### Độ trễ kéo: số đo
+
+Máy đo: máy ảo Linux, Intel Xeon 2,1 GHz, 4 lõi; Chromium 158 không giao diện (Playwright); cửa sổ 1366×768; kéo khối chữ
+60 bước × 16 ms (`perf.cjs`, chạy được trên cả bản cũ và bản mới). "Tác vụ dài" = tổng thời gian các tác vụ > 50 ms trong lúc
+kéo (càng gần 0 càng mượt).
+
+| Ca | Bản cũ: khung hình p95 / tác vụ dài | Bản mới: khung hình p95 / tác vụ dài | Bản mới: vẽ mỗi lần (p50 / p95) |
+|---|---|---|---|
+| Thường (máy chủ không tách nền) | 33 ms / 51 ms | 33 ms / **0 ms** | 15 / 21 ms |
+| Có mặt nạ ca sĩ | 33 ms / 0–53 ms | 33 ms / **0 ms** | 18 / 27 ms |
+| Album 16 bài | 67–83 ms / **3 172–3 649 ms** | 33 ms / **0–58 ms** | 20–22 / 33 ms (trước: 56 / 65 ms) |
+| Thường, **máy chủ đang tách nền trên cùng máy** | — | 33–50 ms / 620–800 ms | vẽ chậm lại vì ONNX dùng hết lõi CPU |
+| như trên, `[segment] threads = -1` (nửa số lõi) | — | 33 ms / 180 ms | tách nền 2,0 → 2,7 s |
+
+Bản Windows (app và trình duyệt cùng máy) từ nay tạo cấu hình với `threads = -1`. Máy đã cài trước: thêm dòng đó vào mục
+`[segment]` của `config.toml`. Kiểm tra (`runChecks`) chỉ 1–3 ms nên không phải thắt cổ chai.
+
+### Kiểm thử
+
+- `pytest`: 92 đạt (thêm `tests/test_quy_trinh.py`: khóa xuất chống trùng, người sửa cuối, mẫu của kênh, lưu bản riêng
+  có / không gửi kèm tệp, xem trước YouTube + chặn người duyệt, AI chạy nền, mở thiết kế cũ, chưa đăng nhập 401, số luồng).
+- `npm run test:unit` (mới, chạy trong CI): 18 ca — lịch sử hoàn tác, tự lưu / xuất trong lúc lưu / 409 / mất mạng / gửi
+  lại, tìm không dấu, AI về muộn, cảnh báo có chỗ + nút sửa, mẫu.
+- Nghiệm thu Playwright `tools/nghiem_thu.js` (viết lại cho giao diện mới): 81 mục trên bản nhiều người (đăng nhập) và
+  bản một máy (tắt đăng nhập, như AnhBia.exe), Claude + YouTube giả lập. Thời gian **tự động** từ lúc chọn ảnh tới khi có
+  JPG: ~2 giây (máy làm hết, không có thời gian đọc / nghĩ của người) — **chưa đo với nhân viên thật**.

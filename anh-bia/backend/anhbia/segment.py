@@ -65,7 +65,8 @@ DEFAULTS: dict[str, Any] = {
     "models_dir": "",         # trống = data_dir/models; tương đối = so với thư mục anh-bia/
     "download": True,         # cho phép tự tải model khi chưa có
     "base_url": BASE_URL,
-    "threads": 0,             # số luồng CPU cho model (0 = để onnxruntime tự chọn)
+    "threads": 0,             # số luồng CPU cho model (0 = để onnxruntime tự chọn; -1 = nửa số lõi, chừa CPU cho
+                              # trình duyệt khi app và trình duyệt chạy cùng một máy — bản Windows)
     "idle_unload": 600,       # giây rảnh trước khi nhả model khỏi RAM
 }
 SIZE = (1024, 1024)           # cỡ ảnh vào của cả ISNet và BiRefNet
@@ -178,6 +179,12 @@ def ensure_model(name: str, c: dict | None = None, progress=None) -> Path:
     return dst
 
 
+def threads(c: dict) -> int:
+    """Số luồng cho onnxruntime: 0 = tự chọn (mọi lõi), -1 = nửa số lõi (tối thiểu 1)."""
+    n = int(c.get("threads") or 0)
+    return max(1, (os.cpu_count() or 2) // 2) if n < 0 else n
+
+
 def _session(name: str, c: dict):
     s = _SESSION.get(name)
     if s is None:
@@ -185,8 +192,9 @@ def _session(name: str, c: dict):
         path = ensure_model(name, c)
         so = ort.SessionOptions()
         so.enable_cpu_mem_arena = False  # BiRefNet: RAM đỉnh 12 GB -> 6,5 GB; ISNet ~0,9 GB
-        if int(c.get("threads") or 0) > 0:
-            so.intra_op_num_threads = int(c["threads"])
+        n = threads(c)
+        if n > 0:
+            so.intra_op_num_threads = n
         s = ort.InferenceSession(str(path), so, providers=["CPUExecutionProvider"])
         _SESSION.clear()  # đổi model: nhả model cũ
         _SESSION[name] = s

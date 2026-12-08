@@ -65,7 +65,8 @@ def test_create_get_list(client):
     assert items[0]["id"] == tid  # mới nhất trước
     it = items[0]
     assert it == {"id": tid, "name": NAME, "background_url": bg["url"], "latest_url": None,
-                  "versions": 0, "updated_at": t["updated_at"], "created_by": t["created_by"]}
+                  "versions": 0, "updated_at": t["updated_at"], "created_by": t["created_by"],
+                  "title": NAME, "singer": "", "updated_by": None}
 
 
 def test_hints(client):

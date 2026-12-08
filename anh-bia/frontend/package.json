@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b",
+    "test:unit": "esbuild tests/unit.test.ts --bundle --platform=node --format=esm --loader:.css=empty --loader:.woff=empty --loader:.woff2=empty --loader:.png=empty --loader:.jpg=empty --loader:.svg=empty --log-level=warning --outfile=tests/.out/unit.test.mjs && node --test tests/.out/unit.test.mjs"
   },
   "dependencies": {
     "@fontsource/alex-brush": "5.3.1",

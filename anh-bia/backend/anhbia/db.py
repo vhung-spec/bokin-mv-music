@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 JSON_COLS = {
-    "thumbnails": {"faces", "design", "hints", "versions", "youtube", "ai", "cutout", "backdrop"},
+    "thumbnails": {"faces", "design", "hints", "versions", "youtube", "ai", "cutout", "backdrop", "preset"},
     "users": set(),
     "audit": {"detail"},
 }
@@ -58,7 +58,10 @@ CREATE INDEX IF NOT EXISTS ix_sessions_user ON sessions(user_id);
 """
 # cột thêm sau bản đầu: CSDL cũ được bổ sung khi mở (ALTER TABLE ... ADD COLUMN)
 ADDED_COLUMNS = {"thumbnails": [("cutout", "TEXT NOT NULL DEFAULT '{}'"), ("backdrop", "TEXT"), ("deleted_at", "TEXT"),
-                                ("deleted_by", "TEXT")]}
+                                ("deleted_by", "TEXT"),
+                                # người sửa cuối (bản cũ: trống, KHÔNG lấy người tạo); mẫu của kênh lúc tạo (ảnh bìa chưa
+                                # có thiết kế thì trình sửa dựng thiết kế đầu tiên theo mẫu này)
+                                ("updated_by", "TEXT"), ("preset", "TEXT")]}
 
 
 def now() -> str:

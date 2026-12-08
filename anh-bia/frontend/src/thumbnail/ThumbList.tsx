@@ -1,10 +1,19 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { UserMenu, useAuth } from '../auth'
 import { Modal, timeAgo, useToast } from '../util'
-import { DEFAULT_LOGO } from './engine/brand'
+import { DEFAULT_LOGO, THEMES } from './engine/brand'
 import type { Catalog } from './engine/checks'
+import { TEMPLATE_LABELS, plain } from './engine/design'
 import { thumbApi } from './thumbApi'
-import type { ThumbSummary, TrashItem } from './thumbApi'
+import type { ChannelTemplate, ThumbSummary, TrashItem } from './thumbApi'
+
+/** Tìm không dấu, không phân biệt hoa thường (cả đ / Đ): "mua chieu" thấy "Mưa Chiều"; mọi từ gõ vào đều phải có. */
+export function matches(t: Pick<ThumbSummary, 'name' | 'title' | 'singer'>, q: string): boolean {
+  const words = plain(q).split(' ').filter(Boolean)
+  if (!words.length) return true
+  const hay = ` ${plain(`${t.name} ${t.title ?? ''} ${t.singer ?? ''}`)} `
+  return words.every((w) => hay.includes(w))
+}
 
 /** Ảnh nền từ clipboard / kéo thả / chọn tệp → tạo ảnh bìa mới → mở trình sửa. */
 export default function ThumbList() {
@@ -17,9 +26,14 @@ export default function ThumbList() {
   const [singer, setSinger] = useState('')
   const [composer, setComposer] = useState('')
   const [catalog, setCatalog] = useState<Catalog | null>(null)
-  const [modal, setModal] = useState<'' | 'logo' | 'catalog' | 'trash'>('')
+  const [modal, setModal] = useState<'' | 'logo' | 'catalog' | 'trash' | 'templates'>('')
   const [trash, setTrash] = useState({ n: 0, days: 30 })
+  const [q, setQ] = useState('')
+  const [tpls, setTpls] = useState<{ templates: ChannelTemplate[]; default: string | null }>({ templates: [], default: null })
+  /** mẫu chọn khi tạo: '' = theo mẫu mặc định của kênh (máy chủ tự chọn), 'builtin' = mẫu chuẩn, còn lại = mã mẫu */
+  const [tpl, setTpl] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
+  const loadTpls = () => thumbApi.templates().then(setTpls).catch(() => {})
 
   const load = () => thumbApi.list().then((r) => {
     setItems(r.items)
@@ -27,15 +41,17 @@ export default function ThumbList() {
   }).catch((e) => toast(e.message, 'error'))
   useEffect(() => {
     load()
+    loadTpls()
     thumbApi.catalog().then(setCatalog).catch(() => setCatalog(null))
   }, [])
+  const shown = useMemo(() => (items ?? []).filter((t) => matches(t, q)), [items, q])
 
   const create = async (f: File) => {
     if (!auth.canEdit) return
     if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return toast('Chỉ nhận ảnh JPG, PNG hoặc WebP', 'error')
     setBusy(true)
     try {
-      const r = await thumbApi.create(f, { name: name.trim(), singer: singer.trim(), composer: composer.trim() })
+      const r = await thumbApi.create(f, { name: name.trim(), singer: singer.trim(), composer: composer.trim(), template_id: tpl || undefined })
       window.location.hash = `#/sua/${r.id}`
     } catch (e: any) {
       toast(e.message, 'error')
@@ -57,7 +73,7 @@ export default function ThumbList() {
     }
     window.addEventListener('paste', onPaste)
     return () => window.removeEventListener('paste', onPaste)
-  }, [name, singer, composer, auth.canEdit])
+  }, [name, singer, composer, tpl, auth.canEdit])
 
   const remove = async (t: ThumbSummary) => {
     const keep = trash.days > 0 ? ` (lấy lại được trong Thùng rác ${trash.days} ngày)` : ' (xóa hẳn, không lấy lại được)'
@@ -77,6 +93,7 @@ export default function ThumbList() {
         <a className="brand" href="#/"><span className="logo">▣</span> Ảnh bìa YouTube</a>
         <span className="grow" />
         {trash.n > 0 && <button className="ghost" onClick={() => setModal('trash')} title="Ảnh bìa đã xóa, lấy lại được">🗑 Thùng rác ({trash.n})</button>}
+        {auth.isAdmin && <button className="ghost" onClick={() => setModal('templates')}>Mẫu của kênh</button>}
         {auth.isAdmin && <button className="ghost" onClick={() => setModal('logo')}>Logo kênh</button>}
         {auth.isAdmin && <button className="ghost" onClick={() => setModal('catalog')}>Danh mục tên bài</button>}
         <UserMenu />
@@ -112,6 +129,18 @@ export default function ThumbList() {
               <datalist id="tl-composers">{catalog?.composers.map((x) => <option key={x} value={x} />)}</datalist>
             </div>
             <div className="row">
+              <label className="inline">Mẫu
+                <select value={tpl} onChange={(e) => setTpl(e.target.value)} aria-label="Mẫu của kênh">
+                  {tpls.default
+                    ? <option value="">{tpls.templates.find((x) => x.id === tpls.default)?.name} (mặc định)</option>
+                    : <option value="">Mẫu chuẩn (mặc định)</option>}
+                  {tpls.default && <option value="builtin">Mẫu chuẩn của app</option>}
+                  {tpls.templates.filter((x) => x.id !== tpls.default).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </select>
+              </label>
+              <span className="muted small">Mẫu chỉ đặt sẵn phong cách (font, màu, bên chữ…); tên bài, ca sĩ, ảnh lấy từ ô trên và ảnh bạn chọn.</span>
+            </div>
+            <div className="row">
               <button className="primary big" disabled={busy} onClick={() => fileRef.current?.click()}>{busy ? 'Đang tải ảnh…' : 'Chọn ảnh nền…'}</button>
               <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => e.target.files?.[0] && create(e.target.files[0])} />
             </div>
@@ -122,19 +151,26 @@ export default function ThumbList() {
           </section>
         )}
         <section>
-          <h2>Ảnh bìa đã làm</h2>
+          <div className="list-head">
+            <h2>Ảnh bìa đã làm</h2>
+            <input type="search" className="list-search" value={q} onChange={(e) => setQ(e.target.value)}
+              placeholder="Tìm theo tên bài hoặc ca sĩ" aria-label="Tìm theo tên bài hoặc ca sĩ" />
+            {q && items && <span className="muted small">{shown.length}/{items.length} ảnh bìa</span>}
+          </div>
           {items === null && <p className="muted">Đang tải…</p>}
           {items?.length === 0 && <p className="muted">Chưa có ảnh bìa nào.</p>}
+          {!!items?.length && !shown.length && <p className="muted">Không thấy ảnh bìa nào khớp "{q}".</p>}
           <div className="thumb-grid">
-            {items?.map((t) => (
+            {shown.map((t) => (
               <div key={t.id} className="thumb-card">
                 <a href={`#/sua/${t.id}`}>
                   <img src={t.latest_url || t.background_url} alt="" loading="lazy" />
                 </a>
                 <div className="tc-body">
                   <a href={`#/sua/${t.id}`}><b>{t.name}</b></a>
+                  {(t.title || t.singer) && <span className="small tc-song">{[t.title && t.title !== t.name ? t.title : '', t.singer].filter(Boolean).join(' – ')}</span>}
                   <span className="muted small">
-                    {t.versions ? `${t.versions} phiên bản` : 'chưa xuất'} · {timeAgo(t.updated_at)}{t.created_by ? ` · ${t.created_by}` : ''}
+                    {t.versions ? `${t.versions} phiên bản đã xuất` : 'chưa xuất'} · sửa {timeAgo(t.updated_at)}{t.updated_by ? ` · ${t.updated_by}` : ''}
                   </span>
                 </div>
                 {auth.canEdit && <button className="ghost small tc-del" title="Xóa" onClick={() => remove(t)}>✕</button>}
@@ -146,6 +182,7 @@ export default function ThumbList() {
       {modal === 'logo' && <LogoModal onClose={() => setModal('')} />}
       {modal === 'catalog' && <CatalogModal onClose={() => setModal('')} />}
       {modal === 'trash' && <TrashModal onClose={() => setModal('')} onChange={load} />}
+      {modal === 'templates' && <TemplatesModal data={tpls} onChange={setTpls} onClose={() => setModal('')} />}
     </div>
   )
 }
@@ -296,6 +333,60 @@ function TrashModal({ onClose, onChange }: { onClose: () => void; onChange: () =
             && act('all', () => thumbApi.emptyTrash(), 'Đã dọn sạch thùng rác')}>Dọn sạch thùng rác</button>
         </div>
       )}
+    </Modal>
+  )
+}
+
+/** (quản trị) Mẫu của kênh: đặt mặc định, đổi tên, xóa. Thêm mẫu: trong trình sửa, "Chữ & bố cục" → "Tùy chỉnh thêm" →
+ *  "Lưu làm mẫu của kênh…". Đổi mẫu chỉ ảnh hưởng ảnh bìa tạo SAU đó (mẫu được chép vào ảnh bìa lúc tạo). */
+function TemplatesModal({ data, onChange, onClose }: {
+  data: { templates: ChannelTemplate[]; default: string | null }
+  onChange: (d: { templates: ChannelTemplate[]; default: string | null }) => void
+  onClose: () => void
+}) {
+  const toast = useToast()
+  const [busy, setBusy] = useState('')
+  const act = async (key: string, fn: () => Promise<{ templates: ChannelTemplate[]; default: string | null }>) => {
+    setBusy(key)
+    try {
+      onChange(await fn())
+    } catch (e: any) {
+      toast(e.message, 'error')
+    } finally {
+      setBusy('')
+    }
+  }
+  return (
+    <Modal title="Mẫu của kênh" onClose={onClose} wide>
+      <p className="muted small">
+        Mẫu giữ phong cách (loại mẫu, bên chữ, tông màu, font, cỡ chữ, giãn dòng, trang trí, vị trí logo, hiệu ứng ca sĩ), không giữ tên bài,
+        ca sĩ, nhạc sĩ, danh sách bài hay ảnh. Thêm mẫu: mở một ảnh bìa đã chỉnh đẹp → <b>Chữ & bố cục</b> → <b>Tùy chỉnh thêm</b> →
+        <b> Lưu làm mẫu của kênh…</b>. Đổi mẫu mặc định chỉ áp dụng cho ảnh bìa tạo sau đó.
+      </p>
+      {!data.templates.length && <p className="muted">Chưa có mẫu nào — ảnh bìa mới dùng mẫu chuẩn của app.</p>}
+      <ul className="tpl-list">
+        {data.templates.map((t) => (
+          <li key={t.id}>
+            <div className="grow">
+              <b>{t.name}</b> {data.default === t.id && <span className="tag green">mặc định</span>}
+              <div className="muted small">
+                {t.preset.template ? TEMPLATE_LABELS[t.preset.template] : 'giữ loại mẫu'} · chữ {t.preset.side === 'left' ? 'bên trái' : t.preset.side === 'right' ? 'bên phải' : 'tự động'}
+                {' · '}{t.preset.theme && t.preset.theme !== 'auto' ? THEMES[t.preset.theme].label : 'tông theo ảnh'}
+                {t.preset.style?.serif ? ` · ${t.preset.style.serif} + ${t.preset.style.script}` : ''} · tạo {timeAgo(t.created_at)}{t.created_by ? ` bởi ${t.created_by}` : ''}
+              </div>
+            </div>
+            {data.default === t.id
+              ? <button className="ghost small" disabled={!!busy} onClick={() => act(t.id, () => thumbApi.patchTemplate(t.id, { default: false }))}>Bỏ mặc định</button>
+              : <button className="small" disabled={!!busy} onClick={() => act(t.id, () => thumbApi.patchTemplate(t.id, { default: true }))}>Đặt mặc định</button>}
+            <button className="ghost small" disabled={!!busy} onClick={() => {
+              const n = window.prompt('Tên mới', t.name)
+              if (n?.trim()) act(t.id, () => thumbApi.patchTemplate(t.id, { name: n.trim() }))
+            }}>Đổi tên</button>
+            <button className="ghost small" disabled={!!busy} onClick={() => window.confirm(`Xóa mẫu "${t.name}"? Ảnh bìa đã tạo từ mẫu này không đổi.`)
+              && act(t.id, () => thumbApi.removeTemplate(t.id))}>Xóa</button>
+          </li>
+        ))}
+      </ul>
     </Modal>
   )
 }
