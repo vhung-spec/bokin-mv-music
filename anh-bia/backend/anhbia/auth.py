@@ -6,7 +6,8 @@ Vai trò:
 - reviewer (Người duyệt): chỉ xem và tải bản xuất
 
 Phiên đăng nhập là cookie ký HMAC (không lưu phía máy chủ, khóa ký ở data_dir/secret.key), hết hạn sau 30 ngày.
-Chữ ký gắn với mật khẩu hiện tại: đặt lại mật khẩu là mọi phiên cũ của tài khoản đó hết hiệu lực.
+Mỗi phiên còn được lưu ở bảng sessions: đăng xuất thu hồi phiên đó; đổi mật khẩu, khóa tài khoản, hoặc quản trị bấm
+"Đăng xuất mọi máy" thu hồi mọi phiên của tài khoản.
 Lần đầu chưa có tài khoản nào: màn hình đăng nhập cho tạo tài khoản quản trị.
 Mọi yêu cầu thay đổi dữ liệu thành công đều ghi vào nhật ký (ai, lúc nào, làm gì).
 [auth] enabled = false: không cần đăng nhập, ai cũng làm được mọi việc (máy một người dùng, test).
@@ -90,31 +91,79 @@ def _secret() -> bytes:
     return k
 
 
-def _sign(uid: str, exp: str, pw_hash: str) -> str:
-    return hmac.new(_secret(), f"{uid}|{exp}|{pw_hash[-24:]}".encode(), hashlib.sha256).hexdigest()
+def _sign(uid: str, sid: str, exp: str) -> str:
+    return hmac.new(_secret(), f"{uid}|{sid}|{exp}".encode(), hashlib.sha256).hexdigest()
 
 
-def make_token(user_id: str) -> str:
-    u = get_db().get("users", user_id) or {}
-    exp = str(int(time.time()) + TTL)
-    sig = _sign(user_id, exp, u.get("password_hash") or "")
-    return base64.urlsafe_b64encode(f"{user_id}|{exp}|{sig}".encode()).decode()
+def make_token(user_id: str, request: Request | None = None) -> str:
+    """Tạo phiên mới (lưu ở bảng sessions: đăng xuất / đổi mật khẩu / khóa tài khoản là thu hồi được ngay)."""
+    db = get_db()
+    exp = int(time.time()) + TTL
+    db.execute("DELETE FROM sessions WHERE expires_at < ?", (int(time.time()),))
+    sid = secrets.token_hex(16)
+    ua = (request.headers.get("user-agent", "") if request else "")[:200]
+    ip = (request.client.host if request and request.client else "") or ""
+    db.insert("sessions", {"id": sid, "user_id": user_id, "created_at": now(), "expires_at": exp, "last_seen": now(),
+                           "user_agent": ua, "ip": ip})
+    sig = _sign(user_id, sid, str(exp))
+    return base64.urlsafe_b64encode(f"{user_id}|{sid}|{exp}|{sig}".encode()).decode()
 
 
-def read_token(token: str | None) -> dict | None:
+def _parse(token: str | None) -> tuple[str, str, str, str] | None:
     if not token:
         return None
     try:
-        uid, exp, sig = base64.urlsafe_b64decode(token.encode()).decode().split("|")
+        uid, sid, exp, sig = base64.urlsafe_b64decode(token.encode()).decode().split("|")
         if int(exp) < time.time():
             return None
     except (ValueError, UnicodeError, TypeError):
         return None
-    u = get_db().get("users", uid)
+    if not hmac.compare_digest(_sign(uid, sid, exp).encode(), sig.encode()):
+        return None
+    return uid, sid, exp, sig
+
+
+def read_token(token: str | None) -> dict | None:
+    p = _parse(token)
+    if not p:
+        return None
+    uid, sid, _, _ = p
+    db = get_db()
+    s = db.get("sessions", sid)
+    if not s or s["user_id"] != uid or s["expires_at"] < time.time():
+        return None
+    u = db.get("users", uid)
     if not u or not u["active"]:
         return None
-    good = _sign(uid, exp, u.get("password_hash") or "")
-    return u if hmac.compare_digest(good.encode(), sig.encode()) else None
+    if not s.get("last_seen") or s["last_seen"] < _ago(300):  # ghi "lần cuối dùng" tối đa 5 phút một lần
+        db.update("sessions", sid, {"last_seen": now()})
+    return u
+
+
+def _ago(seconds: int) -> str:
+    from datetime import datetime, timedelta, timezone
+    return (datetime.now(timezone.utc) - timedelta(seconds=seconds)).isoformat(timespec="milliseconds")
+
+
+def revoke_token(token: str | None) -> None:
+    """Đăng xuất: xóa phiên của cookie này (máy khác vẫn đăng nhập)."""
+    p = _parse(token)
+    if p:
+        get_db().execute("DELETE FROM sessions WHERE id=?", (p[1],))
+
+
+def revoke_user(uid: str) -> int:
+    """Đăng xuất tài khoản khỏi mọi máy. Trả số phiên đã thu hồi."""
+    db = get_db()
+    n = int(db.execute("SELECT COUNT(*) FROM sessions WHERE user_id=?", (uid,))[0][0])
+    db.execute("DELETE FROM sessions WHERE user_id=?", (uid,))
+    return n
+
+
+def session_counts() -> dict[str, int]:
+    rows = get_db().execute("SELECT user_id, COUNT(*) FROM sessions WHERE expires_at >= ? GROUP BY user_id",
+                            (int(time.time()),))
+    return {r[0]: int(r[1]) for r in rows}
 
 
 def public_user(u: dict | None) -> dict | None:
@@ -163,6 +212,8 @@ def update_user(uid: str, patch: dict) -> dict:
     u = get_db().update("users", uid, vals)
     if not u:
         raise KeyError(uid)
+    if "password_hash" in vals or vals.get("active") == 0:  # đổi mật khẩu / khóa: đăng xuất khỏi mọi máy
+        revoke_user(uid)
     return u
 
 
@@ -196,6 +247,8 @@ ADMIN_ONLY = (re.compile(r"^/api/users(/|$)"), re.compile(r"^/api/audit$"))
 
 # Mục thứ ba (nếu có) = chỉ áp dụng cho phương thức đó; mẫu đầu tiên khớp thắng.
 ACTIONS = [
+    (r"^/api/thumbnails/[^/]+/restore$", "Khôi phục ảnh bìa từ thùng rác"),
+    (r"^/api/thumbnails/[^/]+/purge$", "Xóa hẳn ảnh bìa"), (r"^/api/thumbnails/trash$", "Xóa hẳn mọi ảnh bìa trong thùng rác", "DELETE"),
     (r"^/api/thumbnails/[^/]+/suggest$", "Claude đề xuất ảnh bìa"),
     (r"^/api/thumbnails/[^/]+/export$", "Xuất ảnh bìa"), (r"^/api/thumbnails/[^/]+/youtube$", "Đặt ảnh bìa YouTube"),
     (r"^/api/thumbnails/ai-key$", "Đổi khóa Claude API"),

@@ -50,9 +50,15 @@ CREATE TABLE IF NOT EXISTS audit (
   method TEXT, path TEXT, thumbnail_id TEXT, status INTEGER, detail TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_audit_at ON audit(at);
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TEXT NOT NULL, expires_at INTEGER NOT NULL,
+  last_seen TEXT, user_agent TEXT, ip TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_sessions_user ON sessions(user_id);
 """
 # cột thêm sau bản đầu: CSDL cũ được bổ sung khi mở (ALTER TABLE ... ADD COLUMN)
-ADDED_COLUMNS = {"thumbnails": [("cutout", "TEXT NOT NULL DEFAULT '{}'"), ("backdrop", "TEXT")]}
+ADDED_COLUMNS = {"thumbnails": [("cutout", "TEXT NOT NULL DEFAULT '{}'"), ("backdrop", "TEXT"), ("deleted_at", "TEXT"),
+                                ("deleted_by", "TEXT")]}
 
 
 def now() -> str:

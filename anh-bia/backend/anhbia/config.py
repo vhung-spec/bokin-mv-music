@@ -19,6 +19,8 @@ APP_ROOT = Path(os.environ.get("ANHBIA_ROOT") or Path(__file__).resolve().parent
 DEFAULTS: dict[str, Any] = {
     "server": {"host": "0.0.0.0", "port": 8010, "data_dir": "data"},
     "auth": {"enabled": True},
+    # Thùng rác: ảnh bìa bị xóa giữ lại `days` ngày (khôi phục được), sau đó tự xóa hẳn cả tệp. 0 = xóa hẳn ngay.
+    "trash": {"days": 30},
     # "Claude đề xuất" (ai.py). Đơn giá chỉ để ghi chi phí ước tính.
     "claude": {"model": "claude-opus-5-5", "api_key_env": "ANTHROPIC_API_KEY", "base_url": "https://api.anthropic.com",
                "effort": "medium", "timeout": 180, "max_tokens": 16000, "price_in_per_mtok": 4.0,

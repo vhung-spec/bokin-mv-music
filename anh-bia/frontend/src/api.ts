@@ -26,6 +26,8 @@ export async function req<T>(method: string, url: string, body?: unknown, form?:
 }
 
 export interface User {
+  /** số phiên đăng nhập còn hiệu lực (chỉ có ở danh sách tài khoản) */
+  sessions?: number
   id: string
   username: string
   display_name: string
@@ -55,6 +57,7 @@ export const api = {
   users: () => req<User[]>('GET', '/api/users'),
   createUser: (body: object) => req<User>('POST', '/api/users', body),
   patchUser: (uid: string, body: object) => req<User>('PATCH', `/api/users/${uid}`, body),
+  logoutAll: (uid: string) => req<{ revoked: number }>('POST', `/api/users/${uid}/logout-all`),
   audit: (limit = 200) => req<AuditRow[] | { items: AuditRow[] }>('GET', `/api/audit?limit=${limit}`)
     .then((r) => (Array.isArray(r) ? r : r.items)),
 }

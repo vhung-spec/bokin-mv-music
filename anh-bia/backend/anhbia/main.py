@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
-from . import auth, routes, segment, storage
+from . import auth, routes, segment, storage, thumbnails
 from .config import APP_ROOT, get_settings
 from .db import get_db
 from .errors import BadRequest, Conflict, NotFound, ProviderError
@@ -27,8 +27,10 @@ async def lifespan(app: FastAPI):
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     get_db()  # mở CSDL = tạo bảng thumbnails, users, audit nếu chưa có
     segment.start(requeue=True)  # luồng tách nền ca sĩ; chạy lại các ảnh đang chờ khi máy chủ tắt
+    thumbnails.start_purger()  # thùng rác: xóa hẳn ảnh bìa quá [trash] days ngày
     log.info("Ảnh bìa sẵn sàng. Dữ liệu: %s", get_settings().data_dir)
     yield
+    thumbnails.stop_purger()
 
 
 class LoginIn(BaseModel):
@@ -56,7 +58,7 @@ class UserPatch(BaseModel):
 def _session_response(u: dict, request: Request, body: dict | None = None) -> JSONResponse:
     resp = JSONResponse(body if body is not None else {"user": auth.public_user(u)})
     https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").lower() == "https"
-    resp.set_cookie(auth.COOKIE, auth.make_token(u["id"]), max_age=auth.TTL, httponly=True, samesite="lax", secure=https)
+    resp.set_cookie(auth.COOKIE, auth.make_token(u["id"], request), max_age=auth.TTL, httponly=True, samesite="lax", secure=https)
     return resp
 
 
@@ -132,14 +134,28 @@ def create_app() -> FastAPI:
         return _session_response(u, request)
 
     @app.post("/api/auth/logout")
-    def auth_logout():
+    def auth_logout(request: Request):
+        auth.revoke_token(request.cookies.get(auth.COOKIE))
         resp = JSONResponse({"ok": True})
         resp.delete_cookie(auth.COOKIE)
         return resp
 
     @app.get("/api/users")
     def users_list():
-        return [auth.public_user(u) for u in get_db().all("users", order="created_at")]
+        n = auth.session_counts()
+        return [{**auth.public_user(u), "sessions": n.get(u["id"], 0)} for u in get_db().all("users", order="created_at")]
+
+    @app.post("/api/users/{uid}/logout-all")
+    def users_logout_all(uid: str, request: Request):
+        """Đăng xuất tài khoản khỏi mọi máy (vd. quên đăng xuất ở máy dùng chung). Tự làm với mình thì cấp phiên mới."""
+        u = get_db().get("users", uid)
+        if not u:
+            raise HTTPException(404, "Không có tài khoản này")
+        n = auth.revoke_user(uid)
+        me = auth.current_user(request)
+        if me and me["id"] == uid:
+            return _session_response(u, request, {"revoked": n})
+        return {"revoked": n}
 
     @app.post("/api/users")
     def users_create(body: UserIn):

@@ -63,6 +63,8 @@ cho nhân viên.
    ![Ghép ca sĩ lên nền mới](anh/ghep_nen_moi.jpg)
 8. **Chỉnh nhẹ** (nếu cần):
    - kéo trên ảnh để **dời khối chữ**; chọn **🖼 Dời ảnh nền** + kéo thanh **Phóng ảnh nền** để chọn phần ảnh;
+   - dùng **bàn phím** cũng được: bấm vào ảnh, rồi **phím mũi tên** dời 10 điểm ảnh (giữ **Shift**: 60), **T** / **B**
+     chuyển giữa dời chữ / dời nền, **Home** đưa khối chữ về chỗ chuẩn;
    - **Tinh chỉnh**: cỡ chữ, độ sáng chữ, làm tối nền sau chữ, ngôi sao / nét lượn / gạch hai bên, vị trí logo, đổi font
      trong bộ font đã duyệt. **Về mặc định** để làm lại.
 9. Xem **bản nhỏ** dưới ảnh (cỡ điện thoại và cỡ cột "Video tiếp theo", có ô giờ `4:32` giả như YouTube) và khung
@@ -96,7 +98,12 @@ không ghi đè bản của họ: bấm **Tải lại** để xem bản mới r�
   phân giải thấp.
 - **Danh mục tên bài** (trang chủ app): mỗi dòng `Tên bài | Nhạc sĩ`, danh sách ca sĩ, nhạc sĩ. App dùng để gợi ý khi gõ,
   cảnh báo sai dấu, và gửi cho Claude để viết đúng tên.
-- **Tài khoản**: thêm / khóa tài khoản, đặt lại mật khẩu; **Nhật ký thao tác** cho biết ai xuất, ai dùng Claude, lúc nào.
+- **Tài khoản**: thêm / khóa tài khoản, đặt lại mật khẩu; cột **Đang đăng nhập** cho biết tài khoản đang mở app ở mấy máy /
+  trình duyệt, nút **Đăng xuất mọi máy** khi ai đó quên đăng xuất ở máy dùng chung (đặt lại mật khẩu hoặc khóa tài khoản
+  cũng đăng xuất khỏi mọi máy). **Nhật ký thao tác** cho biết ai xuất, ai dùng Claude, ai xóa / lấy lại ảnh bìa, lúc nào.
+- **Thùng rác**: ảnh bìa bị xóa nằm trong **🗑 Thùng rác** (trang chủ) 30 ngày rồi tự xóa hẳn cả tệp. Ai làm ảnh bìa cũng
+  **Lấy lại** được; chỉ quản trị **Xóa hẳn** ngay hoặc **Dọn sạch thùng rác**. Đổi số ngày ở `[trash] days` của
+  `config.toml` (0 = xóa là mất luôn).
 - **Tách nền ca sĩ**: bật sẵn. Lần đầu dùng máy chủ tự tải model (~171 MB); máy chủ không ra được Internet thì tải
   trước (xem [`../README.md`](../README.md)). Đổi model / tắt ở mục `[segment]` của `config.toml`.
 - **Bật Claude đề xuất**: mở thẻ **✨ Claude đề xuất** trong trình sửa → dán khóa Claude API (`sk-ant-...`) → **Lưu khóa**;

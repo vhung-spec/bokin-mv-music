@@ -119,8 +119,23 @@ const file = (f: Blob, name: string, extra: Record<string, string> = {}) => {
   return fd
 }
 
+export interface TrashItem {
+  id: string
+  name: string
+  background_url: string
+  latest_url: string | null
+  versions: number
+  deleted_at: string
+  deleted_by?: string | null
+  purge_at: string
+}
+
 export const thumbApi = {
-  list: () => req<{ items: ThumbSummary[] }>('GET', B),
+  list: () => req<{ items: ThumbSummary[]; trash: number; trash_days: number }>('GET', B),
+  trash: () => req<{ items: TrashItem[]; days: number }>('GET', `${B}/trash`),
+  restore: (id: string) => req<ThumbRecord>('POST', `${B}/${id}/restore`),
+  purge: (id: string) => req<{ ok: boolean }>('DELETE', `${B}/${id}/purge`),
+  emptyTrash: () => req<{ purged: number }>('DELETE', `${B}/trash`),
   create: (f: File, info: { name?: string; singer?: string; composer?: string } = {}) =>
     req<ThumbRecord>('POST', B, undefined, file(f, f.name || 'anh-nen.png',
       Object.fromEntries(Object.entries(info).filter(([, v]) => v)) as Record<string, string>)),

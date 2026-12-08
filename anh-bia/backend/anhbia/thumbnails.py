@@ -22,6 +22,7 @@ import shutil
 import tempfile
 import threading
 import unicodedata
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
@@ -29,6 +30,7 @@ from urllib.parse import parse_qs, urlparse
 from PIL import Image, ImageOps
 
 from . import segment, storage
+from .config import get_settings
 from .db import get_db, new_id, now
 from .errors import BadRequest, Conflict, NotFound
 
@@ -544,9 +546,121 @@ def duplicate(tid: str, name: str | None, user: str | None) -> dict:
     return row
 
 
-def delete(tid: str) -> None:
+def delete(tid: str, user: str | None = None) -> None:
+    """Chuyển vào thùng rác (khôi phục được trong [trash] days ngày); days = 0 thì xóa hẳn ngay."""
     get_row(tid)
-    get_db().update("thumbnails", tid, {"deleted": 1, "updated_at": now()})
+    get_db().update("thumbnails", tid, {"deleted": 1, "deleted_at": now(), "deleted_by": user})
+    if trash_days() <= 0:
+        purge(tid)
+
+
+# =================================================================== thùng rác
+
+def trash_days() -> int:
+    try:
+        return max(0, int(get_settings().get("trash", "days", default=30)))
+    except (TypeError, ValueError):
+        return 30
+
+
+def _deleted_at(t: dict) -> datetime:
+    raw = t.get("deleted_at") or t.get("updated_at")  # bản cũ chưa ghi deleted_at: lúc xóa = lần sửa cuối
+    try:
+        d = datetime.fromisoformat(raw)
+        return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        return datetime.now(timezone.utc)
+
+
+def _trashed(tid: str) -> dict:
+    t = get_db().get("thumbnails", tid)
+    if not t or not t.get("deleted"):
+        raise NotFound("Không có ảnh bìa này trong thùng rác")
+    return t
+
+
+def trash_count() -> int:
+    return int(get_db().execute("SELECT COUNT(*) FROM thumbnails WHERE deleted=1")[0][0])
+
+
+def list_trash() -> list[dict]:
+    days = trash_days()
+    out = []
+    for t in get_db().all("thumbnails", "deleted=1"):
+        at = _deleted_at(t)
+        vs = t.get("versions") or []
+        out.append({"id": t["id"], "name": t["name"], "background_url": _bg_url(t),
+                    "latest_url": storage.media_url(vs[-1]["path"]) if vs else None, "versions": len(vs),
+                    "deleted_at": at.isoformat(timespec="seconds"), "deleted_by": t.get("deleted_by"),
+                    "purge_at": (at + timedelta(days=days)).isoformat(timespec="seconds")})
+    return sorted(out, key=lambda x: x["deleted_at"], reverse=True)
+
+
+def restore(tid: str) -> dict:
+    _trashed(tid)
+    get_db().update("thumbnails", tid, {"deleted": 0, "deleted_at": None, "deleted_by": None, "updated_at": now()})
+    row = get_row(tid)
+    c = row.get("cutout") or {}
+    if c.get("status") in ("pending", "running"):  # đang tách nền lúc bị xóa: xếp lại
+        try:
+            segment.schedule(tid, keep=True)
+        except Exception:  # noqa: BLE001
+            log.exception("Không xếp lại được việc tách nền cho %s", tid)
+    return get_row(tid)
+
+
+def purge(tid: str) -> None:
+    """Xóa hẳn: dòng CSDL + cả thư mục ảnh (nền, mặt nạ, bản xuất). Không khôi phục được."""
+    _trashed(tid)
+    d = thumbs_dir(tid)
+    get_db().execute("DELETE FROM thumbnails WHERE id=? AND deleted=1", (tid,))
+    shutil.rmtree(d, ignore_errors=True)
+    log.info("Đã xóa hẳn ảnh bìa %s", tid)
+
+
+def purge_expired(all_items: bool = False) -> int:
+    """Xóa hẳn ảnh bìa nằm thùng rác quá [trash] days ngày (all_items: dọn sạch thùng rác). Trả số ảnh bìa đã xóa."""
+    limit = datetime.now(timezone.utc) - timedelta(days=trash_days())
+    n = 0
+    for t in get_db().all("thumbnails", "deleted=1"):
+        if all_items or _deleted_at(t) <= limit:
+            try:
+                purge(t["id"])
+                n += 1
+            except NotFound:
+                pass
+    # thư mục ảnh không còn dòng CSDL nào (xóa dở lần trước)
+    root = storage.data_dir() / "thumbnails"
+    if root.is_dir():
+        ids = {r[0] for r in get_db().execute("SELECT id FROM thumbnails")}
+        for d in root.iterdir():
+            if d.is_dir() and d.name.startswith("thb_") and d.name not in ids:
+                shutil.rmtree(d, ignore_errors=True)
+    return n
+
+
+_PURGE_STOP = threading.Event()
+
+
+def start_purger(every: float = 6 * 3600) -> None:
+    """Luồng nền: dọn thùng rác lúc khởi động và mỗi 6 giờ."""
+    _PURGE_STOP.clear()
+
+    def loop():
+        while True:
+            try:
+                n = purge_expired()
+                if n:
+                    log.info("Dọn thùng rác: xóa hẳn %d ảnh bìa quá %d ngày", n, trash_days())
+            except Exception:  # noqa: BLE001
+                log.exception("Dọn thùng rác lỗi")
+            if _PURGE_STOP.wait(every):
+                return
+    threading.Thread(target=loop, name="anhbia-trash", daemon=True).start()
+
+
+def stop_purger() -> None:
+    _PURGE_STOP.set()
 
 
 # =================================================================== đặt ảnh bìa cho video YouTube có sẵn

@@ -77,7 +77,12 @@ cd backend && ../.venv/bin/python -m uvicorn anhbia.main:app --host 0.0.0.0 --po
 ```
 
 Dữ liệu (SQLite, ảnh nền, mặt nạ tách nền, bản xuất, logo, danh mục, model tách nền) nằm ở `anh-bia/data/` (đổi bằng `[server] data_dir` hoặc biến
-`ANHBIA_DATA_DIR`). Sao lưu = chép thư mục này.
+`ANHBIA_DATA_DIR`). Sao lưu = chép thư mục này. Ảnh bìa bị xóa nằm **Thùng rác** `[trash] days` ngày (mặc định 30; lấy lại
+được), sau đó máy chủ tự xóa hẳn cả tệp (kiểm mỗi 6 giờ).
+
+Đăng nhập: phiên lưu ở máy chủ (bảng `sessions`), cookie ký HMAC, hạn 30 ngày. Đăng xuất thu hồi phiên ngay; đặt lại mật
+khẩu, khóa tài khoản hoặc **Đăng xuất mọi máy** (trang Tài khoản) thu hồi mọi phiên của tài khoản. Nâng cấp từ bản trước
+khi có bảng này: mọi người đăng nhập lại một lần.
 
 ## Claude đề xuất
 

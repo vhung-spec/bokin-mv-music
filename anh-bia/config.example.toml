@@ -11,9 +11,13 @@ data_dir = "data"            # SQLite + ảnh nền + bản xuất; tương đ�
 # Chỉ đặt false khi app chạy trên máy một người dùng.
 enabled = true
 
+[trash]
+# Ảnh bìa bị xóa nằm trong Thùng rác bấy nhiêu ngày (lấy lại được), sau đó tự xóa hẳn cả tệp. 0 = xóa là mất luôn.
+days = 30
+
 [claude]
 # "✨ Claude đề xuất": Claude xem ảnh nền + tên bài rồi đưa 3 phương án bố cục chữ đúng phong cách kênh.
-# Khóa Claude API đặt trong biến môi trường ANTHROPIC_API_KEY (lấy ở console.anthropic.com → API Keys).
+# Khóa Claude API: biến môi trường ANTHROPIC_API_KEY, hoặc quản trị dán khóa trong thẻ ✨ Claude đề xuất của app.
 model = "claude-opus-5-5"
 api_key_env = "ANTHROPIC_API_KEY"
 effort = "medium"             # low = nhanh, rẻ hơn | medium | high = kỹ hơn, chậm hơn

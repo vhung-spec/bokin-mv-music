@@ -2,7 +2,7 @@
 
 Mọi route đi qua middleware đăng nhập (auth.py): người duyệt chỉ xem; danh mục chữ và logo kênh chỉ quản trị sửa.
 
-- GET    /api/thumbnails                        danh sách (mới sửa trước)
+- GET    /api/thumbnails                        {items (mới sửa trước), trash: số ảnh bìa trong thùng rác, trash_days}
 - POST   /api/thumbnails                        multipart: file, name?, singer?, composer?          -> bản ghi
                                                (name / singer / composer thành gợi ý chữ "hints")
 - GET    /api/thumbnails/catalog                {songs: [{title, composer}], singers: [], composers: []}
@@ -18,7 +18,11 @@ Mọi route đi qua middleware đăng nhập (auth.py): người duyệt chỉ x
 - PUT    /api/thumbnails/{id}                   JSON {name?, design?, hints?, base_rev?}             -> bản ghi
                                                (409 nếu base_rev cũ; hints {title?, singer?, composer?} gộp vào gợi ý
                                                có sẵn, chuỗi rỗng = xóa; chỉ đổi hints thì không tăng rev)
-- DELETE /api/thumbnails/{id}                   xóa mềm
+- DELETE /api/thumbnails/{id}                   chuyển vào thùng rác (giữ [trash] days ngày, rồi tự xóa hẳn)
+- GET    /api/thumbnails/trash                  {items: [{id, name, background_url, deleted_at, deleted_by, purge_at}], days}
+- POST   /api/thumbnails/{id}/restore           lấy lại từ thùng rác                                 -> bản ghi
+- DELETE /api/thumbnails/{id}/purge             (quản trị) xóa hẳn một ảnh bìa trong thùng rác
+- DELETE /api/thumbnails/trash                  (quản trị) dọn sạch thùng rác
 - POST   /api/thumbnails/{id}/background        multipart: file, base_rev? (409 nếu cũ)              -> bản ghi
 - POST   /api/thumbnails/{id}/export            multipart: file (JPG trình duyệt xuất, ≤ 2 MB), design? (chuỗi JSON),
                                                base_rev? (409 nếu cũ), keep_design? ("1": chỉ lưu design vào phiên bản,
@@ -75,7 +79,32 @@ def _read_background(f: UploadFile) -> bytes:
 
 @router.get("")
 def list_thumbnails():
-    return {"items": T.list_items()}
+    return {"items": T.list_items(), "trash": T.trash_count(), "trash_days": T.trash_days()}
+
+
+@router.get("/trash")
+def list_trash():
+    return {"items": T.list_trash(), "days": T.trash_days()}
+
+
+@router.delete("/trash")
+def empty_trash(request: Request):
+    """(quản trị) Dọn sạch thùng rác: xóa hẳn mọi ảnh bìa trong đó."""
+    auth.require_admin(request)
+    return {"purged": T.purge_expired(all_items=True)}
+
+
+@router.post("/{tid}/restore")
+def restore_thumbnail(tid: str):
+    return T.record(T.restore(tid))
+
+
+@router.delete("/{tid}/purge")
+def purge_thumbnail(tid: str, request: Request):
+    """(quản trị) Xóa hẳn một ảnh bìa trong thùng rác."""
+    auth.require_admin(request)
+    T.purge(tid)
+    return {"ok": True}
 
 
 @router.post("")
@@ -172,8 +201,8 @@ def put_thumbnail(tid: str, body: ThumbPatch):
 
 
 @router.delete("/{tid}")
-def delete_thumbnail(tid: str):
-    T.delete(tid)
+def delete_thumbnail(tid: str, request: Request):
+    T.delete(tid, auth.username(request))
     return {"ok": True}
 
 

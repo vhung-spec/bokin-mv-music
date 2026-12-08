@@ -4,7 +4,7 @@ import { Modal, timeAgo, useToast } from '../util'
 import { DEFAULT_LOGO } from './engine/brand'
 import type { Catalog } from './engine/checks'
 import { thumbApi } from './thumbApi'
-import type { ThumbSummary } from './thumbApi'
+import type { ThumbSummary, TrashItem } from './thumbApi'
 
 /** Ảnh nền từ clipboard / kéo thả / chọn tệp → tạo ảnh bìa mới → mở trình sửa. */
 export default function ThumbList() {
@@ -17,10 +17,14 @@ export default function ThumbList() {
   const [singer, setSinger] = useState('')
   const [composer, setComposer] = useState('')
   const [catalog, setCatalog] = useState<Catalog | null>(null)
-  const [modal, setModal] = useState<'' | 'logo' | 'catalog'>('')
+  const [modal, setModal] = useState<'' | 'logo' | 'catalog' | 'trash'>('')
+  const [trash, setTrash] = useState({ n: 0, days: 30 })
   const fileRef = useRef<HTMLInputElement>(null)
 
-  const load = () => thumbApi.list().then((r) => setItems(r.items)).catch((e) => toast(e.message, 'error'))
+  const load = () => thumbApi.list().then((r) => {
+    setItems(r.items)
+    setTrash({ n: r.trash ?? 0, days: r.trash_days ?? 30 })
+  }).catch((e) => toast(e.message, 'error'))
   useEffect(() => {
     load()
     thumbApi.catalog().then(setCatalog).catch(() => setCatalog(null))
@@ -56,9 +60,11 @@ export default function ThumbList() {
   }, [name, singer, composer, auth.canEdit])
 
   const remove = async (t: ThumbSummary) => {
-    if (!window.confirm(`Xóa ảnh bìa "${t.name}"?`)) return
+    const keep = trash.days > 0 ? ` (lấy lại được trong Thùng rác ${trash.days} ngày)` : ' (xóa hẳn, không lấy lại được)'
+    if (!window.confirm(`Xóa ảnh bìa "${t.name}"?${keep}`)) return
     try {
       await thumbApi.remove(t.id)
+      toast(trash.days > 0 ? `Đã chuyển "${t.name}" vào Thùng rác` : `Đã xóa "${t.name}"`, 'ok')
       load()
     } catch (e: any) {
       toast(e.message, 'error')
@@ -70,6 +76,7 @@ export default function ThumbList() {
       <header className="topbar">
         <a className="brand" href="#/"><span className="logo">▣</span> Ảnh bìa YouTube</a>
         <span className="grow" />
+        {trash.n > 0 && <button className="ghost" onClick={() => setModal('trash')} title="Ảnh bìa đã xóa, lấy lại được">🗑 Thùng rác ({trash.n})</button>}
         {auth.isAdmin && <button className="ghost" onClick={() => setModal('logo')}>Logo kênh</button>}
         {auth.isAdmin && <button className="ghost" onClick={() => setModal('catalog')}>Danh mục tên bài</button>}
         <UserMenu />
@@ -138,6 +145,7 @@ export default function ThumbList() {
       </main>
       {modal === 'logo' && <LogoModal onClose={() => setModal('')} />}
       {modal === 'catalog' && <CatalogModal onClose={() => setModal('')} />}
+      {modal === 'trash' && <TrashModal onClose={() => setModal('')} onChange={load} />}
     </div>
   )
 }
@@ -218,6 +226,76 @@ function CatalogModal({ onClose }: { onClose: () => void }) {
         </div>
       )}
       <div className="row"><span className="grow" /><button className="primary" onClick={save} disabled={!c}>Lưu danh mục</button></div>
+    </Modal>
+  )
+}
+
+function TrashModal({ onClose, onChange }: { onClose: () => void; onChange: () => void }) {
+  const toast = useToast()
+  const auth = useAuth()
+  const [items, setItems] = useState<TrashItem[] | null>(null)
+  const [days, setDays] = useState(30)
+  const [busy, setBusy] = useState('')
+  const load = () => thumbApi.trash().then((r) => {
+    setItems(r.items)
+    setDays(r.days)
+  }).catch((e) => toast(e.message, 'error'))
+  useEffect(() => {
+    load()
+  }, [])
+  const act = async (key: string, fn: () => Promise<unknown>, msg: string) => {
+    setBusy(key)
+    try {
+      await fn()
+      toast(msg, 'ok')
+      load()
+      onChange()
+    } catch (e: any) {
+      toast(e.message, 'error')
+    } finally {
+      setBusy('')
+    }
+  }
+  const left = (iso: string) => {
+    const d = Math.ceil((new Date(iso).getTime() - Date.now()) / 86400e3)
+    return d <= 0 ? 'sắp xóa hẳn' : `còn ${d} ngày`
+  }
+  return (
+    <Modal title="Thùng rác" onClose={onClose} wide>
+      <p className="muted small">
+        Ảnh bìa đã xóa nằm đây {days} ngày (kèm ảnh nền, bản xuất) rồi tự xóa hẳn để đỡ tốn ổ đĩa. Bấm <b>Lấy lại</b> để đưa về danh sách.
+      </p>
+      {items === null && <p className="muted">Đang tải…</p>}
+      {items?.length === 0 && <p className="muted">Thùng rác trống.</p>}
+      <ul className="trash-list">
+        {items?.map((t) => (
+          <li key={t.id}>
+            <img src={t.latest_url || t.background_url} alt="" loading="lazy" />
+            <div className="grow">
+              <b>{t.name}</b>
+              <div className="muted small">
+                Xóa {timeAgo(t.deleted_at)}{t.deleted_by ? ` bởi ${t.deleted_by}` : ''} · {t.versions ? `${t.versions} phiên bản` : 'chưa xuất'} · {left(t.purge_at)}
+              </div>
+            </div>
+            {auth.canEdit && (
+              <button className="primary small" disabled={!!busy} onClick={() => act(t.id, async () => {
+                await thumbApi.restore(t.id)
+              }, `Đã lấy lại "${t.name}"`)}>Lấy lại</button>
+            )}
+            {auth.isAdmin && (
+              <button className="ghost small" disabled={!!busy} onClick={() => window.confirm(`Xóa hẳn "${t.name}"? Không lấy lại được nữa.`)
+                && act(t.id, () => thumbApi.purge(t.id), `Đã xóa hẳn "${t.name}"`)}>Xóa hẳn</button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {auth.isAdmin && !!items?.length && (
+        <div className="row">
+          <span className="grow" />
+          <button className="ghost" disabled={!!busy} onClick={() => window.confirm(`Xóa hẳn cả ${items.length} ảnh bìa trong thùng rác? Không lấy lại được nữa.`)
+            && act('all', () => thumbApi.emptyTrash(), 'Đã dọn sạch thùng rác')}>Dọn sạch thùng rác</button>
+        </div>
+      )}
     </Modal>
   )
 }

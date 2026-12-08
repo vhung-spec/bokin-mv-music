@@ -64,7 +64,7 @@ export default function UsersPage() {
         <section className="card">
           <h3>Danh sách tài khoản</h3>
           <table className="table">
-            <thead><tr><th>Tài khoản</th><th>Vai trò</th><th>Đăng nhập gần nhất</th><th>Trạng thái</th><th></th></tr></thead>
+            <thead><tr><th>Tài khoản</th><th>Vai trò</th><th>Đăng nhập gần nhất</th><th>Đang đăng nhập</th><th>Trạng thái</th><th></th></tr></thead>
             <tbody>
               {list?.map((u) => (
                 <tr key={u.id} className={u.active ? '' : 'muted'}>
@@ -75,12 +75,21 @@ export default function UsersPage() {
                     </select>
                   </td>
                   <td className="small">{u.last_login ? timeAgo(u.last_login) : 'chưa'}</td>
+                  <td className="small">{u.sessions ? `${u.sessions} máy / trình duyệt` : '—'}</td>
                   <td>{u.active ? <span className="ok">Đang dùng</span> : <span className="warn">Đã khóa</span>}</td>
                   <td className="row-end">
                     <button className="ghost small" onClick={() => {
                       const pw = prompt(`Mật khẩu mới cho ${u.username} (≥ 8 ký tự)`)
                       if (pw) patch(u, { password: pw }, 'Đã đặt lại mật khẩu')
                     }}>Đặt lại mật khẩu</button>
+                    {!!u.sessions && (
+                      <button className="ghost small" title="Thu hồi mọi phiên đăng nhập của tài khoản này (vd. quên đăng xuất ở máy dùng chung)"
+                        onClick={() => window.confirm(`Đăng xuất ${u.username} khỏi mọi máy?`) && api.logoutAll(u.id)
+                          .then((r) => {
+                            toast(`Đã đăng xuất ${r.revoked} phiên`, 'ok')
+                            load()
+                          }).catch((e) => toast(e.message, 'error'))}>Đăng xuất mọi máy</button>
+                    )}
                     {u.id !== a.user?.id && (
                       <button className="ghost small" onClick={() => patch(u, { active: !u.active }, u.active ? 'Đã khóa tài khoản' : 'Đã mở khóa')}>
                         {u.active ? 'Khóa' : 'Mở khóa'}

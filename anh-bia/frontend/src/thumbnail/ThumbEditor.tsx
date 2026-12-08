@@ -331,6 +331,11 @@ export default function ThumbEditor({ id }: { id: string }) {
     const k = W / canvasEl.current.clientWidth
     const dx = (e.clientX - drag.current.x) * k, dy = (e.clientY - drag.current.y) * k
     drag.current = { x: e.clientX, y: e.clientY }
+    nudge(dx, dy)
+  }
+  /** dời khối chữ (chế độ chữ) hoặc phần ảnh nền đang thấy (chế độ nền) dx, dy điểm ảnh của khung 1920×1080 */
+  const nudge = (dx: number, dy: number) => {
+    if (ro) return
     if (mode === 'text') {
       update((d) => ({ ...d, offset: { x: Math.round(d.offset.x + dx), y: Math.round(d.offset.y + dy) } }))
     } else if (bg) {
@@ -344,6 +349,20 @@ export default function ThumbEditor({ id }: { id: string }) {
   }
   const onUp = () => {
     drag.current = null
+  }
+  // bàn phím: bấm vào khung xem trước rồi dùng phím mũi tên (Shift = bước lớn); Home = khối chữ về chỗ chuẩn
+  const onKey = (e: React.KeyboardEvent) => {
+    const step = e.shiftKey ? 60 : 10
+    const dir: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
+    if (dir[e.key]) {
+      e.preventDefault()
+      nudge(dir[e.key][0] * step, dir[e.key][1] * step)
+    } else if (e.key === 'Home' && mode === 'text') {
+      e.preventDefault()
+      update((x) => ({ ...x, offset: { x: 0, y: 0 } }))
+    } else if (e.key === 't' || e.key === 'b') {
+      setMode(e.key === 't' ? 'text' : 'bg')
+    }
   }
 
   // ---------- thao tác
@@ -476,7 +495,7 @@ export default function ThumbEditor({ id }: { id: string }) {
         <section className="thumb-stage">
           <div className="stage-tools">
             <div className="seg">
-              <button aria-pressed={mode === 'text'} className={mode === 'text' ? 'on' : ''} onClick={() => setMode('text')} title="Kéo trên ảnh để dời cả khối chữ">✥ Dời khối chữ</button>
+              <button aria-pressed={mode === 'text'} className={mode === 'text' ? 'on' : ''} onClick={() => setMode('text')} title="Kéo trên ảnh (hoặc bấm vào ảnh rồi dùng phím mũi tên) để dời cả khối chữ">✥ Dời khối chữ</button>
               <button aria-pressed={mode === 'bg'} className={mode === 'bg' ? 'on' : ''} onClick={() => setMode('bg')} title="Kéo trên ảnh để chọn phần ảnh nền (cần phóng > 100%)">🖼 Dời ảnh nền</button>
             </div>
             <label className="inline small">Phóng ảnh nền
@@ -488,7 +507,9 @@ export default function ThumbEditor({ id }: { id: string }) {
             <span className="grow" />
             <label className="inline small"><input type="checkbox" checked={guides} onChange={(e) => setGuides(e.target.checked)} /> Hiện khung mặt / ca sĩ / vùng giờ</label>
           </div>
-          <div className={`stage ${mode}`} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+          <div className={`stage ${mode}`} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
+            tabIndex={ro ? -1 : 0} onKeyDown={onKey} role="application"
+            aria-label={`Khung xem trước ảnh bìa. Phím mũi tên dời ${mode === 'text' ? 'khối chữ' : 'ảnh nền'} (Shift: bước lớn), T: dời chữ, B: dời nền, Home: chữ về chỗ chuẩn`}>
             <canvas ref={canvasEl} />
             {guides && info && (
               <div className="guides">
@@ -498,6 +519,7 @@ export default function ThumbEditor({ id }: { id: string }) {
               </div>
             )}
             {(!fontsOk || !d) && <div className="stage-wait">Đang tải font và ảnh nền…</div>}
+            {!ro && <div className="key-hint">← ↑ → ↓ dời {mode === 'text' ? 'khối chữ' : 'ảnh nền'} · Shift: bước lớn · T / B: chữ / nền · Home: chữ về chỗ chuẩn</div>}
           </div>
           <div className="previews">
             <figure>
