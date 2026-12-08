@@ -2,6 +2,7 @@
  *  Mỗi phương án được vẽ thử bằng chính bộ vẽ của trang (font, hiệu ứng, logo đã duyệt) — bấm là áp dụng, vẫn sửa
  *  tiếp được như thường. Kèm nhận xét ảnh nền + prompt tiếng Anh để tạo lại ảnh nền tốt hơn. */
 import { useEffect, useRef, useState } from 'react'
+import { useAuth } from '../auth'
 import { timeAgo, useToast } from '../util'
 import { THEMES } from './engine/brand'
 import { TEMPLATE_LABELS } from './engine/design'
@@ -9,7 +10,7 @@ import type { Design } from './engine/design'
 import { createCanvas, renderDesign } from './engine/render'
 import type { Assets } from './engine/render'
 import { thumbApi } from './thumbApi'
-import type { AiProposal, AiRun, ThumbRecord } from './thumbApi'
+import type { AiProposal, AiRun, AiStatus, ThumbRecord } from './thumbApi'
 
 /** Phương án của Claude → thiết kế: giữ những gì nhân viên đã làm mà Claude không đụng tới (danh sách bài, cắt ảnh nền,
  *  font dòng nhỏ, gạch hai bên, logo, nền mới); khối chữ về chỗ chuẩn. Hiệu ứng ca sĩ (chữ sau ca sĩ, viền sáng, làm tối
@@ -66,7 +67,10 @@ interface Props {
 export default function AiSuggest({ rec, design, assets, fontsOk, onApply, onRun }: Props) {
   const bg = assets.bg
   const toast = useToast()
-  const [st, setSt] = useState<{ configured: boolean; status: string } | null>(null)
+  const [st, setSt] = useState<AiStatus | null>(null)
+  const { isAdmin } = useAuth()
+  const [keyIn, setKeyIn] = useState('')
+  const [keyBusy, setKeyBusy] = useState(false)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [secs, setSecs] = useState(0)
@@ -145,13 +149,35 @@ export default function AiSuggest({ rec, design, assets, fontsOk, onApply, onRun
     toast('Đã chép prompt ảnh nền', 'ok')
   }
 
+  const saveKey = async (k: string) => {
+    setKeyBusy(true)
+    try {
+      const r = await thumbApi.saveAiKey(k)
+      setSt(r)
+      setKeyIn('')
+      toast(r.configured ? 'Đã lưu khóa Claude API' : 'Đã xóa khóa Claude API', 'ok')
+    } catch (e: any) {
+      toast(e.message, 'error')
+    } finally {
+      setKeyBusy(false)
+    }
+  }
+
   const off = st !== null && !st.configured
   const res = run?.result
   return (
     <div className="card ai-card">
       <h3>✨ Claude đề xuất</h3>
       {off ? (
-        <p className="muted small">{st!.status}. Quản trị đặt khóa Claude API (biến môi trường ANTHROPIC_API_KEY) ở máy chủ rồi khởi động lại app là dùng được.</p>
+        isAdmin ? (
+          <div className="ai-key">
+            <p className="muted small">Chưa có khóa Claude API. Tạo khóa ở console.anthropic.com → API Keys rồi dán vào đây (khóa chỉ lưu trên máy chạy app, không hiện lại).</p>
+            <div className="row">
+              <input type="password" autoComplete="off" value={keyIn} onChange={(e) => setKeyIn(e.target.value)} placeholder="sk-ant-…" />
+              <button className="primary" disabled={keyBusy || !keyIn.trim()} onClick={() => saveKey(keyIn)}>Lưu khóa</button>
+            </div>
+          </div>
+        ) : <p className="muted small">{st!.status}. Nhờ quản trị nhập khóa Claude API là dùng được.</p>
       ) : (
         <p className="muted small">Claude xem ảnh nền và tên bài, đưa 3 phương án chữ đúng phong cách kênh. Bấm một phương án để dùng, rồi sửa tiếp như thường.</p>
       )}
@@ -202,6 +228,16 @@ export default function AiSuggest({ rec, design, assets, fontsOk, onApply, onRun
             {rec.ai?.calls ? ` · ảnh bìa này: ${rec.ai.calls} lần, ~${(rec.ai.cost_usd ?? 0).toFixed(3)} USD` : ''}
           </p>
         </>
+      )}
+      {isAdmin && st?.key_source === 'file' && (
+        <details className="ai-bg">
+          <summary>Khóa Claude API (đã nhập trong app)</summary>
+          <div className="row">
+            <input type="password" autoComplete="off" value={keyIn} onChange={(e) => setKeyIn(e.target.value)} placeholder="Khóa mới sk-ant-…" />
+            <button className="small" disabled={keyBusy || !keyIn.trim()} onClick={() => saveKey(keyIn)}>Đổi khóa</button>
+            <button className="ghost small" disabled={keyBusy} onClick={() => saveKey('')}>Xóa khóa</button>
+          </div>
+        </details>
       )}
     </div>
   )

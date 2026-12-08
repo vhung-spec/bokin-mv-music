@@ -13,3 +13,6 @@ backups/
 frontend/tsconfig.tsbuildinfo
 anh-bia/frontend/node_modules/
 anh-bia/frontend/tsconfig.tsbuildinfo
+anh-bia/dist/
+anh-bia/build/
+anh-bia/desktop/anhbia.ico

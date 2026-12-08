@@ -165,6 +165,7 @@ ADMIN_ONLY = (re.compile(r"^/api/users(/|$)"), re.compile(r"^/api/audit$"))
 ACTIONS = [
     (r"^/api/thumbnails/[^/]+/suggest$", "Claude đề xuất ảnh bìa"),
     (r"^/api/thumbnails/[^/]+/export$", "Xuất ảnh bìa"), (r"^/api/thumbnails/[^/]+/youtube$", "Đặt ảnh bìa YouTube"),
+    (r"^/api/thumbnails/ai-key$", "Đổi khóa Claude API"),
     (r"^/api/thumbnails/catalog$", "Sửa danh mục ảnh bìa"), (r"^/api/thumbnails/brand/logo$", "Xóa logo ảnh bìa", "DELETE"),
     (r"^/api/thumbnails/brand", "Sửa logo ảnh bìa"),
     (r"^/api/thumbnails/[^/]+/background$", "Đổi nền ảnh bìa"), (r"^/api/thumbnails/[^/]+/duplicate$", "Nhân bản ảnh bìa"),

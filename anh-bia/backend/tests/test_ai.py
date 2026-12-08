@@ -119,3 +119,24 @@ def test_clean_proposal():
     q = A.clean_proposal({"title_lines": [[{"text": unicodedata.normalize("NFD", nfd), "style": "serif"}]]})
     assert q["title_lines"][0][0]["text"] == unicodedata.normalize("NFC", nfd)
     assert A.clean_proposal({"title_lines": [[{"text": " ", "style": "serif"}]]}) is None
+
+
+def test_key_entered_in_app(client, monkeypatch, mock, mock_url):
+    """Bản exe: quản trị nhập khóa trong app (lưu ở data_dir), không bao giờ trả lại khóa; biến môi trường được ưu tiên."""
+    from test_thumbnails import data_dir
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    r = client.put("/api/thumbnails/ai-key", json={"key": "abc"})
+    assert r.status_code == 400 and "sk-ant-" in r.json()["detail"]
+    r = client.put("/api/thumbnails/ai-key", json={"key": "  sk-ant-tu-app  "})
+    st = r.json()
+    assert r.status_code == 200 and st["configured"] is True and st["key_source"] == "file" and "sk-ant" not in r.text
+    p = data_dir(client) / "claude_api_key.txt"
+    assert p.read_text() == "sk-ant-tu-app" and (p.stat().st_mode & 0o077) == 0
+    assert "sk-ant" not in client.get("/api/thumbnails/ai-status").text
+    t = create(client)
+    assert client.post(f"/api/thumbnails/{t['id']}/suggest", json={}).status_code == 200
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-env")
+    assert client.get("/api/thumbnails/ai-status").json()["key_source"] == "env"
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    st = client.put("/api/thumbnails/ai-key", json={"key": ""}).json()
+    assert st["configured"] is False and not p.exists()

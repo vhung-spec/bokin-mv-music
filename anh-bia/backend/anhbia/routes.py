@@ -11,7 +11,8 @@ Mọi route đi qua middleware đăng nhập (auth.py): người duyệt chỉ x
 - POST   /api/thumbnails/brand/logo             (quản trị) multipart: file
 - DELETE /api/thumbnails/brand/logo             (quản trị)
 - GET    /api/thumbnails/youtube-status         {configured, status}
-- GET    /api/thumbnails/ai-status              {configured, status, model}   (Claude đề xuất)
+- GET    /api/thumbnails/ai-status              {configured, status, model, key_source}   (Claude đề xuất)
+- PUT    /api/thumbnails/ai-key                 (quản trị) JSON {key} -> lưu khóa Claude API ở máy chủ ("" = xóa); trả ai-status
 - GET    /api/thumbnails/segment-status         {enabled, auto, model, label, downloaded, ready, status}   (tách nền)
 - GET    /api/thumbnails/{id}                   bản ghi
 - PUT    /api/thumbnails/{id}                   JSON {name?, design?, hints?, base_rev?}             -> bản ghi
@@ -121,6 +122,16 @@ def youtube_status():
 @router.get("/ai-status")
 def ai_status():
     return ai.status()
+
+
+class AiKeyIn(BaseModel):
+    key: str = Field("", max_length=400)
+
+
+@router.put("/ai-key")
+def put_ai_key(body: AiKeyIn, request: Request):
+    auth.require_admin(request)
+    return ai.save_key(body.key)
 
 
 @router.get("/segment-status")

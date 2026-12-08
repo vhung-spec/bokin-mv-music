@@ -13,7 +13,8 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-APP_ROOT = Path(__file__).resolve().parents[2]  # anh-bia/
+# anh-bia/ (bản exe Windows: thư mục giải nén của PyInstaller, đặt qua biến ANHBIA_ROOT — xem desktop/launcher.py)
+APP_ROOT = Path(os.environ.get("ANHBIA_ROOT") or Path(__file__).resolve().parents[2])
 
 DEFAULTS: dict[str, Any] = {
     "server": {"host": "0.0.0.0", "port": 8010, "data_dir": "data"},

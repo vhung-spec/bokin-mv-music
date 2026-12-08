@@ -58,6 +58,13 @@ export interface SegStatus {
   ready: boolean
   status: string
 }
+export interface AiStatus {
+  configured: boolean
+  status: string
+  model: string
+  /** khóa lấy từ đâu: env (biến môi trường máy chủ) | file (nhập trong app) */
+  key_source?: string
+}
 export interface AiProposal {
   label: string
   why: string
@@ -134,7 +141,8 @@ export const thumbApi = {
   cutout: (id: string) => req<ThumbRecord>('POST', `${B}/${id}/cutout`),
   backdrop: (id: string, f: File) => req<ThumbRecord>('POST', `${B}/${id}/backdrop`, undefined, file(f, f.name || 'nen-moi.png')),
   removeBackdrop: (id: string) => req<ThumbRecord>('DELETE', `${B}/${id}/backdrop`),
-  aiStatus: () => req<{ configured: boolean; status: string; model: string }>('GET', `${B}/ai-status`),
+  aiStatus: () => req<AiStatus>('GET', `${B}/ai-status`),
+  saveAiKey: (key: string) => req<AiStatus>('PUT', `${B}/ai-key`, { key }),
   suggest: (id: string, note?: string) =>
     req<AiRun & { calls: number; total_cost_usd: number }>('POST', `${B}/${id}/suggest`, note ? { note } : {}),
   setYoutube: (id: string, video: string, version?: number) =>

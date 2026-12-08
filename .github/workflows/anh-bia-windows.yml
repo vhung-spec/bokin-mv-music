@@ -1,0 +1,94 @@
+# Đóng gói app Ảnh bìa YouTube (anh-bia/) thành ứng dụng Windows:
+#   AnhBia-Setup-<phiên bản>.exe  (bộ cài, không cần quyền quản trị)
+#   AnhBia-<phiên bản>-portable.zip (giải nén là chạy AnhBia.exe)
+# Tải về: tab Actions -> lần chạy "Ảnh bìa — bản Windows (.exe)" -> mục Artifacts.
+# Trước khi đóng gói, chạy thử AnhBia.exe ngay trên máy Windows của GitHub (desktop/smoke_test.py):
+# máy chủ, giao diện, tìm mặt, tự tải model và tách nền thật.
+name: Ảnh bìa — bản Windows (.exe)
+
+on:
+  push:
+    paths:
+      - "anh-bia/**"
+      - ".github/workflows/anh-bia-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: anh-bia-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Build AnhBia.exe + bộ cài
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: anh-bia
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: anh-bia/backend/requirements.txt
+
+      - name: Cài thư viện + PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt "pyinstaller>=6.10,<7"
+
+      - name: Phiên bản
+        id: ver
+        shell: bash
+        run: echo "v=1.0.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+      - name: Đóng gói (PyInstaller)
+        run: |
+          python desktop/make_icon.py
+          pyinstaller --noconfirm --clean --distpath dist --workpath build desktop/anhbia.spec
+          Get-ChildItem dist/AnhBia | Select-Object Name, Length
+
+      - name: Chạy thử AnhBia.exe
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python desktop/smoke_test.py dist/AnhBia/AnhBia.exe docs/anh/thu_nghiem_album.jpg
+
+      - name: Bản portable (.zip)
+        run: Compress-Archive -Path dist/AnhBia -DestinationPath "dist/AnhBia-${{ steps.ver.outputs.v }}-portable.zip"
+
+      - name: Bộ cài (Inno Setup)
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) { choco install innosetup -y --no-progress }
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc /DAppVersion=${{ steps.ver.outputs.v }} desktop/installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Cài thử bộ cài (im lặng) rồi chạy thử bản đã cài
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          $setup = "dist/AnhBia-Setup-${{ steps.ver.outputs.v }}.exe"
+          Start-Process -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\AnhBia\AnhBia.exe"
+          if (-not (Test-Path $exe)) { Write-Error "Không thấy $exe sau khi cài"; exit 1 }
+          python desktop/smoke_test.py $exe docs/anh/thu_nghiem_album.jpg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AnhBia-Setup-${{ steps.ver.outputs.v }}
+          path: anh-bia/dist/AnhBia-Setup-${{ steps.ver.outputs.v }}.exe
+          compression-level: 0
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AnhBia-${{ steps.ver.outputs.v }}-portable
+          path: anh-bia/dist/AnhBia-${{ steps.ver.outputs.v }}-portable.zip
+          compression-level: 0
+          retention-days: 30

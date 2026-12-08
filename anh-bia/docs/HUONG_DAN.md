@@ -94,5 +94,16 @@ cho nhân viên.
 - **Tài khoản**: thêm / khóa tài khoản, đặt lại mật khẩu; **Nhật ký thao tác** cho biết ai xuất, ai dùng Claude, lúc nào.
 - **Tách nền ca sĩ**: bật sẵn. Lần đầu dùng máy chủ tự tải model (~171 MB); máy chủ không ra được Internet thì tải
   trước (xem [`../README.md`](../README.md)). Đổi model / tắt ở mục `[segment]` của `config.toml`.
-- **Bật Claude đề xuất**: đặt khóa Claude API vào biến môi trường `ANTHROPIC_API_KEY` trên máy chủ rồi khởi động lại app
-  (xem [`../README.md`](../README.md)).
+- **Bật Claude đề xuất**: mở thẻ **✨ Claude đề xuất** trong trình sửa → dán khóa Claude API (`sk-ant-...`) → **Lưu khóa**;
+  dùng được ngay. Hoặc đặt biến môi trường `ANTHROPIC_API_KEY` trên máy chủ rồi khởi động lại app (xem
+  [`../README.md`](../README.md)).
+
+## Dùng app trên một máy Windows (AnhBia.exe)
+
+1. Lấy bộ cài **AnhBia-Setup** (quản trị tải ở GitHub, xem [`../README.md`](../README.md)) → bấm đúp. Windows báo *"Windows
+   protected your PC"* thì bấm **More info → Run anyway**. Không cần quyền quản trị.
+2. Mở **Ảnh bìa YouTube** ở menu Start hoặc Desktop: app mở trong cửa sổ riêng, không cần đăng nhập.
+3. Lần đầu bấm tách nền ca sĩ, app tự tải model (~171 MB, cần mạng) — đợi khoảng một phút.
+4. Muốn dùng ✨ Claude: dán khóa Claude API vào thẻ Claude → **Lưu khóa** (một lần).
+5. Đóng cửa sổ app là tắt app. Ảnh, thiết kế, bản xuất nằm ở `%LOCALAPPDATA%\AnhBia` (bấm **Mở thư mục dữ liệu** ở cửa sổ
+   nhỏ *"đang chạy"*). Gỡ app không xóa dữ liệu.

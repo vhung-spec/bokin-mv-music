@@ -100,6 +100,9 @@ def test_roles(auth_app):
         assert r.status_code == 403 and r.json()["detail"] == "Người duyệt chỉ được xem"
     # quản trị: sửa danh mục, logo, tài khoản
     assert ad.put("/api/thumbnails/catalog", json=cat).status_code == 200
+    # khóa Claude API: chỉ quản trị nhập được
+    assert ed.put("/api/thumbnails/ai-key", json={"key": "sk-ant-x"}).status_code == 403
+    assert rv.put("/api/thumbnails/ai-key", json={"key": "sk-ant-x"}).status_code == 403
     assert ad.post("/api/thumbnails/brand/logo", files=logo()).status_code == 200
     assert ed.get(ad.get("/api/thumbnails/brand").json()["logo_url"]).status_code == 200
     assert ad.delete("/api/thumbnails/brand/logo").json() == {"logo_url": None}

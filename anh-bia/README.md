@@ -16,6 +16,32 @@ Có thể chuyển thư mục `anh-bia/` sang repo khác mà không phải sửa
 
 ## Chạy
 
+### Ứng dụng Windows (AnhBia.exe) — một máy, không cần cài Python
+
+Mỗi lần đẩy mã lên, GitHub Actions tự đóng gói ([`.github/workflows/anh-bia-windows.yml`](../.github/workflows/anh-bia-windows.yml))
+và **chạy thử ngay trên máy Windows** trước khi cho tải:
+
+1. Vào tab **Actions** của repo → lần chạy mới nhất có dấu ✓ của **"Ảnh bìa — bản Windows (.exe)"** → mục **Artifacts** ở cuối
+   trang (cần đăng nhập GitHub; giữ 30 ngày).
+2. Tải **`AnhBia-Setup-1.0.N`** (bộ cài) hoặc **`AnhBia-1.0.N-portable`** (giải nén là chạy). GitHub gói mỗi mục trong một
+   tệp .zip: giải nén ra trước.
+3. Bộ cài **không cần quyền quản trị**, cài vào `%LOCALAPPDATA%\Programs\AnhBia`, tạo lối tắt ở menu Start (và ngoài Desktop
+   nếu chọn). Windows có thể hiện *"Windows protected your PC"* vì tệp chưa ký số: bấm **More info → Run anyway**.
+4. Mở **Ảnh bìa YouTube**: app chạy trong cửa sổ riêng (Microsoft Edge chế độ app, có sẵn trên Windows 10/11), kèm cửa sổ nhỏ
+   *"đang chạy"* thu nhỏ ở thanh tác vụ (Mở app / Mở thư mục dữ liệu / Thoát). Đóng cửa sổ app là thoát hẳn.
+
+- Không cần đăng nhập (chỉ máy này mở được app). **Lần tách nền đầu tiên tự tải model ~171 MB** (cần Internet, một lần).
+- **Khóa Claude**: mở thẻ **✨ Claude đề xuất** → dán khóa `sk-ant-...` → **Lưu khóa** (lưu trong thư mục dữ liệu của máy,
+  không gửi đi đâu ngoài Anthropic). Đổi / xóa khóa ngay ở thẻ đó.
+- Dữ liệu, cấu hình `config.toml`, model, nhật ký `anhbia.log`: `%LOCALAPPDATA%\AnhBia` (gỡ app không xóa thư mục này;
+  sao lưu = chép thư mục). Cập nhật bản mới: chạy bộ cài mới đè lên, dữ liệu giữ nguyên.
+- Cho cả phòng dùng chung từ máy này qua mạng LAN: sửa `config.toml` ở thư mục dữ liệu: `host = "0.0.0.0"` và
+  `[auth] enabled = true`, thoát app mở lại, máy khác mở `http://<ip-máy-này>:8010` (lần đầu tạo tài khoản quản trị;
+  Windows hỏi mở tường lửa thì cho phép). Dùng lâu dài cho nhiều người thì nên chạy bằng Docker trên máy chủ (dưới).
+- Tự đóng gói trên máy Windows: Python 3.12, trong `anh-bia/` chạy `pip install -r backend/requirements.txt pyinstaller`,
+  `python desktop/make_icon.py`, `pyinstaller --noconfirm desktop/anhbia.spec` → `dist/AnhBia/AnhBia.exe`; bộ cài:
+  Inno Setup 6, `iscc desktop/installer.iss`. Kiểm thử: `python desktop/smoke_test.py dist/AnhBia/AnhBia.exe <ảnh.jpg>`.
+
 ### Docker (khuyên dùng cho máy chủ)
 
 ```bash
@@ -47,8 +73,9 @@ Dữ liệu (SQLite, ảnh nền, mặt nạ tách nền, bản xuất, logo, da
 
 ## Claude đề xuất
 
-- Khóa: biến môi trường **`ANTHROPIC_API_KEY`** trên máy chủ (tạo ở console.anthropic.com → API Keys). Chỉ máy chủ đọc
-  khóa; trình duyệt của nhân viên không bao giờ thấy khóa. Chưa đặt khóa thì thẻ Claude báo *Chưa cấu hình*, mọi chức năng
+- Khóa (tạo ở console.anthropic.com → API Keys): biến môi trường **`ANTHROPIC_API_KEY`** trên máy chủ, hoặc quản trị dán
+  khóa ngay trong thẻ **✨ Claude đề xuất** (lưu ở `data/claude_api_key.txt`, quyền 600; biến môi trường được ưu tiên). Chỉ
+  máy chủ đọc khóa; trình duyệt của nhân viên không bao giờ thấy khóa. Chưa đặt khóa thì thẻ Claude báo *Chưa cấu hình*, mọi chức năng
   khác vẫn chạy.
 - Cấu hình ở mục `[claude]` của `config.toml`: model (mặc định `claude-opus-5-5`), `effort` (`low` nhanh / rẻ hơn, `high`
   kỹ hơn), thời gian chờ, đơn giá để ghi chi phí.

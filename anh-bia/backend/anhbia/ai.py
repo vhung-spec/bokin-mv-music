@@ -4,8 +4,9 @@ Claude chỉ chọn tham số (mẫu, bên đặt chữ, tông màu, cách chia 
 bằng đúng bộ vẽ của trang Ảnh bìa nên chính tả và nhận diện kênh vẫn do công cụ giữ. Kèm nhận xét ảnh nền và một prompt
 tiếng Anh để tạo lại ảnh nền tốt hơn (Google Flow / Gemini).
 
-Gọi Claude API qua SDK chính thức `anthropic`, khóa đọc từ biến môi trường (mặc định ANTHROPIC_API_KEY) — chỉ máy chủ
-đọc được, giao diện không bao giờ nhận khóa. Cấu hình ở mục [claude] của config.toml.
+Gọi Claude API qua SDK chính thức `anthropic`, khóa đọc từ biến môi trường (mặc định ANTHROPIC_API_KEY), không có thì từ
+tệp data_dir/claude_api_key.txt do quản trị nhập trong app (bản exe Windows) — chỉ máy chủ đọc được, giao diện không bao
+giờ nhận lại khóa. Cấu hình ở mục [claude] của config.toml.
 """
 from __future__ import annotations
 
@@ -120,21 +121,57 @@ def _cfg() -> dict:
     return dict(get_settings().get("claude", default={}) or {})
 
 
+def _key_file():
+    return storage.data_dir() / "claude_api_key.txt"
+
+
+def _key(cfg: dict) -> tuple[str | None, str]:
+    """(khóa, nguồn): biến môi trường trước, rồi tệp khóa nhập trong app."""
+    env = cfg.get("api_key_env") or "ANTHROPIC_API_KEY"
+    if os.environ.get(env):
+        return os.environ[env].strip(), "env"
+    try:
+        k = _key_file().read_text(encoding="utf-8").strip()
+    except OSError:
+        k = ""
+    return (k, "file") if k else (None, "")
+
+
+def save_key(key: str | None) -> dict:
+    """Quản trị nhập / xóa khóa Claude API trong app. Lưu ở data_dir (chỉ chủ tệp đọc được), không bao giờ trả lại."""
+    p = _key_file()
+    k = (key or "").strip()
+    if not k:
+        p.unlink(missing_ok=True)
+        return status()
+    if not k.startswith("sk-ant-") or len(k) > 300 or any(c.isspace() for c in k):
+        raise BadRequest("Khóa Claude API phải bắt đầu bằng sk-ant- (lấy ở console.anthropic.com → API Keys)")
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(k, encoding="utf-8")
+    try:
+        os.chmod(tmp, 0o600)
+    except OSError:
+        pass
+    os.replace(tmp, p)
+    return status()
+
+
 def status() -> dict:
     cfg = _cfg()
     env = cfg.get("api_key_env") or "ANTHROPIC_API_KEY"
-    if not os.environ.get(env):
-        return {"configured": False, "model": cfg["model"],
-                "status": f"Chưa cấu hình Claude API: thiếu biến môi trường {env} ở máy chủ"}
+    key, src = _key(cfg)
+    if not key:
+        return {"configured": False, "model": cfg["model"], "key_source": "",
+                "status": f"Chưa cấu hình Claude API: chưa nhập khóa (hoặc đặt biến môi trường {env} ở máy chủ)"}
     try:
         import anthropic  # noqa: F401
     except ImportError:
-        return {"configured": False, "model": cfg["model"], "status": "Máy chủ chưa cài gói anthropic"}
-    return {"configured": True, "model": cfg["model"], "status": f"Sẵn sàng (model {cfg['model']})"}
+        return {"configured": False, "model": cfg["model"], "key_source": src, "status": "Máy chủ chưa cài gói anthropic"}
+    return {"configured": True, "model": cfg["model"], "key_source": src, "status": f"Sẵn sàng (model {cfg['model']})"}
 
 
 def _client(cfg: dict):
-    key = os.environ.get(cfg.get("api_key_env") or "ANTHROPIC_API_KEY")
+    key, _ = _key(cfg)
     if not key:
         raise ProviderNotConfigured(status()["status"])
     import anthropic
@@ -273,7 +310,7 @@ def _call(cfg: dict, image_b64: str, context: dict) -> tuple[dict, Any]:
         except TypeError:  # SDK cũ chưa có tham số fallbacks
             resp = client.beta.messages.create(**kwargs, extra_body={"fallbacks": "default"})
     except anthropic.AuthenticationError as e:
-        raise ProviderNotConfigured("Khóa Claude API không hợp lệ — báo quản trị kiểm tra ANTHROPIC_API_KEY.") from e
+        raise ProviderNotConfigured("Khóa Claude API không hợp lệ — quản trị nhập lại khóa (hoặc kiểm tra ANTHROPIC_API_KEY).") from e
     except anthropic.RateLimitError as e:
         raise ProviderError("Claude API đang giới hạn tốc độ, thử lại sau ít phút.") from e
     except anthropic.APIStatusError as e:
