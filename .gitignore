@@ -11,3 +11,5 @@ tools/.cache/
 .pytest_cache/
 backups/
 frontend/tsconfig.tsbuildinfo
+anh-bia/frontend/node_modules/
+anh-bia/frontend/tsconfig.tsbuildinfo

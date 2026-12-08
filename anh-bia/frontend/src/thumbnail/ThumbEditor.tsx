@@ -14,6 +14,7 @@ import type { Catalog, Issue } from './engine/checks'
 import { loadImage, thumbApi } from './thumbApi'
 import type { ThumbRecord } from './thumbApi'
 import TitleEditor, { splitAlbum } from './TitleEditor'
+import AiSuggest from './AiSuggest'
 
 /** Bổ sung trường còn thiếu khi mở thiết kế lưu từ bản cũ hơn. */
 function migrate(d: Partial<Design>, fallback: Design): Design {
@@ -273,7 +274,7 @@ export default function ThumbEditor({ id }: { id: string }) {
     await saving.current
     try {
       const r = await thumbApi.duplicate(id)
-      window.location.hash = `#/anh-bia/${r.id}`
+      window.location.hash = `#/sua/${r.id}`
     } catch (e: any) {
       toast(e.message, 'error')
     }
@@ -295,7 +296,7 @@ export default function ThumbEditor({ id }: { id: string }) {
   const songTitles = useMemo(() => (catalog?.songs ?? []).map((s) => s.title), [catalog])
   const tracksText = design?.fields.tracks.join('\n') ?? ''
 
-  if (err) return <div className="center-msg error">{err} <a href="#/anh-bia">← Danh sách ảnh bìa</a></div>
+  if (err) return <div className="center-msg error">{err} <a href="#/">← Danh sách ảnh bìa</a></div>
   const d = design
   const box = (b: Box) => ({ left: pct(b.x / W), top: pct(b.y / H), width: pct(b.w / W), height: pct(b.h / H) })
   const errors = issues.filter((i) => i.level !== 'info').length
@@ -303,10 +304,9 @@ export default function ThumbEditor({ id }: { id: string }) {
   return (
     <div className="thumb-page">
       <header className="topbar">
-        <a className="btn ghost" href="#/anh-bia">← Ảnh bìa</a>
+        <a className="btn ghost" href="#/">← Ảnh bìa</a>
         <input className="thumb-name" defaultValue={rec?.name ?? ''} key={rec?.id} disabled={ro}
           onBlur={(e) => renameTo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
-        {rec?.project_id && <a className="tag blue" href={`#/p/${rec.project_id}/ban-giao`}>Dự án</a>}
         <span className="grow" />
         {conflict && <span className="error small">Ảnh bìa vừa được người khác sửa. <button onClick={() => window.location.reload()}>Tải lại</button></span>}
         {!ro && <button className="ghost" onClick={duplicate} title="Tạo bản sao để làm biến thể khác">Nhân bản</button>}
@@ -366,6 +366,10 @@ export default function ThumbEditor({ id }: { id: string }) {
 
         {d && (
           <aside className="thumb-panel">
+            {!ro && rec && (
+              <AiSuggest rec={rec} design={d} bg={bg} logo={logo} faces={rec.faces} fontsOk={fontsOk}
+                onApply={(nd) => update(() => nd)} onRun={(ai) => setRec((old) => (old ? { ...old, ai } : old))} />
+            )}
             <fieldset disabled={ro}>
               <div className="card">
                 <h3>Mẫu</h3>

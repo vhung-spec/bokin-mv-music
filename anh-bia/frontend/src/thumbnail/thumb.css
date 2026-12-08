@@ -87,3 +87,18 @@
   .thumb-stage { position: static; }
   .thumb-panel { max-height: none; }
 }
+
+/* ✨ Claude đề xuất */
+.ai-card { border-color: #b79cff55; background: linear-gradient(180deg, #b79cff14, transparent 70%); }
+.ai-card .ai-note { width: 100%; resize: vertical; margin: 6px 0; font: inherit; font-size: 13px; }
+.ai-card .ai-notes { margin: 8px 0 4px; }
+.ai-props { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ai-props li { display: grid; grid-template-columns: 150px 1fr; gap: 8px; padding: 6px; border: 1px solid var(--border, #ddd); border-radius: 8px; }
+.ai-props li.on { border-color: #8a63ff; box-shadow: 0 0 0 2px #8a63ff33; }
+.ai-props li > div { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; min-width: 0; }
+.ai-props .ai-thumb { padding: 0; border: 0; background: #111; border-radius: 4px; overflow: hidden; aspect-ratio: 16 / 9; display: grid; place-items: center; cursor: pointer; }
+.ai-props .ai-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ai-bg { margin-top: 8px; }
+.ai-bg summary { cursor: pointer; font-size: 13px; }
+.ai-bg textarea { width: 100%; font-size: 12px; margin: 4px 0; resize: vertical; }
+.thumb-list-main .new-fields input { flex: 1 1 160px; min-width: 0; }

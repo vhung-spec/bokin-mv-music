@@ -1,6 +1,7 @@
-/** API ảnh bìa (/api/thumbnails …) — hợp đồng ở docs/KE_HOACH_ANH_BIA.md mục 6. */
+/** API ảnh bìa (/api/thumbnails …) — danh sách ở anh-bia/backend/anhbia/routes.py. */
 import { req } from '../api'
-import type { Design } from './engine/design'
+import type { ThemeId } from './engine/brand'
+import type { Design, Side, TemplateId, TitleLines } from './engine/design'
 import type { Face } from './engine/render'
 import type { Catalog } from './engine/checks'
 
@@ -18,8 +19,6 @@ export interface ThumbVersion {
 export interface ThumbRecord {
   id: string
   name: string
-  project_id: string | null
-  scene_id: string | null
   background: { url: string; width: number; height: number }
   faces: (Face & { score?: number })[]
   design: Design | null
@@ -27,14 +26,47 @@ export interface ThumbRecord {
   rev: number
   versions: ThumbVersion[]
   youtube?: { video_id: string; version: number; at: string; by?: string | null }[]
+  /** "Claude đề xuất": lần gần nhất + số lần / tổng chi phí */
+  ai?: { last?: AiRun; calls?: number; cost_usd?: number }
   created_at: string
   updated_at: string
   created_by?: string | null
 }
+export interface AiProposal {
+  label: string
+  why: string
+  template: TemplateId
+  side: Side
+  theme: ThemeId
+  title_lines: TitleLines
+  kicker: string
+  singer: string
+  credit_label: string
+  composer: string
+  album_label: string
+  subtitle: string
+  serif_font: string
+  script_font: string
+  text_scale: number
+  glow: number
+  shade: number
+  sparkle: boolean
+  swash: boolean
+}
+export interface AiRun {
+  at: string
+  by?: string | null
+  model: string
+  note?: string | null
+  input_tokens: number
+  output_tokens: number
+  cost_usd: number
+  seconds: number
+  result: { image_notes: string; proposals: AiProposal[]; background_advice: string; background_prompt: string }
+}
 export interface ThumbSummary {
   id: string
   name: string
-  project_id: string | null
   background_url: string
   latest_url: string | null
   versions: number
@@ -51,12 +83,12 @@ const file = (f: Blob, name: string, extra: Record<string, string> = {}) => {
 }
 
 export const thumbApi = {
-  list: (projectId?: string) => req<{ items: ThumbSummary[] }>('GET', projectId ? `${B}?project_id=${encodeURIComponent(projectId)}` : B),
-  create: (f: File, name?: string, projectId?: string) =>
-    req<ThumbRecord>('POST', B, undefined, file(f, f.name || 'anh-nen.png', { ...(name ? { name } : {}), ...(projectId ? { project_id: projectId } : {}) })),
-  fromScene: (projectId: string, sceneId: string | null = null) => req<ThumbRecord>('POST', `${B}/from-scene`, { project_id: projectId, scene_id: sceneId }),
+  list: () => req<{ items: ThumbSummary[] }>('GET', B),
+  create: (f: File, info: { name?: string; singer?: string; composer?: string } = {}) =>
+    req<ThumbRecord>('POST', B, undefined, file(f, f.name || 'anh-nen.png',
+      Object.fromEntries(Object.entries(info).filter(([, v]) => v)) as Record<string, string>)),
   get: (id: string) => req<ThumbRecord>('GET', `${B}/${id}`),
-  save: (id: string, patch: { name?: string; design?: Design | null; base_rev?: number }) => req<ThumbRecord>('PUT', `${B}/${id}`, patch),
+  save: (id: string, patch: { name?: string; design?: Design | null; base_rev?: number; hints?: ThumbRecord['hints'] }) => req<ThumbRecord>('PUT', `${B}/${id}`, patch),
   background: (id: string, f: File) => req<ThumbRecord>('POST', `${B}/${id}/background`, undefined, file(f, f.name || 'anh-nen.png')),
   export: (id: string, jpeg: Blob, design: Design) =>
     req<{ version: ThumbVersion; thumbnail: ThumbRecord }>('POST', `${B}/${id}/export`, undefined, file(jpeg, 'bia.jpg', { design: JSON.stringify(design) })),
@@ -68,6 +100,9 @@ export const thumbApi = {
   uploadLogo: (f: File) => req<{ logo_url: string | null }>('POST', `${B}/brand/logo`, undefined, file(f, f.name || 'logo.png')),
   resetLogo: () => req<{ logo_url: string | null }>('DELETE', `${B}/brand/logo`),
   youtubeStatus: () => req<{ configured: boolean; status: string }>('GET', `${B}/youtube-status`),
+  aiStatus: () => req<{ configured: boolean; status: string; model: string }>('GET', `${B}/ai-status`),
+  suggest: (id: string, note?: string) =>
+    req<AiRun & { calls: number; total_cost_usd: number }>('POST', `${B}/${id}/suggest`, note ? { note } : {}),
   setYoutube: (id: string, video: string, version?: number) =>
     req<{ ok: boolean; video_id: string; message: string }>('POST', `${B}/${id}/youtube`, { video, ...(version ? { version } : {}) }),
 }

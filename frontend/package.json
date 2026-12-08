@@ -9,14 +9,6 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
-    "@fontsource/alex-brush": "5.3.1",
-    "@fontsource/cormorant-sc": "5.3.1",
-    "@fontsource/great-vibes": "5.3.1",
-    "@fontsource/imperial-script": "5.3.1",
-    "@fontsource/pinyon-script": "5.3.1",
-    "@fontsource/playfair-display": "5.3.1",
-    "@fontsource/prata": "5.3.1",
-    "fabric": "7.4.0",
     "react": "18.3.1",
     "react-dom": "18.3.1"
   },

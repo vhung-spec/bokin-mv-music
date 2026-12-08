@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS thumbnails (
   hints TEXT NOT NULL DEFAULT '{}',
   versions TEXT NOT NULL DEFAULT '[]',
   youtube TEXT NOT NULL DEFAULT '[]',
+  ai TEXT NOT NULL DEFAULT '{}',
   rev INTEGER NOT NULL DEFAULT 0,
   deleted INTEGER NOT NULL DEFAULT 0,
   created_by TEXT,
@@ -69,6 +70,10 @@ def ensure_schema() -> None:
     db = get_db()
     with db.lock:
         db.conn.executescript(SCHEMA)
+        cols = {r[1] for r in db.conn.execute("PRAGMA table_info(thumbnails)")}
+        if "ai" not in cols:  # dữ liệu tạo trước khi có "Claude đề xuất"
+            db.conn.execute("ALTER TABLE thumbnails ADD COLUMN ai TEXT NOT NULL DEFAULT '{}'")
+            db.conn.commit()
 
 
 def thumbs_dir(tid: str) -> Path:
@@ -289,6 +294,7 @@ def record(t: dict) -> dict:
         "rev": t.get("rev") or 0,
         "versions": [_public_version(t["id"], v) for v in (t.get("versions") or [])],
         "youtube": t.get("youtube") or [],
+        "ai": t.get("ai") or {},
         "created_at": t["created_at"], "updated_at": t["updated_at"], "created_by": t.get("created_by"),
     }
 

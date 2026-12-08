@@ -1,5 +1,6 @@
 # Kiểm thử tự động cho mọi push và pull request.
 #  - backend : pytest (tự chạy dịch vụ giả lập ComfyUI/ElevenLabs/YouTube; cần ffmpeg/ffprobe)
+#  - anh-bia-*: app Ảnh bìa YouTube riêng (anh-bia/), cùng hai bước như trên
 #  - frontend: build lại giao diện và bắt buộc frontend/dist đã commit phải khớp đúng bản build
 #              (Vite cho tên tệp băm tất định với cùng mã nguồn + package-lock.json)
 name: CI
@@ -73,3 +74,53 @@ jobs:
           fi
           git diff --exit-code -- frontend/dist
           echo "frontend/dist khớp bản build."
+
+  # App Ảnh bìa YouTube (anh-bia/) — app riêng, kiểm thử riêng
+  anh-bia-backend:
+    name: Ảnh bìa — backend (pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            anh-bia/backend/requirements.txt
+            anh-bia/backend/requirements-dev.txt
+
+      - name: Cài thư viện
+        run: pip install -r anh-bia/backend/requirements-dev.txt
+
+      - name: Chạy pytest
+        run: cd anh-bia/backend && python -m pytest -q
+
+  anh-bia-frontend:
+    name: Ảnh bìa — frontend (build + kiểm tra dist)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: anh-bia/frontend/package-lock.json
+
+      - name: npm ci
+        run: cd anh-bia/frontend && npm ci
+
+      - name: npm run build
+        run: cd anh-bia/frontend && npm run build
+
+      - name: anh-bia/frontend/dist đã commit phải khớp bản build
+        run: |
+          if [ -n "$(git status --porcelain --untracked-files=all -- anh-bia/frontend/dist)" ]; then
+            echo "::error::anh-bia/frontend/dist không khớp mã nguồn. Chạy 'cd anh-bia/frontend && npm ci && npm run build' rồi commit dist."
+            git status --short --untracked-files=all -- anh-bia/frontend/dist
+            exit 1
+          fi
+          echo "anh-bia/frontend/dist khớp bản build."

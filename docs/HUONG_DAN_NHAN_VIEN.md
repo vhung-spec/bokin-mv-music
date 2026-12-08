@@ -17,7 +17,7 @@ Có ba vai trò trong app:
 
 | Vai trò | Làm gì |
 |---|---|
-| **Người dựng** (editor) | Lên kịch bản, cảnh, ảnh; viết chỉ dẫn chuyển động; tải gói bàn giao và bộ Premiere; làm ảnh bìa YouTube |
+| **Người dựng** (editor) | Lên kịch bản, cảnh, ảnh; viết chỉ dẫn chuyển động; tải gói bàn giao và bộ Premiere |
 | **Người duyệt** (reviewer) | Nghe cả bài, ghi "Cần sửa", duyệt ảnh, chốt duyệt toàn bài. Không sửa nội dung |
 | **Quản trị** (admin) | Như người dựng, thêm tài khoản, cài đặt dịch vụ, ngân sách |
 
@@ -93,49 +93,6 @@ cảnh chưa duyệt / ghi chú chưa sửa.
   **⤓ Nhạc** từng cảnh. Nút **Chép tất cả prompt** ở trên.
 - **Đo lường sản xuất** (cuối trang): giờ làm thật của người, giờ máy chạy, số ảnh trên mỗi cảnh đã duyệt, cảnh duyệt ngay
   ảnh đầu, tiền API trong app. Chi phí làm chuyển động và dựng MV ngoài app **không** được tính (ghi rõ ở dòng "Không gồm").
-- **Ảnh bìa YouTube**: chọn một cảnh đã duyệt rồi bấm **Làm ảnh bìa từ ảnh cảnh này** (tên bài tự điền từ dự án), hoặc
-  **Tải ảnh nền khác…**. Các ảnh bìa đã làm cho dự án hiện ngay trong thẻ này. Cách làm: mục 1.4.
-
-### 1.4 Ảnh bìa YouTube (trang chủ → **Ảnh bìa YouTube**)
-Ghép chữ lên ảnh nền đúng phong cách kênh: font, màu ánh kim, gạch trang trí, logo đều có sẵn. Không cần Photoshop.
-
-![Trình sửa ảnh bìa](anh_bia/cong_cu_mv.jpg)
-
-1. **Ảnh nền**: dùng ảnh **không có chữ**, 16:9, rộng từ 1280 px, ca sĩ ở một bên, bên kia chừa trống (gợi ý prompt có sẵn
-   trên trang). Chọn tệp, **kéo thả** vào khung, hoặc **dán** ảnh (Ctrl+V). Có thể gõ tên bài trước khi tải ảnh.
-2. App tự **tìm mặt ca sĩ** và đặt chữ ở **phía bên kia**, tự gợi ý **tông màu** (Tím / Xanh đêm / Vàng phòng trà) theo
-   màu nền. Muốn đổi thì bấm **Chữ bên: Trái / Phải** và ô màu.
-3. Chọn **mẫu**:
-   - **MV một bài**: dòng nhỏ `MV OFFICIAL`, tên bài, ca sĩ;
-   - **MV + Sáng tác**: tên bài, `Sáng tác: …`, dòng nhỏ dưới cùng;
-   - **Album / Liên khúc**: chữ `Album`, tiêu đề (`TÌNH CA Xưa`), dòng phụ, danh sách bài (tự chia 1 hoặc 2 cột).
-4. **Tên bài**: gõ bình thường (`Giọt nước mắt ngà`). App tự chia dòng xen kẽ *viết tay* / **IN HOA** như kênh. Bấm vào
-   từng từ để đổi kiểu chữ, bấm **⏎** giữa hai từ để xuống dòng / nối dòng. Gõ vài chữ đầu để chọn tên trong danh mục.
-5. **Danh sách bài (album)**: dán mỗi dòng một bài, hoặc dán **cả mô tả YouTube có mốc giờ** (`00:00 Mưa Chiều`): app tự bỏ
-   mốc giờ, số thứ tự, dòng tiêu đề / hashtag.
-6. **Chỉnh nhẹ** (nếu cần):
-   - kéo trên ảnh để **dời khối chữ**; chọn **🖼 Dời ảnh nền** + kéo thanh **Phóng ảnh nền** để chọn phần ảnh;
-   - **Tinh chỉnh**: cỡ chữ, độ sáng chữ, làm tối nền sau chữ, ngôi sao / nét lượn / gạch hai bên, vị trí logo, đổi font
-     trong bộ font đã duyệt. **Về mặc định** để làm lại.
-7. Xem **bản nhỏ** dưới ảnh (cỡ điện thoại và cỡ cột "Video tiếp theo", có ô giờ `4:32` giả như YouTube) và khung
-   **Kiểm tra**. App cảnh báo khi:
-   - chữ đè mặt ca sĩ, nằm ở góc dưới phải (YouTube đè giờ video lên đó), sát mép, chạm logo;
-   - tên bài quá nhỏ ở cỡ cột "Video tiếp theo" (168×94), nền sau chữ quá sáng;
-   - **sai dấu** so với danh mục bài hát / ca sĩ / nhạc sĩ (ví dụ `Mua chieu` → `Mưa Chiều`), bài trùng trong danh sách.
-
-   Phần lớn cảnh báo có **nút sửa ngay** (đổi bên chữ, sửa chính tả, tăng làm tối nền…). Bật **Hiện khung mặt / vùng giờ**
-   để thấy các vùng cần tránh.
-8. **Xuất JPG** (nút góc trên hoặc thẻ **Xuất**): mặc định 1920×1080, ≤ 2 MB, tải về ngay với tên chuẩn
-   `ten-bai_bia_v1.jpg`. Mỗi lần xuất là một **phiên bản** (v1, v2…), tải lại được bất cứ lúc nào.
-   - **Xuất 3 tông màu**: ra 3 phiên bản Tím / Xanh / Vàng để thử A/B (*Thử nghiệm & So sánh* trong YouTube Studio).
-   - **Đặt làm ảnh bìa video YouTube**: dán link video đã đăng → đặt bản mới nhất. Chỉ hiện khi quản trị đã cấu hình
-     OAuth YouTube; nếu chưa, tải JPG lên YouTube Studio bằng tay.
-9. App **tự lưu** thiết kế. Mở lại để sửa chữ, xuất lại. **Nhân bản** để làm biến thể khác mà không mất bản cũ. Đổi tên ảnh
-   bìa ở ô tên trên cùng.
-
-Quản trị: nút **Logo kênh** (tải logo PNG nền trong suốt, rộng từ 400 px; app đang dùng logo tách từ ảnh bìa cũ, độ phân
-giải thấp) và **Danh mục tên bài** (mỗi dòng `Tên bài | Nhạc sĩ`, danh sách ca sĩ, nhạc sĩ) ở trang Ảnh bìa YouTube.
-Người duyệt xem và tải được ảnh bìa nhưng không sửa.
 
 ---
 

@@ -1,0 +1,90 @@
+# Ảnh bìa YouTube — app riêng
+
+App web để nhân viên làm ảnh bìa (thumbnail) YouTube theo phong cách kênh **"Nhạc Trịnh Tân Thời"**: tải ảnh nền, gõ tên bài,
+app tự xếp chữ viết tay / IN HOA ánh kim, logo, kiểm tra lỗi, xuất JPG 1920×1080 ≤ 2 MB. **✨ Claude đề xuất**: Claude xem
+ảnh nền + tên bài, đưa 3 phương án bố cục chữ và vẽ thử ngay trên ảnh; bấm là dùng.
+
+App này **tách riêng khỏi BOKIN MV Studio** (cùng repo cho tiện, nhưng không dùng chung mã, dữ liệu, tài khoản hay cổng).
+Có thể chuyển thư mục `anh-bia/` sang repo khác mà không phải sửa gì.
+
+- Hướng dẫn nhân viên: [`docs/HUONG_DAN.md`](docs/HUONG_DAN.md)
+- Kế hoạch, phân tích kênh mẫu, lựa chọn font / thư viện: [`docs/KE_HOACH.md`](docs/KE_HOACH.md)
+
+![Trình sửa](docs/anh/cong_cu_mv.jpg)
+
+## Chạy
+
+### Docker (khuyên dùng cho máy chủ)
+
+```bash
+cd anh-bia
+cp config.example.toml config.toml
+mkdir -p data
+echo "APP_UID=$(id -u)" >> .env; echo "APP_GID=$(id -g)" >> .env
+echo "ANTHROPIC_API_KEY=sk-ant-..." >> .env; chmod 600 .env     # để dùng ✨ Claude đề xuất
+docker compose up -d --build
+```
+
+Mở `http://<máy-chủ>:8010`. Lần đầu: tạo tài khoản quản trị, rồi vào **Tài khoản** tạo tài khoản cho nhân viên.
+Đổi cổng bằng `ANHBIA_PORT` trong `.env`.
+
+### Không dùng Docker
+
+Cần Python 3.12+. Giao diện đã build sẵn trong `frontend/dist`, không cần Node.
+
+```bash
+cd anh-bia
+cp config.example.toml config.toml
+python3 -m venv .venv && .venv/bin/pip install -r backend/requirements.txt
+export ANTHROPIC_API_KEY=sk-ant-...        # để dùng ✨ Claude đề xuất
+cd backend && ../.venv/bin/python -m uvicorn anhbia.main:app --host 0.0.0.0 --port 8010
+```
+
+Dữ liệu (SQLite, ảnh nền, bản xuất, logo, danh mục) nằm ở `anh-bia/data/` (đổi bằng `[server] data_dir` hoặc biến
+`ANHBIA_DATA_DIR`). Sao lưu = chép thư mục này.
+
+## Claude đề xuất
+
+- Khóa: biến môi trường **`ANTHROPIC_API_KEY`** trên máy chủ (tạo ở console.anthropic.com → API Keys). Chỉ máy chủ đọc
+  khóa; trình duyệt của nhân viên không bao giờ thấy khóa. Chưa đặt khóa thì thẻ Claude báo *Chưa cấu hình*, mọi chức năng
+  khác vẫn chạy.
+- Cấu hình ở mục `[claude]` của `config.toml`: model (mặc định `claude-opus-5-5`), `effort` (`low` nhanh / rẻ hơn, `high`
+  kỹ hơn), thời gian chờ, đơn giá để ghi chi phí.
+- Mỗi lần đề xuất gửi Claude: ảnh nền thu nhỏ (rộng 1280 px), khung mặt tìm được, tên bài / ca sĩ / nhạc sĩ, thiết kế đang
+  có, danh mục tên bài, ghi chú của nhân viên. Nhận về 3 phương án (mẫu, bên chữ, tông màu, cách chia dòng tên bài, font
+  trong bộ đã duyệt, độ sáng, làm tối nền…), nhận xét ảnh nền và prompt tạo lại ảnh nền. Claude **không vẽ chữ**: chữ vẫn do
+  bộ vẽ của app vẽ nên đúng nhận diện kênh và dấu tiếng Việt.
+- Chi phí khoảng 0,03–0,06 USD mỗi lần, ghi ở từng ảnh bìa; nhật ký ghi ai dùng, lúc nào.
+
+## Đặt ảnh bìa cho video YouTube (tùy chọn)
+
+Đặt `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `YOUTUBE_REFRESH_TOKEN` (OAuth của kênh, quyền `youtube.upload` hoặc
+`youtube.force-ssl`) trong biến môi trường. Trình sửa sẽ hiện ô **Đặt làm ảnh bìa video YouTube**.
+
+## Phát triển
+
+```bash
+# máy chủ + kiểm thử (Claude, YouTube chạy trên máy giả lập; không cần khóa)
+cd anh-bia/backend && python -m pytest -q
+
+# giao diện: chạy thử với máy chủ ở cổng 8010, build lại dist trước khi commit (CI kiểm tra dist khớp mã nguồn)
+cd anh-bia/frontend && npm ci && npm run dev
+npm run build
+
+# nghiệm thu giao diện (Playwright, Chromium) với app đang chạy
+node anh-bia/tools/nghiem_thu.js http://127.0.0.1:8010 <ảnh nền ca sĩ một bên .jpg> <thư mục ảnh chụp> [kết quả.json]
+```
+
+## Cấu trúc
+
+```
+anh-bia/
+  backend/anhbia/        FastAPI + SQLite: ảnh bìa, tìm mặt (OpenCV), xuất, danh mục, logo, tài khoản, nhật ký
+    ai.py                ✨ Claude đề xuất (Claude API qua SDK chính thức `anthropic`)
+    defaults/            danh mục tên bài / ca sĩ / nhạc sĩ mặc định
+  backend/tests/         pytest + máy giả lập Claude API / YouTube
+  frontend/src/          React + Vite; thumbnail/engine/ = bộ vẽ chữ (Fabric.js 7, font OFL tự lưu)
+  frontend/dist/         giao diện đã build (máy chủ phục vụ luôn)
+  tools/nghiem_thu.js    nghiệm thu giao diện
+  docs/                  hướng dẫn, kế hoạch, ảnh minh họa
+```

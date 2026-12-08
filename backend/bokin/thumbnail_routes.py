@@ -12,6 +12,7 @@ người duyệt chỉ xem; danh mục chữ và logo kênh chỉ quản trị s
 - POST   /api/thumbnails/brand/logo             (quản trị) multipart: file
 - DELETE /api/thumbnails/brand/logo             (quản trị)
 - GET    /api/thumbnails/youtube-status         {configured, status}
+- GET    /api/thumbnails/ai-status              {configured, status, model}   (Claude đề xuất)
 - GET    /api/thumbnails/{id}                   bản ghi
 - PUT    /api/thumbnails/{id}                   JSON {name?, design?, base_rev?}       -> bản ghi (409 nếu base_rev cũ)
 - DELETE /api/thumbnails/{id}                   xóa mềm
@@ -20,6 +21,8 @@ người duyệt chỉ xem; danh mục chữ và logo kênh chỉ quản trị s
 - GET    /api/thumbnails/{id}/versions/{n}/download   tải về với tên tệp chuẩn
 - POST   /api/thumbnails/{id}/duplicate         JSON {name?}
 - POST   /api/thumbnails/{id}/youtube           JSON {video, version?}                 -> đặt ảnh bìa cho video có sẵn
+- POST   /api/thumbnails/{id}/suggest           JSON {note?} -> Claude xem ảnh nền, trả 3 phương án bố cục chữ + lời khuyên
+                                               ảnh nền (lưu ở bản ghi, mục "ai"; không đổi thiết kế)
 """
 from __future__ import annotations
 
@@ -128,6 +131,12 @@ def youtube_status():
     return {"configured": ok, "status": msg}
 
 
+@router.get("/ai-status")
+def ai_status():
+    from . import thumbnail_ai
+    return thumbnail_ai.status()
+
+
 # ------------------------------------------------------------------ một ảnh bìa
 
 @router.get("/{tid}")
@@ -199,3 +208,13 @@ class YoutubeSetIn(BaseModel):
 @router.post("/{tid}/youtube")
 def set_youtube(tid: str, body: YoutubeSetIn, request: Request):
     return T.set_youtube_thumbnail(tid, body.video, body.version, _username(request))
+
+
+class SuggestIn(BaseModel):
+    note: str | None = Field(None, max_length=500)
+
+
+@router.post("/{tid}/suggest")
+def suggest(tid: str, request: Request, body: SuggestIn | None = None):
+    from . import thumbnail_ai
+    return thumbnail_ai.suggest(tid, body.note if body else None, _username(request))

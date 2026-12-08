@@ -13,12 +13,48 @@
 
 ## Trạng thái triển khai (08/12/2026)
 
-**Đã làm GĐ1 + GĐ2** (mục 7): trang **Ảnh bìa YouTube** (`#/anh-bia`, nút ở trang chủ) và thẻ ở khu **Bàn giao**. Hướng dẫn
-dùng: [`HUONG_DAN_NHAN_VIEN.md`](HUONG_DAN_NHAN_VIEN.md) mục 1.4.
+> **Đổi kiến trúc:** theo yêu cầu của công ty, Ảnh bìa là **app riêng, tách khỏi BOKIN MV Studio** (thư mục `anh-bia/`):
+> máy chủ, giao diện, dữ liệu, tài khoản và cổng chạy (8010) riêng; không dùng dự án / ảnh cảnh của BOKIN. Mục 6 bên dưới
+> (kiến trúc "khu mới trong BOKIN") chỉ còn giá trị tham khảo. Cách cài, chạy: [`../README.md`](../README.md). Hướng dẫn
+> nhân viên: [`HUONG_DAN.md`](HUONG_DAN.md).
+
+**Đã làm GĐ1 + GĐ2** (mục 7), trừ phần gắn với dự án BOKIN (nút ở khu Bàn giao, lấy ảnh cảnh đã duyệt), và **thêm
+"✨ Claude đề xuất"**: Claude xem ảnh nền + tên bài, đưa 3 phương án bố cục chữ đúng phong cách kênh, vẽ thử ngay trên ảnh;
+bấm là dùng. Kèm nhận xét ảnh nền và prompt tạo lại ảnh nền tốt hơn.
 
 | Ảnh MV một bài | Album, danh sách 2 cột |
 |---|---|
-| ![MV](anh_bia/cong_cu_mv.jpg) | ![Album](anh_bia/cong_cu_album.jpg) |
+| ![MV](anh/cong_cu_mv.jpg) | ![Album](anh/cong_cu_album.jpg) |
+
+- **Mã** (trong `anh-bia/`):
+  - giao diện `frontend/src/` (bộ vẽ `thumbnail/engine/` bằng Fabric.js 7.4);
+  - máy chủ `backend/anhbia/` (FastAPI + SQLite), Claude ở `backend/anhbia/ai.py`;
+  - danh mục mặc định `backend/anhbia/defaults/thumbnail_catalog.json`: 45 bài, 3 ca sĩ, 11 nhạc sĩ lấy từ tên video của
+    kênh. Quản trị sửa trong app.
+- **Kiểm thử:** `backend/tests/` (pytest, Claude và YouTube chạy trên máy giả lập); nghiệm thu giao diện
+  `tools/nghiem_thu.js` (Playwright).
+- **Khác kế hoạch:**
+  - 6 bố cục ở mục 2.1 = 3 mẫu (MV một bài, MV + Sáng tác, Album) × chữ bên trái / phải. Album tự chọn 1 hay 2 cột, chọn tay
+    được.
+  - Xuống dòng tên bài bằng nút **⏎** giữa hai từ, không kéo thả.
+  - Các dòng chữ xếp theo **nét mực thật** (đo bằng trình duyệt), không theo cỡ chữ. Lý do: Playfair Display đặt dấu thanh
+    **chồng lên dấu mũ** (Ề, Ấ, Ổ…), cao hơn chữ hoa gần nửa cỡ chữ; xếp theo cỡ chữ thì dấu bị dòng viết tay phía trên
+    che. Prata đặt dấu cạnh nhau, gọn hơn: chọn được ở **Tinh chỉnh → Chữ in hoa**.
+  - Khối chữ cùng phía logo bắt đầu dưới logo. Khối chữ MV dừng trên vùng giờ video.
+  - Claude **chỉ chọn tham số** (mẫu, bên chữ, tông, cách chia dòng, font trong bộ đã duyệt, độ sáng…); chữ vẫn do bộ vẽ của
+    app vẽ, nên nhận diện kênh và dấu tiếng Việt không đổi. Claude không vẽ ảnh.
+- **Tìm mặt:**
+  - OpenCV Haar có sẵn, chạy CPU, 0,2–0,4 giây / ảnh;
+  - trên 30 ảnh bìa của kênh: tìm đúng mặt ca sĩ chính 30/30, đúng bên 30/30, không nhận nhầm sau khi lọc.
+- **Chưa làm:**
+  - GĐ3: làm hàng loạt từ CSV, chữ sau tóc, chế độ *Thiết kế mẫu*, nhiều kênh;
+  - nghiệm thu 20 ảnh thật với người thiết kế (mục 8): cần công ty làm;
+  - chưa gọi Claude thật từ môi trường phát triển (không có khóa): đã kiểm bằng máy giả lập đúng định dạng Claude API.
+- **Công ty cần gửi:** **logo gốc** PNG nền trong suốt. Logo mặc định tách từ ảnh bìa cũ nên độ phân giải thấp; quản trị
+  thay ở trang chủ app → **Logo kênh**.
+
+---|---|
+| ![MV](anh/cong_cu_mv.jpg) | ![Album](anh/cong_cu_album.jpg) |
 
 - **Mã:**
   - giao diện `frontend/src/thumbnail/` (bộ vẽ `engine/` bằng Fabric.js 7.4, tải riêng khi mở trang);
@@ -54,7 +90,7 @@ dùng: [`HUONG_DAN_NHAN_VIEN.md`](HUONG_DAN_NHAN_VIEN.md) mục 1.4.
 (ngày 08/12/2026). Mô tả kênh: *"những tình khúc Trịnh Công Sơn quen thuộc được khoác lên màu sắc âm thanh mới qua những bản
 phối mới bằng AI"*.
 
-![8 ảnh bìa tiêu biểu của kênh](anh_bia/kenh_mau.jpg)
+![8 ảnh bìa tiêu biểu của kênh](anh/kenh_mau.jpg)
 
 | Hạng mục | Kênh đang làm | Số liệu (30 ảnh) |
 |---|---|---|
@@ -105,7 +141,7 @@ Nhân viên **không** tự chọn font ngoài bộ, không đổi màu tự do,
 
 ### 2.1. Sáu mẫu bố cục ban đầu
 
-![Sơ đồ 6 mẫu bố cục](anh_bia/bo_cuc_mau.png)
+![Sơ đồ 6 mẫu bố cục](anh/bo_cuc_mau.png)
 
 | Mã | Mẫu | Ô chữ | Lấy từ ảnh kênh |
 |---|---|---|---|
@@ -165,8 +201,8 @@ Mỗi mẫu đều **lật gương được**. Mẫu chừa sẵn **vùng giờ 
 | Dòng nhỏ giãn chữ, ca sĩ, danh sách bài | **Cormorant SC** (SemiBold) | Playfair Display SC | Giãn chữ 300–400 |
 | Nhãn phụ, chữ giao diện | Be Vietnam Pro | Montserrat | Font sans của người Việt thiết kế |
 
-![Chữ in hoa có chân](anh_bia/font_serif.jpg)
-![Chữ viết tay](anh_bia/font_script.jpg)
+![Chữ in hoa có chân](anh/font_serif.jpg)
+![Chữ viết tay](anh/font_script.jpg)
 
 **Loại:**
 - Lavishly Yours, WindSong: dấu khó đọc, nét quá rối ở cỡ nhỏ.
@@ -214,8 +250,8 @@ Mã: [`tools/anh_bia_thu_nghiem/`](../tools/anh_bia_thu_nghiem/README.md). Đã 
 
 Ảnh nền làm bằng cách **xóa chữ cũ** khỏi 2 ảnh bìa của kênh. Vệt mờ chỗ xóa là do cách làm nền thử, không phải do công cụ.
 
-![Bản thử bố cục M1 (tông xanh)](anh_bia/thu_nghiem_mv.jpg)
-![Bản thử bố cục A3 (tông tím, 22 bài)](anh_bia/thu_nghiem_album.jpg)
+![Bản thử bố cục M1 (tông xanh)](anh/thu_nghiem_mv.jpg)
+![Bản thử bố cục A3 (tông tím, 22 bài)](anh/thu_nghiem_album.jpg)
 
 **Đã kiểm chứng:**
 - Trộn chữ in + chữ viết tay **trong cùng một dòng** ("TÌNH CA *Xưa*"), dấu tiếng Việt đúng vị trí.
@@ -228,7 +264,7 @@ Mã: [`tools/anh_bia_thu_nghiem/`](../tools/anh_bia_thu_nghiem/README.md). Đã 
 
 **So sánh chữ viết tay** (trái Pinyon Script, phải Great Vibes). Great Vibes được chọn làm mặc định:
 
-![So sánh Pinyon Script và Great Vibes](anh_bia/so_sanh_pinyon_greatvibes.jpg)
+![So sánh Pinyon Script và Great Vibes](anh/so_sanh_pinyon_greatvibes.jpg)
 
 **Giới hạn cần nói rõ:**
 - **Ánh kim phẳng hơn:** chữ do AI vẽ có ánh kim 3D và lóa sáng phong phú hơn chữ vẽ bằng canvas.

@@ -21,7 +21,7 @@ function emit() {
   listeners.forEach((f) => f())
 }
 
-export async function req<T>(method: string, url: string, body?: unknown, form?: FormData): Promise<T> {
+async function req<T>(method: string, url: string, body?: unknown, form?: FormData): Promise<T> {
   const mutating = method !== 'GET'
   if (mutating) {
     pending++

@@ -14,12 +14,16 @@ export default function ThumbList() {
   const [busy, setBusy] = useState(false)
   const [over, setOver] = useState(false)
   const [name, setName] = useState('')
+  const [singer, setSinger] = useState('')
+  const [composer, setComposer] = useState('')
+  const [catalog, setCatalog] = useState<Catalog | null>(null)
   const [modal, setModal] = useState<'' | 'logo' | 'catalog'>('')
   const fileRef = useRef<HTMLInputElement>(null)
 
   const load = () => thumbApi.list().then((r) => setItems(r.items)).catch((e) => toast(e.message, 'error'))
   useEffect(() => {
     load()
+    thumbApi.catalog().then(setCatalog).catch(() => setCatalog(null))
   }, [])
 
   const create = async (f: File) => {
@@ -27,8 +31,8 @@ export default function ThumbList() {
     if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return toast('Chỉ nhận ảnh JPG, PNG hoặc WebP', 'error')
     setBusy(true)
     try {
-      const r = await thumbApi.create(f, name.trim() || undefined)
-      window.location.hash = `#/anh-bia/${r.id}`
+      const r = await thumbApi.create(f, { name: name.trim(), singer: singer.trim(), composer: composer.trim() })
+      window.location.hash = `#/sua/${r.id}`
     } catch (e: any) {
       toast(e.message, 'error')
     } finally {
@@ -46,7 +50,7 @@ export default function ThumbList() {
     }
     window.addEventListener('paste', onPaste)
     return () => window.removeEventListener('paste', onPaste)
-  }, [name, auth.canEdit])
+  }, [name, singer, composer, auth.canEdit])
 
   const remove = async (t: ThumbSummary) => {
     if (!window.confirm(`Xóa ảnh bìa "${t.name}"?`)) return
@@ -61,8 +65,7 @@ export default function ThumbList() {
   return (
     <div className="thumb-page">
       <header className="topbar">
-        <a className="btn ghost" href="#/">← Trang chủ</a>
-        <div className="brand">Ảnh bìa YouTube</div>
+        <a className="brand" href="#/"><span className="logo">▣</span> Ảnh bìa YouTube</a>
         <span className="grow" />
         {auth.isAdmin && <button className="ghost" onClick={() => setModal('logo')}>Logo kênh</button>}
         {auth.isAdmin && <button className="ghost" onClick={() => setModal('catalog')}>Danh mục tên bài</button>}
@@ -87,10 +90,18 @@ export default function ThumbList() {
             <h2>Làm ảnh bìa mới</h2>
             <p className="muted">
               Tải <b>ảnh nền không có chữ</b> (16:9, từ 1280×720; ca sĩ một bên, bên kia chừa trống) — chọn tệp, <b>kéo thả</b> vào đây
-              hoặc <b>dán</b> (Ctrl+V). Công cụ tự tìm mặt ca sĩ để gợi ý đặt chữ bên nào.
+              hoặc <b>dán</b> (Ctrl+V). Công cụ tự tìm mặt ca sĩ để gợi ý đặt chữ bên nào; trong trình sửa có <b>✨ Claude đề xuất</b> 3
+              phương án chữ hợp ảnh.
             </p>
+            <div className="row new-fields">
+              <input value={name} list="tl-songs" onChange={(e) => setName(e.target.value.normalize('NFC'))} placeholder="Tên bài (không bắt buộc)" />
+              <input value={singer} list="tl-singers" onChange={(e) => setSinger(e.target.value.normalize('NFC'))} placeholder="Ca sĩ" />
+              <input value={composer} list="tl-composers" onChange={(e) => setComposer(e.target.value.normalize('NFC'))} placeholder="Nhạc sĩ" />
+              <datalist id="tl-songs">{catalog?.songs.map((x) => <option key={x.title + (x.composer ?? '')} value={x.title} />)}</datalist>
+              <datalist id="tl-singers">{catalog?.singers.map((x) => <option key={x} value={x} />)}</datalist>
+              <datalist id="tl-composers">{catalog?.composers.map((x) => <option key={x} value={x} />)}</datalist>
+            </div>
             <div className="row">
-              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên bài (không bắt buộc)" />
               <button className="primary big" disabled={busy} onClick={() => fileRef.current?.click()}>{busy ? 'Đang tải ảnh…' : 'Chọn ảnh nền…'}</button>
               <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => e.target.files?.[0] && create(e.target.files[0])} />
             </div>
@@ -107,15 +118,14 @@ export default function ThumbList() {
           <div className="thumb-grid">
             {items?.map((t) => (
               <div key={t.id} className="thumb-card">
-                <a href={`#/anh-bia/${t.id}`}>
+                <a href={`#/sua/${t.id}`}>
                   <img src={t.latest_url || t.background_url} alt="" loading="lazy" />
                 </a>
                 <div className="tc-body">
-                  <a href={`#/anh-bia/${t.id}`}><b>{t.name}</b></a>
+                  <a href={`#/sua/${t.id}`}><b>{t.name}</b></a>
                   <span className="muted small">
                     {t.versions ? `${t.versions} phiên bản` : 'chưa xuất'} · {timeAgo(t.updated_at)}{t.created_by ? ` · ${t.created_by}` : ''}
                   </span>
-                  {t.project_id && <a className="small" href={`#/p/${t.project_id}/ban-giao`}>thuộc dự án</a>}
                 </div>
                 {auth.canEdit && <button className="ghost small tc-del" title="Xóa" onClick={() => remove(t)}>✕</button>}
               </div>

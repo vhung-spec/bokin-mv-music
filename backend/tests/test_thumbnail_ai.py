@@ -1,0 +1,132 @@
+"""Ảnh bìa — "✨ Claude đề xuất": gọi Claude API (máy chủ giả lập tools/mock_services.py) với ảnh nền + thông tin bài,
+làm sạch 3 phương án, lưu ở mục "ai" của bản ghi (không đổi thiết kế / rev), tính chi phí vào ngân sách dự án, báo lỗi
+rõ ràng khi thiếu khóa / bị từ chối / bị cắt / giới hạn tốc độ."""
+import unicodedata
+
+import httpx
+import pytest
+from test_thumbnails import NAME, create, img_bytes
+
+from bokin import thumbnail_ai as A
+
+
+@pytest.fixture()
+def key(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+
+
+@pytest.fixture()
+def mock(mock_url):
+    def state(**kw):
+        httpx.post(f"{mock_url}/_mock/state", json=kw)
+    state(anthropic_mode="ok", anthropic_delay=0)
+    yield state
+    state(anthropic_mode="ok")
+
+
+def claude_requests(mock_url):
+    return [r["body"] for r in httpx.get(f"{mock_url}/_mock/requests").json() if r["kind"] == "anthropic"]
+
+
+def test_status(client, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    st = client.get("/api/thumbnails/ai-status").json()
+    assert st["configured"] is False and "ANTHROPIC_API_KEY" in st["status"] and st["model"] == "claude-opus-5-5"
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    st = client.get("/api/thumbnails/ai-status").json()
+    assert st["configured"] is True and "claude-opus-5-5" in st["status"]
+
+
+def test_not_configured(client, monkeypatch, mock_url):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    t = create(client)
+    n = len(claude_requests(mock_url))
+    r = client.post(f"/api/thumbnails/{t['id']}/suggest", json={})
+    assert r.status_code == 400 and "ANTHROPIC_API_KEY" in r.json()["detail"]
+    assert len(claude_requests(mock_url)) == n
+    assert client.post("/api/thumbnails/thb_khong_co/suggest", json={}).status_code == 404
+
+
+def test_suggest(client, key, mock, mock_url):
+    pid = client.post("/api/projects", json={"name": NAME, "brief": {"composer": "Ngô Thụy Miên", "idea": "Hoài niệm"}}
+                      ).json()["project"]["id"]
+    client.patch(f"/api/projects/{pid}", json={"settings": {"singer": {"name": "Thúy Lan"}}})
+    t = create(client, project_id=pid, content=img_bytes(3000, 1688))
+    tid = t["id"]
+    design = {"v": 1, "template": "mv", "side": "right", "theme": "tim", "fields": {"tracks": []}}
+    t = client.put(f"/api/thumbnails/{tid}", json={"design": design, "base_rev": t["rev"]}).json()
+    rev = t["rev"]
+
+    r = client.post(f"/api/thumbnails/{tid}/suggest", json={"note": "  muốn tông   ấm  "})
+    assert r.status_code == 200, r.text
+    out = r.json()
+    res = out["result"]
+    assert len(res["proposals"]) == 3 and res["image_notes"] and res["background_advice"]
+    assert "no text" in res["background_prompt"]
+    p0 = res["proposals"][0]
+    assert p0["template"] == "mv" and p0["side"] in ("left", "right") and p0["theme"] == "tim"
+    assert " ".join(w["text"] for line in p0["title_lines"] for w in line) == NAME
+    assert all(w["style"] in ("script", "serif") for line in p0["title_lines"] for w in line)
+    assert p0["singer"] == "Thúy Lan" and res["proposals"][1]["template"] == "mv-credit"
+    assert res["proposals"][1]["composer"] == "Ngô Thụy Miên"
+    assert out["input_tokens"] == 2400 and out["output_tokens"] == 1500
+    assert out["cost_usd"] == pytest.approx((2400 * 4 + 1500 * 20) / 1e6, abs=1e-4)
+    assert out["calls"] == 1 and out["model"] == "claude-opus-5-5" and out["note"] == "muốn tông ấm"
+
+    # yêu cầu gửi Claude: ảnh nền thu nhỏ ≤ 1280, effort, fallback, bối cảnh có gợi ý / dự án / danh mục / ghi chú
+    req = claude_requests(mock_url)[-1]
+    assert tuple(req["image_size"]) == (1280, 720)
+    assert req["effort"] == "medium" and "server-side-fallback" in (req["beta"] or "") and req["fallbacks"] == "default"
+    assert "Nhạc Trịnh Tân Thời" in req["system"]
+    ctx = req["context"]
+    assert ctx["goi_y_san"]["title"] == NAME and ctx["goi_y_san"]["singer"] == "Thúy Lan"
+    assert ctx["du_an"]["ten_du_an"] == NAME and ctx["du_an"]["y_tuong"] == "Hoài niệm"
+    assert ctx["thiet_ke_hien_tai"]["mau"] == "mv" and ctx["ghi_chu_cua_nhan_vien"] == "muốn tông ấm"
+    assert ctx["danh_muc"]["bai_hat"] and ctx["danh_muc"]["ca_si"]
+
+    # lưu ở bản ghi, KHÔNG đổi thiết kế / rev (không đụng bản nhân viên đang sửa)
+    t = client.get(f"/api/thumbnails/{tid}").json()
+    assert t["rev"] == rev and t["design"]["theme"] == "tim"
+    assert t["ai"]["last"]["result"] == res and t["ai"]["calls"] == 1 and t["ai"]["cost_usd"] == out["cost_usd"]
+    out2 = client.post(f"/api/thumbnails/{tid}/suggest").json()
+    assert out2["calls"] == 2 and out2["total_cost_usd"] == pytest.approx(2 * out["cost_usd"], abs=1e-4)
+
+    # chi phí tính vào ngân sách dự án; vượt ngân sách thì chặn TRƯỚC khi gọi Claude
+    from bokin import service as S
+    assert S.budget_status(pid)["spent"] >= 2 * out["cost_usd"] - 1e-4
+    client.patch(f"/api/projects/{pid}", json={"settings": {"budget": 0.12}})
+    n = len(claude_requests(mock_url))
+    r = client.post(f"/api/thumbnails/{tid}/suggest")
+    assert r.status_code == 400 and "Vượt ngân sách" in r.json()["detail"], r.text
+    assert len(claude_requests(mock_url)) == n
+
+
+@pytest.mark.parametrize("mode,msg", [
+    ("refusal", "từ chối"), ("max_tokens", "bị cắt"), ("bad_json", "không đọc được"),
+    ("empty", "không trả về phương án"), ("rate_limit", "giới hạn tốc độ"),
+])
+def test_errors(client, key, mock, mode, msg):
+    t = create(client)
+    mock(anthropic_mode=mode)
+    r = client.post(f"/api/thumbnails/{t['id']}/suggest", json={})
+    assert r.status_code == 400 and msg in r.json()["detail"], r.text
+    assert client.get(f"/api/thumbnails/{t['id']}").json()["ai"] == {}
+
+
+def test_clean_proposal():
+    raw = {"title_lines": [[{"text": "  Giọt ", "style": "script"}, {"text": "", "style": "serif"}], [],
+                           [{"text": "Nước  Mắt", "style": "bold"}]] + [[{"text": "A", "style": "serif"}]] * 5,
+           "template": "poster", "side": "center", "theme": "do", "serif_font": "comic", "script_font": "pinyon",
+           "text_scale": 9, "glow": -1, "shade": "x", "label": "", "kicker": "MV  OFFICIAL", "sparkle": False}
+    p = A.clean_proposal(raw)
+    assert [[w["text"] for w in line] for line in p["title_lines"]][:2] == [["Giọt"], ["Nước Mắt"]]
+    assert len(p["title_lines"]) == 4 and p["title_lines"][1][0]["style"] == "serif"
+    assert (p["template"], p["side"], p["theme"], p["serif_font"], p["script_font"]) == \
+           ("mv", "right", "tim", "playfair", "pinyon")
+    assert (p["text_scale"], p["glow"], p["shade"]) == (1.2, 0.5, 0.25)
+    assert p["label"] == "Phương án" and p["kicker"] == "MV OFFICIAL" and p["sparkle"] is False and p["swash"] is True
+    # NFD (bàn phím Mac) -> NFC
+    nfd = "Mưa Chiều"
+    q = A.clean_proposal({"title_lines": [[{"text": unicodedata.normalize("NFD", nfd), "style": "serif"}]]})
+    assert q["title_lines"][0][0]["text"] == unicodedata.normalize("NFC", nfd)
+    assert A.clean_proposal({"title_lines": [[{"text": " ", "style": "serif"}]]}) is None

@@ -1,0 +1,47 @@
+# App Ảnh bìa YouTube — chạy bằng Docker Compose (trong thư mục anh-bia/). Hướng dẫn: README.md
+#
+#   cp config.example.toml config.toml
+#   mkdir -p data
+#   echo "APP_UID=$(id -u)" >> .env; echo "APP_GID=$(id -g)" >> .env
+#   echo "ANTHROPIC_API_KEY=..." >> .env; chmod 600 .env      # để dùng "✨ Claude đề xuất"
+#   docker compose up -d --build
+#
+# Biến đọc từ .env: ANHBIA_PORT (mặc định 8010), ANHBIA_BIND (0.0.0.0), APP_UID / APP_GID, TZ.
+
+name: anh-bia
+
+services:
+  app:
+    build:
+      context: .
+      args:
+        APP_UID: ${APP_UID:-1000}
+        APP_GID: ${APP_GID:-1000}
+    image: anh-bia:latest
+    restart: unless-stopped
+    init: true
+    ports:
+      - "${ANHBIA_BIND:-0.0.0.0}:${ANHBIA_PORT:-8010}:8010"
+    environment:
+      - ANTHROPIC_API_KEY
+      - YOUTUBE_CLIENT_ID
+      - YOUTUBE_CLIENT_SECRET
+      - YOUTUBE_REFRESH_TOKEN
+      - TZ=${TZ:-Asia/Ho_Chi_Minh}
+    volumes:
+      - type: bind
+        source: ./data
+        target: /data
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./config.toml
+        target: /app/config.toml
+        read_only: true
+        bind:
+          create_host_path: false
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"

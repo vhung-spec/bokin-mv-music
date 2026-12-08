@@ -194,6 +194,7 @@ ADMIN_ONLY = (re.compile(r"^/api/users"),)
 # Mục thứ ba (nếu có) = chỉ áp dụng cho phương thức đó. Ảnh bìa đặt đầu danh sách: "/export$", "/youtube$" ở dưới
 # là của dự án.
 ACTIONS = [
+    (r"^/api/thumbnails/[^/]+/suggest$", "Claude đề xuất ảnh bìa"),
     (r"^/api/thumbnails/[^/]+/export$", "Xuất ảnh bìa"), (r"^/api/thumbnails/[^/]+/youtube$", "Đặt ảnh bìa YouTube"),
     (r"^/api/thumbnails/catalog$", "Sửa danh mục ảnh bìa"), (r"^/api/thumbnails/brand/logo$", "Xóa logo ảnh bìa", "DELETE"),
     (r"^/api/thumbnails/brand", "Sửa logo ảnh bìa"), (r"^/api/thumbnails/from-scene$", "Tạo ảnh bìa từ ảnh cảnh"),

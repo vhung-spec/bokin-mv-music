@@ -14,6 +14,7 @@ import hashlib
 import json
 import random
 import re
+import sqlite3
 import shutil
 import time
 import uuid
@@ -749,6 +750,7 @@ def budget_status(pid: str) -> dict:
         spent += float(j.get("cost_estimate") or 0)
         if j.get("cost_actual") is not None:
             verified += float(j["cost_actual"] or 0)
+    spent += _thumbnail_ai_spent(pid)
     imgs = sum(1 for i in D().all("images", "project_id=?", (pid,)) if i.get("provider") in FLOW_PROVIDERS)
     clips = sum(1 for c in D().all("clips", "project_id=?", (pid,)) if c.get("provider") in FLOW_PROVIDERS)
     credits = imgs * flow_credit_price("image") + clips * flow_credit_price("video")
@@ -761,6 +763,15 @@ def budget_status(pid: str) -> dict:
                      "credits_budget": float(fb) if fb not in (None, "") else None,
                      "credits_remaining": round(float(fb) - credits, 1) if fb not in (None, "") else None,
                      "basis": "uoc_tinh"}}
+
+
+def _thumbnail_ai_spent(pid: str) -> float:
+    """Tiền Claude API của "Claude đề xuất" ở các ảnh bìa gắn dự án (kể cả ảnh bìa đã xóa: tiền đã tiêu)."""
+    try:
+        rows = D().all("thumbnails", "project_id=?", (pid,))
+    except sqlite3.OperationalError:  # bảng ảnh bìa chưa tạo
+        return 0.0
+    return sum(float((t.get("ai") or {}).get("cost_usd") or 0) for t in rows)
 
 
 def check_budget(pid: str, extra: float) -> None:

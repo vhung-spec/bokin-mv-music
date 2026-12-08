@@ -1,0 +1,28 @@
+# Cấu hình app Ảnh bìa YouTube. Chép thành config.toml rồi sửa (config.toml không đưa lên git).
+# Khóa / mật khẩu KHÔNG ghi ở đây: chỉ ghi TÊN biến môi trường chứa chúng.
+
+[server]
+host = "0.0.0.0"
+port = 8010
+data_dir = "data"            # SQLite + ảnh nền + bản xuất; tương đối so với thư mục anh-bia/
+
+[auth]
+# Đăng nhập + phân quyền (Quản trị / Người làm ảnh bìa / Người duyệt). Lần đầu mở app sẽ tạo tài khoản quản trị.
+# Chỉ đặt false khi app chạy trên máy một người dùng.
+enabled = true
+
+[claude]
+# "✨ Claude đề xuất": Claude xem ảnh nền + tên bài rồi đưa 3 phương án bố cục chữ đúng phong cách kênh.
+# Khóa Claude API đặt trong biến môi trường ANTHROPIC_API_KEY (lấy ở console.anthropic.com → API Keys).
+model = "claude-opus-5-5"
+api_key_env = "ANTHROPIC_API_KEY"
+effort = "medium"             # low = nhanh, rẻ hơn | medium | high = kỹ hơn, chậm hơn
+timeout = 180                 # giây
+price_in_per_mtok = 4.0       # USD / 1 triệu token vào — chỉ để ghi chi phí ước tính
+price_out_per_mtok = 20.0     # USD / 1 triệu token ra
+
+[youtube]
+# Tùy chọn: đặt ảnh bìa thẳng cho video YouTube có sẵn. OAuth của kênh đặt trong BIẾN MÔI TRƯỜNG.
+client_id_env = "YOUTUBE_CLIENT_ID"
+client_secret_env = "YOUTUBE_CLIENT_SECRET"
+refresh_token_env = "YOUTUBE_REFRESH_TOKEN"
