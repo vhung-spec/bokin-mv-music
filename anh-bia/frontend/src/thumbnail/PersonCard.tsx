@@ -14,6 +14,11 @@ import type { SegStatus, ThumbRecord } from './thumbApi'
 
 export type Update = (fn: (d: Design) => Design, group?: string) => void
 
+/** Prompt tạo ảnh nền KHÔNG có người, cùng phong cách ảnh bìa kênh (dán vào Google Flow / Gemini). */
+export const BG_PROMPT = 'Empty concert stage at night with no people, purple and violet stage lights shining through light haze, '
+  + 'soft bokeh light orbs, a blurred black grand piano in the background, out-of-focus purple hydrangea flowers in the bottom '
+  + 'corners, glossy reflective stage floor, shallow depth of field, cinematic, elegant, 16:9, no text, no letters, no logo, no watermark'
+
 interface Props {
   rec: ThumbRecord
   d: Design
@@ -54,7 +59,7 @@ export default function PersonCard(props: Props) {
   const pick = (scene: string) => update((x) => ({ ...x, person: { ...x.person, swap: true, scene } }))
   // ảnh nhỏ của các nền có sẵn
   const tiles = useMemo(() => SCENES.map((sc) => {
-    const cv = sceneCanvas(sc.id, 192, 108, sc.needsSource ? source : null)
+    const cv = sceneCanvas(sc.id, 320, 180, sc.needsSource ? source : null)
     return { ...sc, url: cv ? cv.toDataURL('image/jpeg', 0.8) : null }
   }), [source])
   const moved = p.x !== 0 || p.y !== 0 || p.scale !== 1 || p.flip
@@ -183,6 +188,12 @@ export default function PersonCard(props: Props) {
               <button className="ghost small" disabled={!!busy} onClick={remove}>Bỏ ảnh tải lên</button>
             </div>
           )}
+          <p className="muted small">
+            Muốn nền giống ảnh kênh hơn nữa: tạo ảnh <b>không có người</b> bằng Flow / Gemini rồi bấm "Tải ảnh nền…".{' '}
+            <button type="button" className="ghost small" onClick={() => {
+              navigator.clipboard?.writeText(BG_PROMPT).then(() => toast('Đã chép prompt ảnh nền', 'ok'), () => toast(BG_PROMPT))
+            }} title={BG_PROMPT}>Chép prompt</button>
+          </p>
           <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
         </fieldset>
         {!ready && <p className="muted small">Cần tách nền ca sĩ xong (mục 2) mới ghép lên nền mới được.</p>}

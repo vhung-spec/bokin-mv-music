@@ -75,8 +75,12 @@ Cách nhanh nhất: **chọn ảnh → gõ tên bài, ca sĩ → xem kết quả
 2. **Tách nền ca sĩ**: trạng thái tách; **Xem vùng đã tách** (phủ xanh vùng ca sĩ, khung mặt, ô giờ video — có nhãn *"lớp
    này không có trong ảnh xuất"* và nút **Xem ảnh thật**; mặc định tắt, ảnh luôn hiện **màu thật**); **Giữ ca sĩ sáng khi
    làm tối nền sau chữ**; **Chữ nằm sau ca sĩ**; **Làm tối nền (trừ ca sĩ)**; **Viền sáng quanh ca sĩ**; **Tách lại**.
-3. **Đổi nền phía sau ca sĩ**: bật **Ghép ca sĩ lên nền mới**, chọn nền có sẵn (Tím lung linh, Xanh đêm, Phòng trà vàng,
-   Sân khấu đèn rọi, Đêm trăng, Hoa rơi, Mưa đêm phố, Khói sương tím, Ảnh gốc làm mờ) hoặc **＋ Tải ảnh nền…**.
+3. **Đổi nền phía sau ca sĩ**: bật **Ghép ca sĩ lên nền mới**, chọn nền có sẵn hoặc **＋ Tải ảnh nền…**.
+   - Nền có sẵn theo phong cách ảnh bìa kênh (sân khấu / phòng trà chụp khẩu độ lớn: đèn rọi qua khói, bokeh nhiều lớp,
+     nhạc cụ nhòe ở xa, hoa tím tiền cảnh): Sân khấu tím + piano, Hòa nhạc tím xanh, Phòng trà nến, Hoa tím, Tím lung
+     linh, Xanh đêm, Vàng champagne, Sân khấu đèn rọi, Khói sương tím, Hoa rơi, Đêm trăng, Mưa đêm phố, Ảnh gốc làm mờ.
+   - Muốn giống ảnh kênh hơn nữa: bấm **Chép prompt**, dán vào Google Flow / Gemini để tạo ảnh sân khấu **không có
+     người**, rồi **＋ Tải ảnh nền…**.
 4. **Chỉnh vị trí ca sĩ** (khi đã ghép nền mới): **Kéo ca sĩ trên ảnh**, **Cỡ ca sĩ**, **Lật ngang**, **Về chỗ cũ**.
 
 Chuyển qua lại giữa 3 mục **không mất gì** (chữ đang gõ, ô đang mở, gợi ý AI đang chờ).
