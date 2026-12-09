@@ -85,6 +85,23 @@ export default function TitleEditor(props: {
           ))}
         </div>
       )}
+      {chips && flat.length > 1 && (
+        <div className="title-lines" role="group" aria-label="Xếp dòng tên bài">
+          <span className="muted small">Xếp dòng:</span>
+          <button type="button" className={`small ${value.length === 1 ? 'on' : ''}`} aria-pressed={value.length === 1}
+            title="Tất cả các từ trên cùng một hàng (chữ tự thu nhỏ cho vừa)"
+            onClick={() => onChange([flat.map((f) => f.w)])}>1 hàng</button>
+          {flat.length > 2 && (
+            <button type="button" className={`small ${value.length === 2 ? 'on' : ''}`} aria-pressed={value.length === 2}
+              title="Chia đều thành 2 hàng" onClick={() => {
+                const h = Math.ceil(flat.length / 2)
+                onChange([flat.slice(0, h).map((f) => f.w), flat.slice(h).map((f) => f.w)])
+              }}>2 hàng</button>
+          )}
+          <button type="button" className="small ghost" title="Chia dòng và kiểu chữ như lúc mới gõ"
+            onClick={() => onChange(album ? splitAlbum(titleText(value)) : splitTitle(titleText(value)))}>Tự động</button>
+        </div>
+      )}
       {chips && <div className="muted small">Bấm vào từ để đổi <i>viết tay</i> ⇄ <b>IN HOA</b>; bấm ⏎ giữa hai từ để xuống dòng / nối dòng.</div>}
     </div>
   )

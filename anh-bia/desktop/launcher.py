@@ -197,6 +197,78 @@ def find_browser() -> str | None:
     return None
 
 
+WIN_W, WIN_H = 1500, 920  # cỡ cửa sổ app mong muốn (DIP); màn hình nhỏ hơn thì mở phóng to
+
+
+def work_area() -> tuple[int, int, int, int] | None:
+    """Vùng làm việc của màn hình chính (trừ thanh tác vụ), đơn vị DIP như cờ --window-size của Edge / Chrome."""
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+        r = wintypes.RECT()
+        u32 = ctypes.windll.user32
+        if not u32.SystemParametersInfoW(0x30, 0, ctypes.byref(r), 0):  # SPI_GETWORKAREA (pixel thật: app có DPI awareness)
+            return None
+        try:
+            dpi = u32.GetDpiForSystem()
+        except AttributeError:  # Windows cũ
+            hdc = u32.GetDC(0)
+            dpi = ctypes.windll.gdi32.GetDeviceCaps(hdc, 90)  # LOGPIXELSY
+            u32.ReleaseDC(0, hdc)
+        k = 96 / (dpi or 96)
+        return round(r.left * k), round(r.top * k), round((r.right - r.left) * k), round((r.bottom - r.top) * k)
+    except Exception:  # noqa: BLE001 — không đọc được thì để trình duyệt tự chọn
+        log.debug("Không đọc được vùng làm việc màn hình", exc_info=True)
+        return None
+
+
+def window_flags(wa: tuple[int, int, int, int] | None) -> list[str]:
+    """Cửa sổ vừa màn hình: đủ chỗ thì 1500×920 giữa màn hình, không thì mở phóng to. Bản cũ luôn mở 1500×920 nên
+    trên màn 1366×768 / 1920×1080 phóng 125% phần dưới app nằm khuất sau thanh tác vụ (ngoài màn hình)."""
+    if not wa:
+        return ["--start-maximized"]
+    x, y, w, h = wa
+    if w < WIN_W + 40 or h < WIN_H + 40:
+        return ["--start-maximized"]
+    return [f"--window-size={WIN_W},{WIN_H}", f"--window-position={x + (w - WIN_W) // 2},{y + (h - WIN_H) // 2}"]
+
+
+def fix_saved_placement(profile: Path) -> bool:
+    """Edge nhớ vị trí / cỡ cửa sổ app lần trước (kể cả khi tràn ra ngoài màn hình do bản cũ). Cửa sổ đã lưu không
+    nằm trọn trong vùng làm việc lúc lưu thì đặt lại thành phóng to, khung kẹp vào vùng làm việc. Trả về True nếu có sửa."""
+    pref = profile / "Default" / "Preferences"
+    try:
+        data = json.loads(pref.read_text(encoding="utf-8"))
+        places = (data.get("browser") or {}).get("app_window_placement") or {}
+    except (OSError, ValueError, AttributeError):
+        return False
+    changed = False
+    for v in places.values() if isinstance(places, dict) else []:
+        try:
+            wl, wt, wr, wb = (int(v[f"work_area_{k}"]) for k in ("left", "top", "right", "bottom"))
+            l, t, r, b = (int(v[k]) for k in ("left", "top", "right", "bottom"))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if wr <= wl or wb <= wt or (wl <= l and wt <= t and r <= wr and b <= wb):
+            continue
+        w, hh = min(r - l, wr - wl), min(b - t, wb - wt)
+        l, t = min(max(l, wl), wr - w), min(max(t, wt), wb - hh)
+        v.update(left=l, top=t, right=l + w, bottom=t + hh, maximized=True)
+        changed = True
+    if changed:
+        try:
+            tmp = pref.with_suffix(".anhbia-tmp")
+            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, pref)
+            log.info("Đã chỉnh cỡ cửa sổ app đã lưu cho vừa màn hình")
+        except OSError:
+            log.debug("Không ghi được Preferences của cửa sổ app", exc_info=True)
+            return False
+    return changed
+
+
 def open_window(url: str, h: Path, prefer_browser: bool) -> None:
     """Cửa sổ app riêng (Edge / Chrome --app, hồ sơ riêng). Không được thì trình duyệt mặc định.
     Không theo dõi tiến trình trình duyệt (Edge hay giao việc cho tiến trình đang chạy rồi thoát ngay): biết cửa sổ
@@ -205,8 +277,9 @@ def open_window(url: str, h: Path, prefer_browser: bool) -> None:
     if exe:
         try:
             flags = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW
+            fix_saved_placement(h / "cua-so")
             subprocess.Popen([exe, f"--app={url}", f"--user-data-dir={h / 'cua-so'}", "--no-first-run",
-                              "--no-default-browser-check", "--hide-crash-restore-bubble", "--window-size=1500,920"],
+                              "--no-default-browser-check", "--hide-crash-restore-bubble", *window_flags(work_area())],
                              creationflags=flags, close_fds=True)
             return
         except OSError:

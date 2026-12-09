@@ -298,3 +298,29 @@ def test_segment_threads_half():
     assert segment.threads({"threads": 0}) == 0
     assert segment.threads({"threads": 3}) == 3
     assert segment.threads({"threads": -1}) == max(1, (os.cpu_count() or 2) // 2)
+
+
+def test_cua_so_app_vua_man_hinh(tmp_path):
+    """Bản máy bàn: cửa sổ Edge không được tràn ra ngoài vùng làm việc (phần dưới app bị thanh tác vụ che)."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "desktop"))
+    import launcher as L
+    assert L.window_flags(None) == ["--start-maximized"]
+    assert L.window_flags((0, 0, 1536, 824)) == ["--start-maximized"]  # 1920×1080 phóng 125%
+    assert L.window_flags((0, 0, 1366, 728)) == ["--start-maximized"]
+    assert L.window_flags((0, 0, 1920, 1040)) == ["--window-size=1500,920", "--window-position=210,60"]
+    (tmp_path / "Default").mkdir()
+    wa = {"work_area_left": 0, "work_area_top": 0, "work_area_right": 1536, "work_area_bottom": 824}
+    pref = {"browser": {"app_window_placement": {
+        "tran": {"left": 10, "top": 10, "right": 1510, "bottom": 930, "maximized": False, **wa},
+        "vua": {"left": 10, "top": 10, "right": 900, "bottom": 700, "maximized": False, **wa}}}, "khac": 1}
+    f = tmp_path / "Default" / "Preferences"
+    f.write_text(json.dumps(pref), encoding="utf-8")
+    assert L.fix_saved_placement(tmp_path)
+    got = json.loads(f.read_text(encoding="utf-8"))
+    t, v = got["browser"]["app_window_placement"]["tran"], got["browser"]["app_window_placement"]["vua"]
+    assert t["maximized"] and t["bottom"] <= 824 and t["top"] >= 0 and got["khac"] == 1
+    assert v == pref["browser"]["app_window_placement"]["vua"]
+    assert not L.fix_saved_placement(tmp_path)  # đã vừa thì không ghi lại
+    assert not L.fix_saved_placement(tmp_path / "khong-co")
