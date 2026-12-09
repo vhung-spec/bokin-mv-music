@@ -337,6 +337,8 @@ def clean_proposal(p: dict, has_person: bool = True) -> dict | None:
                  for w in (line if isinstance(line, list) else [])[:8] if isinstance(w, dict) and _txt(w.get("text"), 40)]
         if words and len(lines) < 4:
             lines.append(words)
+        elif words:  # quá 4 dòng: ghép vào dòng cuối, không bỏ mất chữ nào của tên bài
+            lines[-1].extend(words)
     if not lines:
         return None
     return {

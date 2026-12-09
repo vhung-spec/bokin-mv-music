@@ -182,6 +182,9 @@ test('đề xuất AI cho bản cũ: báo đổi ảnh gốc / nội dung', () =
   assert.equal(staleReason({ ...now, title: 'Mưa Hồng' }, now), 'nội dung')
   assert.equal(staleReason({ ...now, bg: 'a0', singer: 'Lệ Thu' }, now), 'ảnh gốc và nội dung')
   assert.equal(staleReason({ ...now, title: 'mưa chiều ' }, now), '')
+  // bấm dùng phương án mẫu "Sáng tác" không làm các phương án khác thành "của bản trước"; đổi sang album thì có
+  assert.equal(staleReason({ ...now, template: 'mv-credit' }, now), '')
+  assert.equal(staleReason({ ...now, template: 'album' }, now), 'nội dung')
 })
 
 // ------------------------------------------------------------------ cảnh báo có chỗ + cách sửa
@@ -331,4 +334,10 @@ test('phương án Claude → thiết kế: họa tiết, dòng nhỏ dưới ca
   assert.equal(old.style.ornament, cur.style.ornament)
   assert.equal(old.style.lineGap, cur.style.lineGap)
   assert.equal(old.person.swap, cur.person.swap)
+  // '' = Claude thấy ảnh gốc đẹp: bỏ nền vẽ sẵn đang ghép; nền nhân viên tự tải lên thì giữ
+  const swapped = { ...cur, person: { ...cur.person, swap: true, scene: 'tet-do' } }
+  assert.equal(proposalToDesign({ ...base, background_scene: '' }, swapped).person.swap, false)
+  assert.equal(proposalToDesign(base, swapped).person.swap, true)
+  const up = { ...cur, person: { ...cur.person, swap: true, scene: 'upload' } }
+  assert.equal(proposalToDesign({ ...base, background_scene: '' }, up).person.swap, true)
 })

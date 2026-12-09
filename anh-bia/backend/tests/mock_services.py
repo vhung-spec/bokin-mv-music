@@ -1,7 +1,8 @@
 """Máy chủ GIẢ LẬP YouTube (OAuth + thumbnails.set) và Claude API (/v1/messages) cho test app Ảnh bìa.
 
 Không tạo nội dung AI thật: Claude giả lập trả 3 phương án dựng từ bối cảnh gửi lên.
-- POST /_mock/state       đổi chế độ (anthropic_mode: ok | refusal | max_tokens | rate_limit | bad_json | empty)
+- POST /_mock/state       đổi chế độ (anthropic_mode: ok | refusal | max_tokens | rate_limit | bad_json | empty;
+                          anthropic_reply: JSON trả về một lần thay cho phương án giả lập)
 - GET  /_mock/requests    xem lại các yêu cầu đã nhận
 - GET  /models/{tệp}      tệp model tách nền giả (kiểm tải model + md5)
 
@@ -183,6 +184,8 @@ async def anthropic_messages(request: Request):
                             headers={"retry-after": "0"})
     out = {"ok": _mock_review(ctx) if ctx.get("phuong_an_truoc") else _mock_thumb_proposals(ctx), "empty": {"image_notes": "", "proposals": [], "background_advice": "",
                                                        "background_prompt": ""}}.get(mode)
+    if STATE.get("anthropic_reply"):  # trả lời đặt sẵn (một lần) — để xem thử phương án viết tay qua đúng luồng app
+        out = STATE.pop("anthropic_reply")
     text_out = "{không phải json" if mode == "bad_json" else json.dumps(out or _mock_thumb_proposals(ctx), ensure_ascii=False)
     stop = {"refusal": "refusal", "max_tokens": "max_tokens"}.get(mode, "end_turn")
     return {"id": "msg_mock_" + uuid.uuid4().hex[:8], "type": "message", "role": "assistant", "model": body["model"],

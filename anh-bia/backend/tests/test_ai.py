@@ -210,3 +210,9 @@ def test_chon_mau_theo_bai():
     assert not any({"tet", "noel"} & r["_season"] for r in R.pick("Một Cõi Đi Về"))   # bài không mùa: không lấy mẫu Tết
     assert all(r["kind"] != "single" for r in R.pick("Tình Ca Xưa", album=True)[:3])
     assert all(any(x["style"] != "sans" for x in r["lines"]) for r in R.pick("Cát Bụi")[:4])
+
+
+def test_qua_4_dong_khong_mat_chu():
+    p = {"title_lines": [[{"text": w, "style": "script"}] for w in "Xuân Này Con Không Về".split()]}
+    lines = A.clean_proposal(p)["title_lines"]
+    assert len(lines) == 4 and " ".join(w["text"] for l in lines for w in l) == "Xuân Này Con Không Về"

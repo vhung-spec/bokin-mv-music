@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../auth'
 import { timeAgo, useToast } from '../util'
 import { THEMES, designFonts, ensureFonts } from './engine/brand'
-import { TEMPLATE_LABELS } from './engine/design'
+import { TEMPLATE_LABELS, titleText } from './engine/design'
 import type { Design } from './engine/design'
 import { createCanvas, renderDesign } from './engine/render'
 import type { Assets, LayoutInfo, Src } from './engine/render'
@@ -49,8 +49,11 @@ export function proposalToDesign(p: AiProposal, cur: Design): Design {
       behind: p.person_behind ?? cur.person.behind,
       rim: p.rim_light ?? cur.person.rim,
       dim: p.background_dim ?? cur.person.dim,
-      // nền vẽ sẵn Claude chọn (chỉ khi đã tách nền): ghép ca sĩ lên nền đó; '' = giữ như đang có
-      ...(p.background_scene ? { swap: true, scene: p.background_scene } : {}),
+      // nền vẽ sẵn Claude chọn (chỉ khi đã tách nền): ghép ca sĩ lên nền đó. '' = Claude thấy ảnh gốc đã đẹp → bỏ nền vẽ
+      // sẵn đang ghép (nếu có) để hiện đúng ảnh gốc như Claude đã xem; nền nhân viên tự tải lên thì giữ.
+      // Đề xuất cũ không có trường này (undefined) thì giữ như đang có.
+      ...(p.background_scene ? { swap: true, scene: p.background_scene }
+        : p.background_scene === '' && cur.person.swap && cur.person.scene !== 'upload' ? { swap: false } : {}),
     },
   }
 }
@@ -96,7 +99,8 @@ export function staleReason(made: Partial<Basis> | null | undefined, now: Basis)
   const why: string[] = []
   if (made.bg && now.bg && made.bg !== now.bg) why.push('ảnh gốc')
   if ((made.title != null && norm(made.title) !== norm(now.title)) || (made.singer != null && made.singer !== '' && norm(made.singer) !== norm(now.singer))
-    || (made.template && made.template !== now.template)) why.push('nội dung')
+    // mv ⇄ mv-credit là lựa chọn bố cục của chính các phương án (bấm dùng phương án là đổi) — chỉ đổi sang / khỏi album mới khác
+    || (made.template && (made.template === 'album') !== (now.template === 'album'))) why.push('nội dung')
   return why.join(' và ')
 }
 
@@ -264,8 +268,12 @@ export default function AiSuggest({ rec, design, assets, fontsOk, basis, onApply
     if (!run) return
     const p = run.result.proposals[i]
     // áp dụng đúng bản đã tự sửa (như ảnh vẽ thử); chưa vẽ xong thì bản gốc của Claude
-    onApply(evals[i]?.design ?? (stale ? proposalLayoutOnly(p, designRef.current) : proposalToDesign(p, designRef.current)))
+    const d = evals[i]?.design ?? (stale ? proposalLayoutOnly(p, designRef.current) : proposalToDesign(p, designRef.current))
+    onApply(d)
     setApplied(i)
+    // chữ của phương án (Claude có thể sửa đúng chính tả theo danh mục) giờ là bản đang mở: các phương án còn lại vẫn là
+    // đề xuất cho bản này, không bị coi là "của bản trước" chỉ vì vừa bấm dùng một phương án
+    if (!stale) setMade((m) => m && { ...m, title: titleText(d.fields.title), singer: d.fields.singer, template: d.template })
   }
   const copyPrompt = async () => {
     const text = run?.result.background_prompt ?? ''
