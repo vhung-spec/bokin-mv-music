@@ -51,9 +51,10 @@ def _ref_text(r: dict) -> str:
     return " ".join([r.get("title", ""), " ".join(x["text"] for x in r.get("lines", [])), r.get("background", "")])
 
 
-def pick(title: str, note: str = "", k: int = 6, per_channel: int = 2) -> list[dict]:
+def pick(title: str, note: str = "", album: bool = False, k: int = 6, per_channel: int = 2) -> list[dict]:
     """Chọn k mẫu hợp bài nhất: trùng mùa nặng nhất, rồi trùng hình ảnh, ưu tiên bìa một bài (không phải tuyển tập), số
-    chữ tên bài gần bằng, nhiều lượt xem; không quá per_channel mẫu một kênh để Claude thấy nhiều phong cách."""
+    chữ tên bài gần bằng, nhiều lượt xem; không quá per_channel mẫu một kênh để Claude thấy nhiều phong cách.
+    album: ảnh bìa mẫu "album" (liên khúc / danh sách bài) → ưu tiên bìa tuyển tập thay vì bìa một bài."""
     s_song, m_song = tags(f"{title} {note}")
     n_words = len((title or "").split())
     scored = []
@@ -65,7 +66,11 @@ def pick(title: str, note: str = "", k: int = 6, per_channel: int = 2) -> list[d
         elif s_ref - {"thu"}:
             score -= 2                                                  # bài không mùa: tránh mẫu Tết / Noel
         score += 1.2 * min(len(m_song & m_ref), 2)
-        if r.get("kind") == "single":
+        styles = {x["style"] for x in r["lines"]}
+        score += 0.8 if {"script", "serif"} <= styles else (-1.5 if styles == {"sans"} else 0)  # kênh mình: viết tay + IN HOA
+        if album:
+            score += 1.5 if r.get("kind") != "single" else 0
+        elif r.get("kind") == "single":
             score += 1.5
             if n_words:
                 score += max(0.0, 1 - abs(r["_words"] - n_words) / 3)

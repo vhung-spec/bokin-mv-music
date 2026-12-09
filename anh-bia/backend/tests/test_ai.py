@@ -181,3 +181,32 @@ def test_key_entered_in_app(client, monkeypatch, mock, mock_url):
     monkeypatch.delenv("ANTHROPIC_API_KEY")
     st = client.put("/api/thumbnails/ai-key", json={"key": ""}).json()
     assert st["configured"] is False and not p.exists()
+
+
+def test_mau_tham_khao(client, key, mock, mock_url):
+    """Mẫu tham khảo: vài ảnh bìa nhiều lượt xem của kênh tương tự, chọn hợp bài (mùa, hình ảnh), gửi kèm bối cảnh
+    và ghi ở kết quả để nhân viên mở được video gốc."""
+    t = create(client, name="Xuân Này Con Không Về", singer="Thúy Lan")
+    out = client.post(f"/api/thumbnails/{t['id']}/suggest").json()
+    ctx = claude_requests(mock_url)[-1]["context"]
+    refs = ctx["mau_tham_khao"]
+    assert 3 <= len(refs) <= 6
+    assert all(r["kenh"] and r["luot_xem"] and r["chu_tieu_de"] for r in refs)
+    assert "xuân" in refs[0]["chu_tieu_de"].lower()                  # bài Xuân → mẫu Xuân đứng đầu
+    assert max(sum(r["kenh"] == k for r in refs) for k in {r["kenh"] for r in refs}) <= 2
+    assert "mau_tham_khao" in claude_requests(mock_url)[-1]["system"]
+    credits = out["result"]["refs"]
+    assert len(credits) == len(refs) and all(c["video"] and c["views"] > 0 and c["channel"] for c in credits)
+
+
+def test_chon_mau_theo_bai():
+    from anhbia import refs as R
+    assert len(R.REFS) >= 100 and all(r["lines"] and r["theme"] in A.THEMES for r in R.REFS)
+    assert R.tags("Hai Mùa Noel")[0] == {"noel"} and R.tags("Ngày Xuân Tái Ngộ")[0] == {"xuan"}
+    assert "tet" in R.tags("Tết này con sẽ về")[0] and R.tags("Thu Hát Cho Người")[0] == {"thu"}
+    assert R.tags("Thương Nhớ")[0] == set()                            # "thu" không khớp nhầm trong từ khác
+    dong = R.pick("Đêm Đông")
+    assert {"dong", "noel"} & dong[0]["_season"]
+    assert not any({"tet", "noel"} & r["_season"] for r in R.pick("Một Cõi Đi Về"))   # bài không mùa: không lấy mẫu Tết
+    assert all(r["kind"] != "single" for r in R.pick("Tình Ca Xưa", album=True)[:3])
+    assert all(any(x["style"] != "sans" for x in r["lines"]) for r in R.pick("Cát Bụi")[:4])

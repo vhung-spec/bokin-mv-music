@@ -496,6 +496,10 @@ const EXPECTED = [/409/, /Conflict/i, /net::ERR_FAILED/, /Failed to load resourc
     rec = await waitRec(p, id, (r) => JSON.stringify(r.design) === JSON.stringify(before));
     ok('Dùng phương án AI → 1 lần Hoàn tác về đúng thiết kế trước', JSON.stringify(after) !== JSON.stringify(before) && JSON.stringify(rec.design) === JSON.stringify(before),
       { theme: [before.theme, after.theme] });
+    // Claude được xem mô tả vài ảnh bìa nhiều lượt xem của kênh tương tự, hợp bài này — ghi lại, mở được video gốc
+    const refLinks = await ai.locator('.ai-refs a').evaluateAll((as) => as.map((a) => a.href));
+    ok('AI đề xuất có tham khảo ảnh bìa nhiều lượt xem của kênh tương tự (danh sách mở được video gốc)',
+      refLinks.length >= 3 && refLinks.every((h) => h.startsWith('https://www.youtube.com/watch?v=')), refLinks.length);
     // mỗi phương án đã tự kiểm tra (đè mặt, chồng dòng…) và tự sửa trước khi hiện
     const chk = await ai.locator('.ai-check').allTextContents();
     ok('Mỗi phương án AI có kết quả tự kiểm tra (✓ đạt / ⚠ cảnh báo còn lại)', chk.length === 3 && chk.every((t) => /^(✓|⚠)/.test(t)), chk);

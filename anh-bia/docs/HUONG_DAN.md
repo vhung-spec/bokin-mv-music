@@ -70,6 +70,12 @@ Cách nhanh nhất: **chọn ảnh → gõ tên bài, ca sĩ → xem kết quả
   - Claude được dạy **chia dòng tên bài theo nghĩa** (không tách cụm từ: *Một Cõi | Đi Về*, *Ngày Xuân | Tái Ngộ*), từ khóa
     in hoa to, từ mềm viết tay, chọn tông theo màu nền phía chữ, chọn họa tiết / dòng nhỏ / giãn dòng / font dòng nhỏ, và
     — khi đã tách nền ca sĩ — có thể đề xuất **nền vẽ sẵn** (Tết, hoa đào, Noel…) nếu nền gốc xấu hoặc rối.
+  - **Học từ kênh tương tự**: app có sẵn thư viện mô tả **168 ảnh bìa nhiều lượt xem** của 20 kênh bolero / nhạc xưa /
+    nhạc Trịnh phối AI (Quỳnh Ngân Bolero, Tâm Như Bolero, Trạm Nhạc 9x, Bolero 1999, BOLERO Cát Bụi, 1992 BOLERO…): cách
+    chia dòng, chữ viết tay / in hoa, màu, bố cục, nền. Mỗi lần gợi ý, app **tự chọn ~6 bìa hợp bài** (cùng mùa Xuân / Tết /
+    Đông / Noel…, cùng hình ảnh mưa / chiều / đêm / quê, tên dài gần bằng; mẫu *album* thì lấy bìa liên khúc) gửi kèm để
+    Claude học cách làm — không chép chữ hay câu câu view của kênh khác. Dưới kết quả có mục **📚 Đã tham khảo…** liệt kê
+    các bìa đó, bấm để mở video gốc. Thư viện chỉ lưu chữ mô tả, không lưu ảnh của kênh khác.
   - Mỗi phương án được **vẽ thử và tự kiểm tra** bằng đúng bộ kiểm tra của khung chính; cảnh báo nào có nút sửa (giãn dòng,
     đưa chữ sang bên kia, dời chữ khỏi ô giờ video, làm tối nền sau chữ…) được **tự sửa trước** — dưới mỗi phương án ghi
     *✓ Đạt kiểm tra* hoặc cảnh báo còn lại, và các bước đã tự sửa. Bấm dùng là lấy đúng bản đã sửa như ảnh vẽ thử.

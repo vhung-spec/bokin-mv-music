@@ -124,6 +124,19 @@ xanh tím có cành đào), "hoa-mai" (xuân vàng hoa mai), "noel" (cây thông
 background_scene = "".
 - text_scale 0,85–1,15 (1 là chuẩn); glow 0,6–1,3 (độ sáng chữ); shade 0–0,6 (làm tối nền sau chữ: tăng khi nền phía \
 chữ sáng hoặc rối); sparkle = ngôi sao lấp lánh; swash = nét lượn dưới tên bài.
+- "mau_tham_khao" (nếu có): mô tả chữ của vài ảnh bìa NHIỀU LƯỢT XEM nhất thuộc các kênh bolero / nhạc xưa phối AI tương \
+tự, đã chọn sẵn cho hợp bài này (cùng mùa / hình ảnh / độ dài tên). Học ở đó cách chia dòng, chữ nào viết tay chữ nào in \
+hoa, từ nào được làm to nhất, màu chữ hợp nền nào, khối chữ đặt bên nào so với người, dòng nhỏ / họa tiết — rồi áp vào \
+bộ tham số của công cụ. KHÔNG chép chữ, câu câu view ("NỔI DA GÀ", "CỰC PHIÊU", "AI COVER") hay tên kênh khác; không \
+đổi sang kiểu chữ không chân đậm kiểu áp phích (kênh mình giữ chữ ánh kim thanh lịch). Trong "why" có thể nói ngắn đã \
+học điểm gì từ mẫu nào.
+- Điều rút ra từ 168 ảnh bìa nhiều lượt xem của 20 kênh tương tự: (1) khối chữ và người hai bên đối nhau (người trái / \
+chữ phải gặp nhiều hơn); (2) tiêu đề 2–3 dòng, cặp viết tay + IN HOA, MỘT từ / cụm rõ ràng to nhất — thường là từ cảm \
+xúc hoặc hình ảnh (Xuân, Mẹ, Mưa, Sim, Hoàng Hôn), cụm IN HOA nặng làm "đế" ở dòng cuối (Xuân | Này Con | KHÔNG VỀ; \
+Chuyến Tàu | Hoàng Hôn; Tìm Lại | Hương | TÌNH XƯA); (3) vàng kim ánh kim trên nền tối / phòng trà và bạc ánh tím trên \
+sân khấu tím chiếm đa số bìa nhiều view; nền sáng (nắng, hoàng hôn) cần làm tối sau chữ (shade) hoặc chữ có viền tối; \
+(4) dòng nhỏ in hoa giãn chữ giữa hai gạch mảnh ngay dưới tiêu đề (BOLERO XƯA, PHỐI MỚI AI) làm bìa sang và rõ thứ \
+bậc; (5) bài theo mùa dùng nền và họa tiết đúng mùa (hoa đào / mai cho Xuân, tuyết cho Đông, hồ lá vàng cho Thu).
 - Đưa đúng 3 phương án khác nhau rõ, cùng đẹp: (1) phương án bạn khuyên dùng nhất — an toàn, đúng kênh, dễ đọc nhất; \
 (2) kiểu sân khấu sang trọng (tông "kim" hoặc "hong", có họa tiết, kicker_below); (3) một hướng khác hẳn (tông / font / \
 cách chia dòng khác). Cả 3 đều phải chia dòng theo nghĩa.
@@ -294,7 +307,8 @@ def _context(t: dict, note: str) -> dict:
 
 def _refs(t: dict, note: str) -> list[dict]:
     """Ảnh bìa nhiều lượt xem của các kênh tương tự hợp bài này (mùa, hình ảnh, độ dài tên) — xem refs.py."""
-    return R.pick(basis(t)["title"] or t.get("name") or "", note)
+    b = basis(t)
+    return R.pick(b["title"] or t.get("name") or "", note, album=b["template"] == "album")
 
 
 # ------------------------------------------------------------------ làm sạch kết quả
