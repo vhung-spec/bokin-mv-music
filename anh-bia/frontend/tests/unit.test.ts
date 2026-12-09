@@ -10,6 +10,7 @@ import { withAlpha } from '../src/thumbnail/engine/render'
 import type { LayoutInfo } from '../src/thumbnail/engine/render'
 import { matches } from '../src/thumbnail/ThumbList'
 import { staleReason } from '../src/thumbnail/AiSuggest'
+import { hitPart, partLabel } from '../src/thumbnail/ThumbEditor'
 
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms))
 
@@ -185,7 +186,7 @@ test('đề xuất AI cho bản cũ: báo đổi ảnh gốc / nội dung', () =
 const box = (x: number, y: number, w: number, h: number) => ({ x, y, w, h })
 function info(over: Partial<LayoutInfo> = {}): LayoutInfo {
   return { placed: [{ role: 'title', box: box(760, 200, 400, 200), size: 120 }, { role: 'singer', box: box(800, 450, 300, 40), size: 30 }],
-    block: null, faces: [], titleMin: 120, trackSize: null, trackCols: 1, personCut: [], ...over }
+    parts: [], block: null, faces: [], titleMin: 120, trackSize: null, trackCols: 1, personCut: [], ...over }
 }
 const design = (): Design => ({ ...defaultDesign({ title: 'Mưa Chiều', singer: 'Thuy Lan', side: 'right' }) })
 
@@ -260,4 +261,28 @@ test('withAlpha: độ trong nằm trong màu (không dùng opacity của Fabric
   assert.equal(withAlpha('rgba(175,125,255,0.95)', 0.5), 'rgba(175,125,255,0.475)')
   assert.equal(withAlpha('#d9ccff', 0.9), 'rgba(217,204,255,0.9)')
   assert.equal(withAlpha('rgb(1, 2, 3)', 0.5), 'rgba(1,2,3,0.5)')
+})
+
+// ------------------------------------------------------------------ kéo riêng từng dòng chữ
+test('bấm vào ảnh: chọn phần chữ nhỏ nhất dưới con trỏ, chỗ trống = cả khối', () => {
+  const parts = [
+    { key: 'title-0', box: { x: 600, y: 100, w: 300, h: 120 } },
+    { key: 'swash', box: { x: 560, y: 200, w: 380, h: 20 } },
+    { key: 'singer', box: { x: 580, y: 240, w: 340, h: 40 } },
+  ]
+  assert.equal(hitPart(parts, 700, 150), 'title-0')
+  assert.equal(hitPart(parts, 700, 210), 'swash') // khung gạch hoa nhỏ hơn, nằm trong khung dòng tên bài
+  assert.equal(hitPart(parts, 700, 284), 'singer') // nới 8 px cho dễ bấm
+  assert.equal(hitPart(parts, 100, 100), null)
+  assert.equal(partLabel('title-1', 'mv'), 'Tên bài – dòng 2')
+  assert.equal(partLabel('title-0', 'album'), 'Tên album – dòng 1')
+  assert.equal(partLabel('kicker', 'mv'), 'Dòng nhỏ phía trên')
+  assert.equal(partLabel('kicker', 'mv-credit'), 'Dòng nhỏ phía dưới')
+})
+
+test('thiết kế cũ chưa có moves vẫn dùng được', () => {
+  const d = defaultDesign({ title: 'Một cõi đi về' })
+  assert.equal(d.moves, undefined)
+  const old = JSON.parse(JSON.stringify(d)) as Design
+  assert.deepEqual(applyPreset(old, null, { side: 'right', theme: 'tim' }), old)
 })

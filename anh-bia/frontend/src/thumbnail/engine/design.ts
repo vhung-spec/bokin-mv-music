@@ -1,6 +1,7 @@
 /** Thiết kế ảnh bìa = JSON lưu ở máy chủ (cột design). Mở lại để sửa chữ, không phải làm lại. */
 import type { ThemeId } from './brand'
 
+export type Ornament = 'none' | 'star' | 'flower' | 'snow'
 export type Side = 'left' | 'right' // bên đặt CHỮ (ca sĩ ở bên kia)
 export type TemplateId = 'mv' | 'mv-credit' | 'album'
 export type WordStyle = 'serif' | 'script'
@@ -44,9 +45,15 @@ export interface Design {
     swash: boolean
     rules: boolean
     logo: LogoPos
+    /** họa tiết nhỏ có gạch hai bên, giữa nét lượn và tên ca sĩ (kiểu "—— ✦ ——"); thiết kế cũ: không có */
+    ornament?: Ornament
+    /** mẫu MV: dòng nhỏ ("MV OFFICIAL") đặt DƯỚI tên ca sĩ thay vì trên tên bài */
+    kickerBelow?: boolean
   }
   /** dời cả khối chữ (đơn vị: điểm ảnh của khung 1280×720) */
   offset: { x: number; y: number }
+  /** dời riêng từng phần của khối chữ, cộng thêm vào offset: kicker, title-0…, swash, singer, credit, label, subtitle, tracks */
+  moves?: Record<string, { x: number; y: number }>
   /** cắt ảnh nền kiểu "phủ kín": phóng 1–3, dời -1…1 */
   bg: { zoom: number; x: number; y: number }
   /** hiệu ứng theo mặt nạ ca sĩ (tách nền ở máy chủ) — chưa có mặt nạ thì bỏ qua */
@@ -88,7 +95,7 @@ export const TEMPLATE_LABELS: Record<TemplateId, string> = {
 
 export const DEFAULT_STYLE: Design['style'] = {
   serif: 'playfair', script: 'great-vibes', caps: 'cormorant-sc', textScale: 1, lineGap: 1, glow: 1, shade: 0.25,
-  sparkle: true, swash: true, rules: true, logo: 'auto',
+  sparkle: true, swash: true, rules: true, logo: 'auto', ornament: 'none', kickerBelow: false,
 }
 
 export function defaultDesign(p: { title?: string; singer?: string; composer?: string; side?: Side; theme?: ThemeId; template?: TemplateId }): Design {

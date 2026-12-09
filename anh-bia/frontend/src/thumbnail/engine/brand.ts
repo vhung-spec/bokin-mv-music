@@ -192,7 +192,7 @@ export interface Theme {
   /** màu mẫu hiển thị trên nút */
   swatch: string
 }
-export type ThemeId = 'tim' | 'xanh' | 'vang'
+export type ThemeId = 'tim' | 'xanh' | 'vang' | 'kim' | 'hong'
 
 export const THEMES: Record<ThemeId, Theme> = {
   tim: { id: 'tim', label: 'Tím', stops: ['#ffffff', '#f1e9ff', '#c7b3f5', '#ffffff', '#b9acd6'], glow: 'rgba(175,125,255,0.95)',
@@ -201,6 +201,11 @@ export const THEMES: Record<ThemeId, Theme> = {
     line: '#cfe0ff', listFill: '#eef4ff', swatch: 'linear-gradient(135deg,#0b1a40,#3f7be0)' },
   vang: { id: 'vang', label: 'Vàng phòng trà', stops: ['#fff8e8', '#f6dca6', '#c99d5f', '#fff2d2', '#b4874a'], glow: 'rgba(255,190,110,0.75)',
     line: '#ebd09c', listFill: '#fbefd6', swatch: 'linear-gradient(135deg,#2a1a0c,#c99d5f)' },
+  // kiểu kênh Quỳnh Ngân Bolero: bạc trắng viền vàng kim trên sân khấu xanh tím đêm, và bạc ánh hồng trên nền đỏ Tết / hoa đào
+  kim: { id: 'kim', label: 'Vàng kim', stops: ['#ffffff', '#fff5dc', '#e6c88e', '#ffffff', '#caa767'], glow: 'rgba(255,200,120,0.9)',
+    line: '#f2d9a4', listFill: '#fff5e2', swatch: 'linear-gradient(135deg,#121838,#e6c88e)' },
+  hong: { id: 'hong', label: 'Hồng xuân', stops: ['#ffffff', '#ffe8f2', '#f6aecf', '#ffffff', '#e48db6'], glow: 'rgba(255,96,170,0.9)',
+    line: '#ffc8e0', listFill: '#ffeef6', swatch: 'linear-gradient(135deg,#4a0a1c,#f36aa8)' },
 }
 
 /** Logo mặc định (bản tách từ ảnh bìa kênh). Quản trị thay bằng logo gốc ở trang Ảnh bìa → Logo kênh. */

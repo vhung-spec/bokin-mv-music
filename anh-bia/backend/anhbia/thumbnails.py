@@ -963,7 +963,7 @@ def clean_preset(design: Any) -> dict:
         out["template"] = design["template"]
     side = design.get("sideMode") or design.get("side")
     out["side"] = side if side in ("auto", "left", "right") else "auto"
-    out["theme"] = design.get("theme") if design.get("theme") in ("auto", "tim", "xanh", "vang") else "auto"
+    out["theme"] = design.get("theme") if design.get("theme") in ("auto", "tim", "xanh", "vang", "kim", "hong") else "auto"
     st, style = design.get("style") if isinstance(design.get("style"), dict) else {}, {}
     for k in ("serif", "script", "caps"):
         if isinstance(st.get(k), str) and re.match(r"^[a-z0-9-]{1,40}$", st[k]):
@@ -972,9 +972,11 @@ def clean_preset(design: Any) -> dict:
         v = _num(st.get(k), lo, hi)
         if v is not None:
             style[k] = v
-    for k in ("sparkle", "swash", "rules"):
+    for k in ("sparkle", "swash", "rules", "kickerBelow"):
         if isinstance(st.get(k), bool):
             style[k] = st[k]
+    if st.get("ornament") in ("none", "star", "flower", "snow"):
+        style["ornament"] = st["ornament"]
     if st.get("logo") in ("auto", "left", "right", "none"):
         style["logo"] = st["logo"]
     out["style"] = style

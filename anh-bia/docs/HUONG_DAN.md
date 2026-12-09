@@ -58,7 +58,11 @@ Cách nhanh nhất: **chọn ảnh → gõ tên bài, ca sĩ → xem kết quả
 
 - **Vị trí chữ**: **Chữ bên trái / Tự động / Chữ bên phải**. *Tự động* = phía không có mặt ca sĩ (thay ảnh gốc thì tính lại).
 - **Bộ chữ**: 8 bộ font phối sẵn, mỗi ô xem trước bằng **chính tên bài đang có**.
-- **Tông màu**: Tím / Xanh đêm / Vàng phòng trà.
+- **Tông màu**: Tím / Xanh đêm / Vàng phòng trà / **Vàng kim** (bạc trắng ánh vàng, hợp sân khấu xanh tím đêm, Noel) /
+  **Hồng xuân** (bạc ánh hồng, hợp nền đỏ Tết, hoa đào).
+- **Trang trí** (mẫu MV): **Họa tiết** nhỏ có gạch hai bên giữa nét lượn và tên ca sĩ — Không / ✦ Sao / ❀ Hoa / ❄ Tuyết;
+  **Dòng nhỏ** ("MV OFFICIAL") đặt **Trên tên bài** hoặc **Dưới tên ca sĩ**.
+  Ví dụ kiểu sân khấu xuân: tông Vàng kim + họa tiết ✦ + dòng nhỏ dưới tên ca sĩ + nền *Sân khấu hoa đào*.
 - **✨ Gợi ý bố cục (Claude)**: chỉ chạy khi bấm. Trong lúc chờ (15–60 giây) vẫn sửa bình thường; app báo *Đang gửi… /
   Đang chờ lượt… / Claude đang xem ảnh…*. Xong có **3 phương án** có ảnh vẽ thử → **Dùng phương án này** (Ctrl+Z để bỏ).
   Nếu trong lúc chờ bạn **đổi ảnh gốc hoặc tên bài / ca sĩ**, kết quả ghi rõ *"làm cho bản trước"* và **không tự áp dụng**;
@@ -79,6 +83,8 @@ Cách nhanh nhất: **chọn ảnh → gõ tên bài, ca sĩ → xem kết quả
    - Nền có sẵn theo phong cách ảnh bìa kênh (sân khấu / phòng trà chụp khẩu độ lớn: đèn rọi qua khói, bokeh nhiều lớp,
      nhạc cụ nhòe ở xa, hoa tím tiền cảnh): Sân khấu tím + piano, Hòa nhạc tím xanh, Phòng trà nến, Hoa tím, Tím lung
      linh, Xanh đêm, Vàng champagne, Sân khấu đèn rọi, Khói sương tím, Hoa rơi, Đêm trăng, Mưa đêm phố, Ảnh gốc làm mờ.
+     Nền theo mùa: **Tết đỏ hoa đào** (đèn lồng, pháo hoa, cành đào + mai), **Sân khấu hoa đào**, **Xuân hoa mai**,
+     **Đêm Noel** (cây thông, tuyết, nến), **Thánh đường nến** (ô kính màu).
    - Muốn giống ảnh kênh hơn nữa: bấm **Chép prompt**, dán vào Google Flow / Gemini để tạo ảnh sân khấu **không có
      người**, rồi **＋ Tải ảnh nền…**.
 4. **Chỉnh vị trí ca sĩ** (khi đã ghép nền mới): **Kéo ca sĩ trên ảnh**, **Cỡ ca sĩ**, **Lật ngang**, **Về chỗ cũ**.
@@ -89,6 +95,13 @@ Chuyển qua lại giữa 3 mục **không mất gì** (chữ đang gõ, ô đan
 
 Ba nút trên ảnh: **✥ Dời chữ**, **🖼 Dời ảnh**, **👤 Dời ca sĩ**. Bấm vào ảnh rồi dùng **phím mũi tên** (Shift: bước lớn),
 **T / B / C** chuyển chữ / ảnh / ca sĩ, **+ / −** cỡ ca sĩ, **Home** về chỗ chuẩn.
+
+**Kéo riêng từng dòng chữ** (✥ Dời chữ, chọn **Từng dòng**): rê chuột lên ảnh thấy khung nét đứt quanh từng phần — dòng nhỏ,
+từng dòng tên bài, nét lượn, họa tiết, tên ca sĩ, dòng Sáng tác, chữ "Album", dòng phụ, danh sách bài. **Bấm vào phần nào rồi
+kéo** thì chỉ phần đó dời (khung vàng = đang chọn, tên phần hiện trên thanh công cụ). Phím mũi tên dời phần đang chọn,
+**Esc** bỏ chọn, **Home** / **Dòng này về chỗ cũ** đưa riêng phần đó về chỗ. Kéo ở **chỗ trống** = dời cả khối; chọn
+**Cả khối** thì kéo ở đâu cũng dời cả khối. **Chữ về chỗ chuẩn** đưa cả khối và mọi dòng về chỗ chuẩn. Mỗi lần kéo là
+một bước **Hoàn tác**; cảnh báo (chồng dòng, đè mặt ca sĩ, chạm ô giờ video…) tính theo chỗ mới của từng dòng.
 
 ### Kiểm tra: cảnh báo nói rõ chỗ và cách sửa
 

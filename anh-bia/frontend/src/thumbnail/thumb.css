@@ -62,6 +62,12 @@
 .stage { position: relative; border-radius: 6px; overflow: hidden; background: #000; touch-action: none; user-select: none; line-height: 0; }
 .stage.text { cursor: move; }
 .stage.bg { cursor: grab; }
+.stage .parts { position: absolute; inset: 0; pointer-events: none; }
+.g-part { position: absolute; border-radius: 4px; outline: 1px dashed transparent; outline-offset: 3px; transition: outline-color .15s; }
+.stage.text:hover .g-part { outline-color: rgba(255, 255, 255, 0.35); }
+.g-part.on, .stage.text:hover .g-part.on { outline: 2px solid #ffd76a; box-shadow: 0 0 0 5px rgba(255, 215, 106, 0.18); }
+.sel-tools { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sel-tools b { color: #ffd76a; font-weight: 600; font-size: 13px; }
 .stage:focus-visible { outline: 3px solid #8ab4ff; outline-offset: 2px; }
 .stage .key-hint { position: absolute; left: 8px; bottom: 8px; line-height: 1.4; font-size: 12px; padding: 3px 8px;
   border-radius: 4px; background: rgba(0, 0, 0, 0.7); color: #fff; pointer-events: none; opacity: 0; transition: opacity .15s; }

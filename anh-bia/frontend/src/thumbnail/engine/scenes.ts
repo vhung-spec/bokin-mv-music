@@ -24,6 +24,11 @@ export const SCENES: SceneDef[] = [
   { id: 'hoa-roi', label: 'Hoa rơi' },
   { id: 'dem-trang', label: 'Đêm trăng' },
   { id: 'mua-dem', label: 'Mưa đêm phố' },
+  { id: 'tet-do', label: 'Tết đỏ hoa đào' },
+  { id: 'hoa-dao', label: 'Sân khấu hoa đào' },
+  { id: 'hoa-mai', label: 'Xuân hoa mai' },
+  { id: 'noel', label: 'Đêm Noel' },
+  { id: 'thanh-duong', label: 'Thánh đường nến' },
 ]
 
 export const sceneById = (id: string) => SCENES.find((s) => s.id === id) ?? null
@@ -470,6 +475,235 @@ function grain(c: C, w: number, h: number, seed: number, a: number) {
   c.restore()
 }
 
+/** Cành hoa đào / mai tiền cảnh mọc từ mép khung: cành nâu thuôn dần, nhánh con, hoa 5 cánh + nụ. */
+function blossomBranch(c: C, w: number, h: number, seed: number, x0: number, y0: number, angle: number, len: number,
+  petal: [string, string, string], blur: number, scale = 1) {
+  const r = rng(seed), u = w / 1920
+  layer(c, w, h, blur * u, 'source-over', (l) => {
+    const blooms: [number, number, number][] = []
+    const grow = (x: number, y: number, a: number, L: number, width: number, depth: number) => {
+      const steps = 7
+      let px = x, py = y, pa = a
+      l.strokeStyle = '#2a140c'
+      l.lineCap = 'round'
+      for (let i = 0; i < steps; i++) {
+        pa += (r() - 0.5) * 0.32
+        const nx = px + Math.cos(pa) * (L / steps), ny = py + Math.sin(pa) * (L / steps)
+        l.lineWidth = Math.max(1.2 * u, width * (1 - i / steps))
+        l.beginPath()
+        l.moveTo(px, py)
+        l.quadraticCurveTo((px + nx) / 2 + (r() - 0.5) * L * 0.05, (py + ny) / 2 + (r() - 0.5) * L * 0.05, nx, ny)
+        l.stroke()
+        // chùm 2–4 hoa quanh mắt cành
+        if (i > 1 && r() < 0.85) for (let b = 0, nb = 1 + Math.floor(r() * 2.4); b < nb; b++)
+          blooms.push([nx + (r() - 0.5) * 70 * u * scale, ny + (r() - 0.5) * 56 * u * scale, 0.55 + r() * 0.55])
+        if (depth > 0 && i > 0 && i < steps - 1 && r() < 0.45) grow(nx, ny, pa + (r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.6), L * (0.35 + r() * 0.25), width * 0.55, depth - 1)
+        px = nx; py = ny
+      }
+      blooms.push([px, py, 0.7 + r() * 0.5])
+    }
+    grow(x0 * w, y0 * h, angle, len * w, 16 * u * scale, 2)
+    // ánh hồng lan quanh chùm hoa
+    for (const [x, y] of blooms) if (r() < 0.3) glow(l, x, y, 70 * u * scale, petal[1].replace(/[\d.]+\)$/, '0.18)'))
+    for (const [x, y, k] of blooms) {
+      const sz = (24 + r() * 14) * u * scale * k
+      if (r() < 0.22) {
+        // nụ
+        l.fillStyle = petal[2]
+        l.beginPath()
+        l.ellipse(x, y, sz * 0.28, sz * 0.38, r() * Math.PI, 0, Math.PI * 2)
+        l.fill()
+        continue
+      }
+      l.save()
+      l.translate(x, y)
+      l.rotate(r() * Math.PI)
+      for (let p = 0; p < 5; p++) {
+        l.rotate((Math.PI * 2) / 5)
+        const g = l.createRadialGradient(0, -sz * 0.1, 0, 0, -sz * 0.45, sz * 0.6)
+        g.addColorStop(0, petal[0])
+        g.addColorStop(0.55, petal[1])
+        g.addColorStop(1, petal[2])
+        l.fillStyle = g
+        l.beginPath()
+        l.moveTo(0, 0)
+        l.bezierCurveTo(-sz * 0.42, -sz * 0.2, -sz * 0.36, -sz * 0.8, 0, -sz * 0.68)
+        l.bezierCurveTo(sz * 0.36, -sz * 0.8, sz * 0.42, -sz * 0.2, 0, 0)
+        l.fill()
+      }
+      // nhụy
+      l.strokeStyle = 'rgba(150,30,60,0.8)'
+      l.lineWidth = Math.max(0.8, sz * 0.03)
+      for (let q = 0; q < 8; q++) {
+        const a = (q / 8) * Math.PI * 2
+        l.beginPath()
+        l.moveTo(0, 0)
+        l.lineTo(Math.cos(a) * sz * 0.22, Math.sin(a) * sz * 0.22)
+        l.stroke()
+      }
+      l.fillStyle = 'rgba(255,225,140,0.95)'
+      l.beginPath()
+      l.arc(0, 0, sz * 0.08, 0, Math.PI * 2)
+      l.fill()
+      l.restore()
+    }
+  })
+}
+const PEACH: [string, string, string] = ['rgba(255,246,250,1)', 'rgba(255,170,205,1)', 'rgba(232,82,140,1)']
+const APRICOT: [string, string, string] = ['rgba(255,252,220,1)', 'rgba(255,214,70,1)', 'rgba(235,150,20,1)']
+
+/** Đèn lồng đỏ Tết treo trên cao: thân bầu dục, nan vàng, chóp + tua, quầng sáng đỏ cam. */
+function lanterns(c: C, w: number, h: number, seed: number, spots: [number, number, number][], blur: number) {
+  const r = rng(seed), u = w / 1920
+  layer(c, w, h, blur * u, 'source-over', (l) => {
+    for (const [xf, yf, k] of spots) {
+      const x = xf * w, y = yf * h, rx = 46 * u * k, ry = 40 * u * k
+      l.strokeStyle = 'rgba(120,60,20,0.8)'
+      l.lineWidth = 2 * u
+      l.beginPath()
+      l.moveTo(x, 0)
+      l.lineTo(x, y - ry)
+      l.stroke()
+      glow(l, x, y, rx * 4, 'rgba(255,70,30,0.35)')
+      const g = l.createRadialGradient(x - rx * 0.2, y - ry * 0.2, 0, x, y, rx * 1.1)
+      g.addColorStop(0, 'rgba(255,190,90,1)')
+      g.addColorStop(0.35, 'rgba(240,50,30,1)')
+      g.addColorStop(1, 'rgba(120,6,10,1)')
+      l.fillStyle = g
+      l.beginPath()
+      l.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2)
+      l.fill()
+      l.strokeStyle = 'rgba(255,200,90,0.55)'
+      l.lineWidth = 1.6 * u * k
+      for (const f of [-0.6, -0.25, 0.25, 0.6]) {
+        l.beginPath()
+        l.ellipse(x, y, rx * Math.abs(f), ry, 0, 0, Math.PI * 2)
+        l.stroke()
+      }
+      l.fillStyle = 'rgba(230,170,60,1)'
+      l.fillRect(x - rx * 0.45, y - ry - 8 * u * k, rx * 0.9, 9 * u * k)
+      l.fillRect(x - rx * 0.45, y + ry - 1, rx * 0.9, 9 * u * k)
+      l.strokeStyle = 'rgba(220,40,30,0.9)'
+      l.lineWidth = 1.2 * u
+      for (let t = 0; t < 9; t++) {
+        const tx = x - rx * 0.3 + (t / 8) * rx * 0.6
+        l.beginPath()
+        l.moveTo(tx, y + ry + 8 * u * k)
+        l.lineTo(tx + (r() - 0.5) * 4 * u, y + ry + (40 + r() * 14) * u * k)
+        l.stroke()
+      }
+    }
+  })
+}
+
+/** Pháo hoa nhòe xa: tia tỏa tròn, đầu tia sáng. */
+function fireworks(c: C, w: number, h: number, seed: number, spots: [number, number, number, string][]) {
+  const r = rng(seed), u = w / 1920
+  layer(c, w, h, 2.5 * u, 'lighter', (l) => {
+    for (const [xf, yf, rad, col] of spots) {
+      const x = xf * w, y = yf * h, R = rad * w
+      glow(l, x, y, R * 1.2, col.replace(/[\d.]+\)$/, '0.18)'))
+      for (let i = 0; i < 70; i++) {
+        const a = r() * Math.PI * 2, d = R * (0.55 + r() * 0.45)
+        l.strokeStyle = col
+        l.globalAlpha = 0.25 + r() * 0.5
+        l.lineWidth = (1 + r() * 1.5) * u
+        l.beginPath()
+        l.moveTo(x + Math.cos(a) * d * 0.3, y + Math.sin(a) * d * 0.3)
+        l.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d)
+        l.stroke()
+        l.fillStyle = '#fff'
+        l.beginPath()
+        l.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, 1.6 * u, 0, Math.PI * 2)
+        l.fill()
+      }
+      l.globalAlpha = 1
+    }
+  })
+}
+
+/** Cây thông Noel nhòe ở xa: tán xanh sẫm nhiều tầng, đèn vàng, quả châu đỏ, ngôi sao trên ngọn. */
+function xmasTree(c: C, w: number, h: number, seed: number, xf: number, base: number, height: number, blur: number) {
+  const r = rng(seed), u = w / 1920
+  const x = xf * w, yb = base * h, H = height * h, top = yb - H
+  layer(c, w, h, blur * u, 'source-over', (l) => {
+    glow(l, x, yb - H * 0.45, H * 0.75, 'rgba(255,190,110,0.22)')
+    for (let t = 0; t < 5; t++) {
+      const y0 = top + (H * t) / 5.6, y1 = top + (H * (t + 1.6)) / 5.6, half = H * (0.12 + t * 0.075)
+      const g = l.createLinearGradient(x - half, 0, x + half, 0)
+      g.addColorStop(0, '#062014')
+      g.addColorStop(0.5, '#0f3a24')
+      g.addColorStop(1, '#05180f')
+      l.fillStyle = g
+      l.beginPath()
+      l.moveTo(x, y0)
+      l.quadraticCurveTo(x + half * 0.5, y1 - (y1 - y0) * 0.3, x + half, y1)
+      l.quadraticCurveTo(x, y1 - (y1 - y0) * 0.12, x - half, y1)
+      l.quadraticCurveTo(x - half * 0.5, y1 - (y1 - y0) * 0.3, x, y0)
+      l.fill()
+    }
+    for (let i = 0; i < 110; i++) {
+      const fy = r(), y = top + H * (0.08 + fy * 0.9), half = H * (0.05 + fy * 0.42)
+      const px = x + (r() * 2 - 1) * half * 0.92
+      if (r() < 0.22) {
+        l.fillStyle = r() < 0.5 ? 'rgba(200,20,40,1)' : 'rgba(230,180,80,1)'
+        l.beginPath()
+        l.arc(px, y, (5 + r() * 5) * u, 0, Math.PI * 2)
+        l.fill()
+      } else {
+        glow(l, px, y, 14 * u, 'rgba(255,210,130,0.9)')
+        glow(l, px, y, 4 * u, 'rgba(255,255,230,1)')
+      }
+    }
+  })
+  lamp(c, x, top - 6 * u, 9 * u, 'rgba(255,220,140,1)', 1.2)
+}
+
+/** Tuyết rơi: hạt nhỏ sắc nét + hạt to nhòe gần ống kính. */
+function snow(c: C, w: number, h: number, seed: number, n: number) {
+  const r = rng(seed), u = w / 1920
+  for (const [blur, part, big] of [[0, 0.7, 1], [4, 0.3, 3]] as const) {
+    layer(c, w, h, blur * u, 'lighter', (l) => {
+      for (let i = 0; i < n * part; i++) {
+        l.globalAlpha = 0.35 + r() * 0.6
+        l.fillStyle = '#ffffff'
+        l.beginPath()
+        l.arc(r() * w, r() * h, (0.8 + r() * 2.2) * u * big, 0, Math.PI * 2)
+        l.fill()
+      }
+    })
+  }
+}
+
+/** Ô kính màu nhà thờ (vòm nhọn) phát sáng nhòe. */
+function stainedGlass(c: C, w: number, h: number, seed: number, xf: number, yf: number, wf: number, hf: number, blur: number) {
+  const r = rng(seed), u = w / 1920
+  const x = xf * w, y = yf * h, ww = wf * w, hh = hf * h
+  layer(c, w, h, blur * u, 'lighter', (l) => {
+    glow(l, x + ww / 2, y + hh / 2, hh * 0.9, 'rgba(90,120,255,0.25)')
+    l.save()
+    l.beginPath()
+    l.moveTo(x, y + hh)
+    l.lineTo(x, y + ww * 0.6)
+    l.quadraticCurveTo(x, y, x + ww / 2, y - ww * 0.1)
+    l.quadraticCurveTo(x + ww, y, x + ww, y + ww * 0.6)
+    l.lineTo(x + ww, y + hh)
+    l.closePath()
+    l.clip()
+    const cols = ['rgba(70,110,255,0.9)', 'rgba(160,80,230,0.85)', 'rgba(255,190,90,0.8)', 'rgba(220,60,90,0.75)', 'rgba(90,200,220,0.75)']
+    const cw = ww / 4, chh = hh / 7
+    for (let i = 0; i < 4; i++) for (let j = -1; j < 7; j++) {
+      l.fillStyle = cols[Math.floor(r() * cols.length)]
+      l.fillRect(x + i * cw + 2 * u, y + j * chh + 2 * u, cw - 4 * u, chh - 4 * u)
+    }
+    // thánh giá sáng giữa ô
+    l.fillStyle = 'rgba(255,240,200,0.95)'
+    l.fillRect(x + ww / 2 - 5 * u, y + hh * 0.2, 10 * u, hh * 0.42)
+    l.fillRect(x + ww / 2 - ww * 0.2, y + hh * 0.32, ww * 0.4, 10 * u)
+    l.restore()
+  }, 0.7)
+}
+
 const PURPLE = ['rgba(200,140,255,1)', 'rgba(255,150,230,1)', 'rgba(150,120,255,1)', 'rgba(235,200,255,1)']
 const BLUE = ['rgba(110,170,255,1)', 'rgba(170,210,255,1)', 'rgba(80,120,240,1)', 'rgba(200,225,255,1)']
 const GOLD = ['rgba(255,190,100,1)', 'rgba(255,220,150,1)', 'rgba(240,150,70,1)', 'rgba(255,235,190,1)']
@@ -616,6 +850,81 @@ export function drawScene(id: string, c: C, w: number, h: number) {
       sparkles(c, w, h, 89, 90, 'rgba(220,190,255,1)')
       vignette(c, w, h, 0.6)
       grain(c, w, h, 243, 0.05)
+      break
+    case 'tet-do': // Tết: sân khấu đỏ vàng, đèn lồng, pháo hoa xa, cành đào hai góc, cánh hoa bay
+      vgrad(c, w, h, [[0, '#1a0204'], [0.5, '#4a060c'], [1, '#1c0205']])
+      glow(c, w * 0.5, h * 0.5, w * 0.6, 'rgba(230,40,40,0.45)')
+      glow(c, w * 0.5, h * 0.25, w * 0.35, 'rgba(255,170,60,0.35)')
+      fireworks(c, w, h, 251, [[0.32, 0.2, 0.07, 'rgba(255,200,90,1)'], [0.7, 0.14, 0.05, 'rgba(255,120,90,1)'], [0.55, 0.3, 0.04, 'rgba(255,220,150,1)']])
+      rig(c, w, h, 253, 6, ['rgba(255,190,110,1)', 'rgba(255,255,255,1)', 'rgba(255,120,90,1)'], 0.12)
+      haze(c, w, h, 255, 12, ['rgba(230,60,50,1)', 'rgba(255,150,70,1)'], 0.14, 0.3, 0.95)
+      bokehDepth(c, w, h, 257, [...GOLD.slice(0, 2), 'rgba(255,90,80,1)', 'rgba(255,170,200,1)'], { yMin: 0.1, yMax: 0.9 })
+      lanterns(c, w, h, 259, [[0.12, 0.13, 1.1], [0.26, 0.07, 0.8], [0.84, 0.1, 1], [0.95, 0.2, 0.75]], 6)
+      glossyFloor(c, w, h, 0.86, '#1a0204')
+      blossomBranch(c, w, h, 261, -0.02, 0.02, 0.55, 0.32, PEACH, 0.6)
+      blossomBranch(c, w, h, 263, -0.02, 1.0, -0.45, 0.26, PEACH, 3.5, 1.2)
+      blossomBranch(c, w, h, 265, 1.02, 0.95, Math.PI + 0.5, 0.2, APRICOT, 8, 1.3)
+      petals(c, w, h, 267, 36)
+      sparkles(c, w, h, 269, 80, 'rgba(255,215,150,1)')
+      vignette(c, w, h, 0.5)
+      grain(c, w, h, 271, 0.05)
+      break
+    case 'hoa-dao': // sân khấu xanh tím đêm, cành hoa đào hồng góc trên + góc dưới, cánh đào bay
+      vgrad(c, w, h, [[0, '#04061a'], [0.55, '#17154a'], [1, '#070822']])
+      glow(c, w * 0.55, h * 0.45, w * 0.55, 'rgba(90,80,230,0.45)')
+      glow(c, w * 0.15, h * 0.2, w * 0.3, 'rgba(255,120,190,0.25)')
+      rig(c, w, h, 281, 7, ['rgba(150,170,255,1)', 'rgba(255,255,255,1)', 'rgba(200,150,255,1)'], 0.13)
+      haze(c, w, h, 283, 12, ['rgba(110,100,240,1)', 'rgba(200,110,230,1)'], 0.14, 0.3, 0.95)
+      layer(c, w, h, 13 * u, 'source-over', (l) => piano(l, w * 0.3, h * 0.82, 1.3 * u, 'rgba(190,190,255,0.7)', true), 0.8)
+      bokehDepth(c, w, h, 285, [...BLUE.slice(0, 2), ...PURPLE.slice(0, 2)], { yMin: 0.05, yMax: 0.9 })
+      glossyFloor(c, w, h, 0.87, '#05061a')
+      blossomBranch(c, w, h, 287, -0.02, 0.0, 0.45, 0.3, PEACH, 0.6)
+      blossomBranch(c, w, h, 289, 1.02, 1.0, Math.PI + 0.55, 0.24, PEACH, 5, 1.25)
+      petals(c, w, h, 291, 40)
+      sparkles(c, w, h, 293, 80, 'rgba(210,200,255,1)')
+      vignette(c, w, h, 0.55)
+      grain(c, w, h, 295, 0.05)
+      break
+    case 'hoa-mai': // xuân vàng ấm: cành mai vàng, đèn lồng, bokeh vàng
+      vgrad(c, w, h, [[0, '#120703'], [0.5, '#3a1a08'], [1, '#140803']])
+      glow(c, w * 0.5, h * 0.45, w * 0.55, 'rgba(255,160,60,0.4)')
+      haze(c, w, h, 301, 10, ['rgba(220,130,50,1)', 'rgba(255,190,90,1)'], 0.13, 0.2, 0.95)
+      rig(c, w, h, 302, 6, ['rgba(255,200,120,1)', 'rgba(255,255,255,1)'], 0.1)
+      bokehDepth(c, w, h, 303, GOLD, { n: 1.2 })
+      lanterns(c, w, h, 305, [[0.9, 0.12, 1], [0.78, 0.05, 0.7]], 7)
+      blossomBranch(c, w, h, 307, -0.02, 0.05, 0.5, 0.32, APRICOT, 0.6)
+      blossomBranch(c, w, h, 306, -0.02, 0.3, 0.1, 0.26, APRICOT, 2)
+      blossomBranch(c, w, h, 309, -0.02, 0.98, -0.5, 0.22, APRICOT, 4, 1.2)
+      sparkles(c, w, h, 311, 110, 'rgba(255,225,150,1)')
+      vignette(c, w, h, 0.55)
+      grain(c, w, h, 313, 0.05)
+      break
+    case 'noel': // đêm Noel: sân khấu xanh đêm, cây thông nhòe, tuyết rơi, nến, đèn ấm
+      vgrad(c, w, h, [[0, '#020617'], [0.55, '#0b1c4a'], [1, '#040a1e']])
+      glow(c, w * 0.55, h * 0.5, w * 0.55, 'rgba(70,110,255,0.4)')
+      stainedGlass(c, w, h, 321, 0.86, 0.08, 0.08, 0.36, 10)
+      rig(c, w, h, 323, 6, ['rgba(160,190,255,1)', 'rgba(255,255,255,1)'], 0.11)
+      haze(c, w, h, 325, 12, ['rgba(80,110,240,1)', 'rgba(140,170,255,1)'], 0.14, 0.35, 1)
+      xmasTree(c, w, h, 327, 0.58, 0.9, 0.62, 9)
+      bokehDepth(c, w, h, 329, [...GOLD.slice(0, 2), ...BLUE.slice(0, 2)], { yMin: 0.05, yMax: 0.95 })
+      glossyFloor(c, w, h, 0.9, '#030818')
+      candles(c, w, h, 331, 5, 0.9, 1, 10)
+      snow(c, w, h, 333, 260)
+      vignette(c, w, h, 0.55)
+      grain(c, w, h, 335, 0.05)
+      break
+    case 'thanh-duong': // nhà thờ đêm: ô kính màu, nến, ánh vàng ấm
+      vgrad(c, w, h, [[0, '#03040f'], [0.55, '#121533'], [1, '#06060f']])
+      stainedGlass(c, w, h, 341, 0.6, 0.1, 0.1, 0.42, 14)
+      stainedGlass(c, w, h, 343, 0.82, 0.14, 0.08, 0.34, 22)
+      glow(c, w * 0.3, h * 0.75, w * 0.4, 'rgba(255,170,80,0.3)')
+      haze(c, w, h, 345, 10, ['rgba(90,100,220,1)', 'rgba(255,170,90,1)'], 0.12, 0.3, 1)
+      bokehDepth(c, w, h, 347, [...GOLD.slice(0, 2), ...BLUE.slice(0, 1)], { yMin: 0.3, yMax: 0.95, n: 0.8 })
+      candles(c, w, h, 349, 12, 0.7, 0.85, 4)
+      candles(c, w, h, 351, 5, 0.86, 1, 12)
+      sparkles(c, w, h, 353, 60, 'rgba(255,225,170,1)')
+      vignette(c, w, h, 0.6)
+      grain(c, w, h, 355, 0.05)
       break
     default:
       vgrad(c, w, h, [[0, '#120c2a'], [1, '#3a2470']])

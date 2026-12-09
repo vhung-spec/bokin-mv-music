@@ -139,6 +139,24 @@ def test_channel_templates(auth_app):
     assert create(ed, name="Y")["preset"] is None
 
 
+def test_mau_kenh_trang_tri_va_dong_rieng(auth_app):
+    """Mẫu giữ tông Vàng kim / Hồng xuân, họa tiết, chỗ dòng nhỏ; KHÔNG giữ chỗ kéo riêng từng dòng (riêng từng ảnh bìa)."""
+    c = setup_team(auth_app)
+    ad = c["admin"]
+    d = {**DESIGN, "theme": "kim", "moves": {"title-0": {"x": 30, "y": -12}},
+         "style": {**DESIGN["style"], "ornament": "star", "kickerBelow": True}}
+    pre = ad.post("/api/thumbnails/templates", json={"name": "Xuân", "design": d}).json()["templates"][0]["preset"]
+    assert pre["theme"] == "kim" and pre["style"]["ornament"] == "star" and pre["style"]["kickerBelow"] is True
+    assert "moves" not in json.dumps(pre)
+    bad = {**DESIGN, "theme": "hong", "style": {**DESIGN["style"], "ornament": "<b>", "kickerBelow": "co"}}
+    pre2 = ad.post("/api/thumbnails/templates", json={"name": "Tết", "design": bad}).json()["templates"][1]["preset"]
+    assert pre2["theme"] == "hong" and "ornament" not in pre2["style"] and "kickerBelow" not in pre2["style"]
+    # thiết kế có kéo riêng từng dòng lưu nguyên vẹn
+    t = create(ad, name="Một Cõi Đi Về")
+    assert ad.put(f"/api/thumbnails/{t['id']}", json={"design": d, "base_rev": 0}).status_code == 200
+    assert ad.get(f"/api/thumbnails/{t['id']}").json()["design"]["moves"] == {"title-0": {"x": 30, "y": -12}}
+
+
 # ------------------------------------------------------------------ xung đột: lưu phần mình sửa thành bản riêng
 
 def tag(url):

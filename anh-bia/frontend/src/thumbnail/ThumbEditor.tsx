@@ -6,9 +6,9 @@ import { timeAgo, useToast } from '../util'
 import { CAPS_FONTS, DEFAULT_LOGO, FONT_PAIRS, SCRIPT_FONTS, SERIF_FONTS, THEMES, designFonts, ensureFonts, fontById, fontsLoaded } from './engine/brand'
 import type { ThemeId } from './engine/brand'
 import { DEFAULT_PERSON, DEFAULT_STYLE, H, TEMPLATE_LABELS, W, applyPreset, defaultDesign, parseTracks, splitTitle, titleText } from './engine/design'
-import type { Design, LogoPos, Side, TemplateId } from './engine/design'
+import type { Design, LogoPos, Ornament, Side, TemplateId } from './engine/design'
 import { bgRect, createCanvas, drawXf, exportJpeg, isSwapped, makePerson, maskBox, personMap, personXf, renderDesign, suggestSide, suggestTheme, TIMESTAMP_ZONE } from './engine/render'
-import type { Assets, Box, LayoutInfo, PersonMap, Src } from './engine/render'
+import type { Assets, Box, LayoutInfo, Part, PersonMap, Src } from './engine/render'
 import { sceneCanvas } from './engine/scenes'
 import FontPicker from './FontPicker'
 import { runChecks } from './engine/checks'
@@ -78,6 +78,27 @@ function imgBlob(img: CanvasImageSource & { width: number; height: number }, typ
 }
 
 const MODE_LABEL = { text: 'khối chữ', bg: 'ảnh gốc', person: 'ca sĩ' } as const
+
+/** Tên phần chữ đang chọn để kéo riêng (khóa: engine/render.ts, d.moves). */
+export function partLabel(key: string, template: TemplateId, kickerBelow = false): string {
+  const t = key.match(/^title-(\d+)$/)
+  if (t) return `${template === 'album' ? 'Tên album' : 'Tên bài'} – dòng ${+t[1] + 1}`
+  const names: Record<string, string> = {
+    kicker: template === 'mv' && !kickerBelow ? 'Dòng nhỏ phía trên' : 'Dòng nhỏ phía dưới', swash: 'Nét lượn', ornament: 'Họa tiết', singer: 'Tên ca sĩ',
+    credit: 'Sáng tác', label: 'Chữ "Album"', subtitle: 'Dòng phụ', tracks: 'Danh sách bài',
+  }
+  return names[key] ?? key
+}
+
+/** Phần chữ dưới điểm (x, y) của khung 1280×720: khung nhỏ nhất chứa điểm (nới 8 px cho dễ bấm dòng mảnh). */
+export function hitPart(parts: Part[], x: number, y: number): string | null {
+  const pad = 8
+  const hit = parts.filter((p) => x >= p.box.x - pad && x <= p.box.x + p.box.w + pad && y >= p.box.y - pad && y <= p.box.y + p.box.h + pad)
+  hit.sort((a, b) => a.box.w * a.box.h - b.box.w * b.box.h)
+  return hit[0]?.key ?? null
+}
+
+const hasMoves = (d: Design) => Object.values(d.moves ?? {}).some((m) => m.x || m.y)
 type Tab = 'content' | 'layout' | 'image'
 const TABS: [Tab, string][] = [['content', 'Nội dung'], ['layout', 'Chữ & bố cục'], ['image', 'Ảnh & ca sĩ']]
 
@@ -115,6 +136,13 @@ export default function ThumbEditor({ id }: { id: string }) {
   const [info, setInfo] = useState<LayoutInfo | null>(null)
   const [issues, setIssues] = useState<Issue[]>([])
   const [mode, setMode] = useState<'text' | 'bg' | 'person'>('text')
+  /** phần chữ đang chọn để kéo riêng (null = kéo cả khối) */
+  const [sel, setSel] = useState<string | null>(null)
+  /** kéo chữ: từng dòng (bấm trúng dòng nào kéo dòng đó) hay cả khối */
+  const [grab, setGrab] = useState<'line' | 'block'>(() => (localStorage.getItem('anhbia.grab') === 'block' ? 'block' : 'line'))
+  useEffect(() => { localStorage.setItem('anhbia.grab', grab); if (grab === 'block') setSel(null) }, [grab])
+  /** khung các phần chữ của lần vẽ mới nhất (cả lúc đang kéo) */
+  const [parts, setParts] = useState<Part[]>([])
   /** lớp trợ giúp (vùng đã tách, khung mặt, ô thời lượng): mặc định TẮT — thấy màu thật */
   const [guides, setGuides] = useState(false)
   const [tab, setTab] = useState<Tab>('content')
@@ -393,6 +421,7 @@ export default function ThumbEditor({ id }: { id: string }) {
     const raf = requestAnimationFrame(() => {
       if (!fc.current) return
       const li = timed('render', () => renderDesign(fc.current!, design, assets))
+      setParts(li.parts)
       // đang kéo: chỉ vẽ lại khung chính; kiểm tra + ảnh xem trước nhỏ chạy khi nhả chuột
       if (dragging.current) return
       setInfo(li)
@@ -465,16 +494,23 @@ export default function ThumbEditor({ id }: { id: string }) {
     return { ...d, template: t, fields: { ...d.fields, title } }
   })
   const setSide = (m: 'left' | 'auto' | 'right') => update((d) => m === 'auto'
-    ? { ...d, sideMode: 'auto', side: suggestSide(rec?.faces ?? []), offset: { x: 0, y: 0 } }
-    : { ...d, sideMode: 'manual', side: m, offset: { x: 0, y: 0 } })
+    ? { ...d, sideMode: 'auto', side: suggestSide(rec?.faces ?? []), offset: { x: 0, y: 0 }, moves: {} }
+    : { ...d, sideMode: 'manual', side: m, offset: { x: 0, y: 0 }, moves: {} })
 
   // ---------- kéo khối chữ / ảnh nền / ca sĩ trên khung xem trước: một lần kéo = một bước hoàn tác
-  const drag = useRef<{ x: number; y: number; g: string } | null>(null)
+  const drag = useRef<{ x: number; y: number; g: string; part: string | null } | null>(null)
   const gestures = useRef(0)
   const onDown = (e: React.PointerEvent) => {
     if (ro || (e.target as HTMLElement).closest('button')) return
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-    drag.current = { x: e.clientX, y: e.clientY, g: `drag:${++gestures.current}` }
+    // chế độ chữ: bấm trúng một dòng = chọn và kéo riêng dòng đó; bấm chỗ trống = kéo cả khối
+    let hit: string | null = null
+    if (mode === 'text' && grab === 'line' && canvasEl.current) {
+      const r = canvasEl.current.getBoundingClientRect()
+      hit = hitPart(parts, (e.clientX - r.left) * (W / r.width), (e.clientY - r.top) * (H / r.height))
+      setSel(hit)
+    }
+    drag.current = { x: e.clientX, y: e.clientY, g: `drag:${++gestures.current}`, part: hit }
   }
   const onMove = (e: React.PointerEvent) => {
     if (!drag.current || !canvasEl.current) return
@@ -483,12 +519,17 @@ export default function ThumbEditor({ id }: { id: string }) {
     if (!dx && !dy) return
     drag.current = { ...drag.current, x: e.clientX, y: e.clientY }
     dragging.current = true
-    nudge(dx, dy, drag.current.g)
+    nudge(dx, dy, drag.current.g, drag.current.part)
   }
   /** dời khối chữ (chế độ chữ), ca sĩ, hoặc phần ảnh nền đang thấy (chế độ nền) dx, dy điểm ảnh của khung 1280×720 */
-  const nudge = (dx: number, dy: number, group: string) => {
+  const nudge = (dx: number, dy: number, group: string, part: string | null = sel) => {
     if (ro) return
-    if (mode === 'text') {
+    if (mode === 'text' && part) {
+      update((d) => {
+        const m = d.moves?.[part] ?? { x: 0, y: 0 }
+        return { ...d, moves: { ...d.moves, [part]: { x: Math.round(m.x + dx), y: Math.round(m.y + dy) } } }
+      }, group)
+    } else if (mode === 'text') {
       update((d) => ({ ...d, offset: { x: Math.round(d.offset.x + dx), y: Math.round(d.offset.y + dy) } }), group)
     } else if (mode === 'person') {
       update((d) => ({ ...d, person: { ...d.person, x: Math.round(d.person.x + dx), y: Math.round(d.person.y + dy) } }), group)
@@ -515,10 +556,14 @@ export default function ThumbEditor({ id }: { id: string }) {
     const dir: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
     if (dir[e.key]) {
       e.preventDefault()
-      nudge(dir[e.key][0] * step, dir[e.key][1] * step, `nudge:${mode}`)
+      nudge(dir[e.key][0] * step, dir[e.key][1] * step, `nudge:${mode}${mode === 'text' && sel ? `:${sel}` : ''}`)
+    } else if (e.key === 'Escape' && sel) {
+      e.preventDefault()
+      setSel(null)
     } else if (e.key === 'Home' && mode === 'text') {
       e.preventDefault()
-      update((x) => ({ ...x, offset: { x: 0, y: 0 } }))
+      if (sel) resetPart(sel)
+      else resetText()
     } else if (e.key === 'Home' && mode === 'person') {
       e.preventDefault()
       update((x) => ({ ...x, person: { ...x.person, x: 0, y: 0, scale: 1, flip: false } }))
@@ -532,6 +577,17 @@ export default function ThumbEditor({ id }: { id: string }) {
       setMode('person')
     }
   }
+
+  const resetText = () => update((x) => ({ ...x, offset: { x: 0, y: 0 }, moves: {} }))
+  const resetPart = (key: string) => update((x) => {
+    const { [key]: _, ...rest } = x.moves ?? {}
+    return { ...x, moves: rest }
+  })
+  // phần đang chọn không còn trên ảnh (xóa chữ, đổi mẫu): bỏ chọn
+  useEffect(() => {
+    if (sel && parts.length && !parts.some((p) => p.key === sel)) setSel(null)
+  }, [parts, sel])
+  useEffect(() => { if (mode !== 'text') setSel(null) }, [mode])
 
   // ---------- thao tác
   const onRec = (r: ThumbRecord) => setRec((old) => mergeRec(old, r))
@@ -761,13 +817,25 @@ export default function ThumbEditor({ id }: { id: string }) {
         <section className="thumb-stage">
           <div className="stage-tools">
             <div className="seg" role="group" aria-label="Kéo trên ảnh để dời">
-              <button aria-pressed={mode === 'text'} className={mode === 'text' ? 'on' : ''} onClick={() => setMode('text')} title="Kéo trên ảnh (hoặc bấm vào ảnh rồi dùng phím mũi tên) để dời cả khối chữ">✥ Dời chữ</button>
+              <button aria-pressed={mode === 'text'} className={mode === 'text' ? 'on' : ''} onClick={() => setMode('text')} title="Bấm vào một dòng chữ rồi kéo (hoặc dùng phím mũi tên) để dời riêng dòng đó; kéo ở chỗ trống để dời cả khối chữ">✥ Dời chữ</button>
               <button aria-pressed={mode === 'bg'} className={mode === 'bg' ? 'on' : ''} onClick={() => setMode('bg')} title="Kéo trên ảnh để chọn phần ảnh gốc hiện ra (cần phóng > 100%, ở mục Ảnh & ca sĩ)">🖼 Dời ảnh</button>
               <button aria-pressed={mode === 'person'} className={mode === 'person' ? 'on' : ''} disabled={!swapped} onClick={() => setMode('person')}
                 title={swapped ? 'Kéo trên ảnh để dời ca sĩ; phím + / − đổi cỡ' : 'Ghép ca sĩ lên nền mới (mục Ảnh & ca sĩ) để dời được ca sĩ'}>👤 Dời ca sĩ</button>
             </div>
+            {mode === 'text' && !ro && (
+              <div className="seg" role="group" aria-label="Kéo chữ">
+                <button aria-pressed={grab === 'line'} className={grab === 'line' ? 'on' : ''} onClick={() => setGrab('line')} title="Bấm vào dòng nào thì kéo riêng dòng đó; kéo ở chỗ trống = cả khối">Từng dòng</button>
+                <button aria-pressed={grab === 'block'} className={grab === 'block' ? 'on' : ''} onClick={() => setGrab('block')} title="Kéo ở đâu cũng dời cả khối chữ">Cả khối</button>
+              </div>
+            )}
             {d && (mode === 'text'
-              ? <button className="ghost small" disabled={ro || (!d.offset.x && !d.offset.y)} onClick={() => update((x) => ({ ...x, offset: { x: 0, y: 0 } }))}>Chữ về chỗ chuẩn</button>
+              ? (sel
+                ? <span className="sel-tools">
+                    <b>Đang chọn: {partLabel(sel, d.template, d.style.kickerBelow)}</b>
+                    <button className="ghost small" disabled={ro || !(d.moves?.[sel]?.x || d.moves?.[sel]?.y)} onClick={() => resetPart(sel)}>Dòng này về chỗ cũ</button>
+                    <button className="ghost small" onClick={() => setSel(null)} title="Esc">Bỏ chọn</button>
+                  </span>
+                : <button className="ghost small" disabled={ro || (!d.offset.x && !d.offset.y && !hasMoves(d))} onClick={resetText}>Chữ về chỗ chuẩn</button>)
               : mode === 'person'
                 ? <button className="ghost small" disabled={ro} onClick={() => update((x) => ({ ...x, person: { ...x.person, x: 0, y: 0, scale: 1, flip: false } }))}>Ca sĩ về chỗ cũ</button>
                 : <span className="muted small">Phóng ảnh: {pct(d.bg.zoom)} (mục Ảnh & ca sĩ)</span>)}
@@ -780,8 +848,13 @@ export default function ThumbEditor({ id }: { id: string }) {
           <div className="stage-fit">
             <div ref={stageEl} className={`stage ${mode}`} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
               tabIndex={ro ? -1 : 0} onKeyDown={onKey} role="application"
-              aria-label={`Khung xem trước ảnh bìa. Phím mũi tên dời ${MODE_LABEL[mode]} (Shift: bước lớn), T: dời chữ, B: dời ảnh, C: dời ca sĩ, + / −: cỡ ca sĩ, Home: về chỗ chuẩn, Ctrl+Z / Ctrl+Y: hoàn tác / làm lại`}>
+              aria-label={`Khung xem trước ảnh bìa. Bấm vào một dòng chữ để kéo riêng dòng đó. Phím mũi tên dời ${MODE_LABEL[mode]} hoặc dòng đang chọn (Shift: bước lớn), Esc: bỏ chọn dòng, T: dời chữ, B: dời ảnh, C: dời ca sĩ, + / −: cỡ ca sĩ, Home: về chỗ chuẩn, Ctrl+Z / Ctrl+Y: hoàn tác / làm lại`}>
               <canvas ref={canvasEl} />
+              {mode === 'text' && grab === 'line' && !ro && d && (
+                <div className="parts" aria-hidden>
+                  {parts.map((p) => <div key={p.key} className={`g-part${p.key === sel ? ' on' : ''}`} style={box(p.box)} />)}
+                </div>
+              )}
               {guides && info && (
                 <div className="guides" aria-hidden>
                   <canvas ref={personEl} className="g-person" width={640} height={360} />
@@ -796,7 +869,7 @@ export default function ThumbEditor({ id }: { id: string }) {
                 </div>
               )}
               {(!fontsOk || !d) && <div className="stage-wait">Đang tải font và ảnh gốc…</div>}
-              {!ro && <div className="key-hint">← ↑ → ↓ dời {MODE_LABEL[mode]} · Shift: bước lớn · T / B{swapped ? ' / C' : ''}: chữ / ảnh{swapped ? ' / ca sĩ' : ''}{mode === 'person' ? ' · + / −: cỡ ca sĩ' : ''} · Home: về chỗ chuẩn · Ctrl+Z: hoàn tác</div>}
+              {!ro && <div className="key-hint">{mode === 'text' && grab === 'line' ? 'Bấm vào một dòng để kéo riêng · ' : ''}← ↑ → ↓ dời {mode === 'text' && sel && d ? partLabel(sel, d.template, d.style.kickerBelow).toLowerCase() : MODE_LABEL[mode]} · Shift: bước lớn · T / B{swapped ? ' / C' : ''}: chữ / ảnh{swapped ? ' / ca sĩ' : ''}{mode === 'person' ? ' · + / −: cỡ ca sĩ' : ''}{sel ? ' · Esc: bỏ chọn' : ''} · Home: về chỗ chuẩn · Ctrl+Z: hoàn tác</div>}
             </div>
           </div>
           <div className="previews">
@@ -884,7 +957,7 @@ export default function ThumbEditor({ id }: { id: string }) {
                   ) : (
                     <>
                       {/* thứ tự ô theo thứ tự trên ảnh: dòng nhỏ phía trên → tên bài → ca sĩ */}
-                      {d.template === 'mv' && <label>Dòng nhỏ phía trên<input value={d.fields.kicker} onChange={(e) => setField('kicker', e.target.value)} placeholder="MV OFFICIAL" /></label>}
+                      {d.template === 'mv' && !d.style.kickerBelow && <label>Dòng nhỏ phía trên<input value={d.fields.kicker} onChange={(e) => setField('kicker', e.target.value)} placeholder="MV OFFICIAL" /></label>}
                       <label htmlFor="f-title" className="block">Tên bài</label>
                       <TitleEditor id="f-title" value={d.fields.title} onChange={(v) => setField('title', v)} placeholder="Giọt nước mắt ngà" suggestions={songTitles} />
                       {d.template === 'mv' ? (
@@ -895,7 +968,7 @@ export default function ThumbEditor({ id }: { id: string }) {
                           <label>Nhạc sĩ<input value={d.fields.composer} list="thumb-composers" onChange={(e) => setField('composer', e.target.value.normalize('NFC'))} placeholder="Anh Bằng" /></label>
                         </div>
                       )}
-                      {d.template !== 'mv' && <label>Dòng nhỏ phía dưới<input value={d.fields.kicker} onChange={(e) => setField('kicker', e.target.value)} placeholder="MV OFFICIAL" /></label>}
+                      {(d.template !== 'mv' || d.style.kickerBelow) && <label>Dòng nhỏ phía dưới<input value={d.fields.kicker} onChange={(e) => setField('kicker', e.target.value)} placeholder="MV OFFICIAL" /></label>}
                     </>
                   )}
                   <datalist id="thumb-singers">{catalog?.singers.map((s) => <option key={s} value={s} />)}</datalist>
@@ -947,6 +1020,31 @@ export default function ThumbEditor({ id }: { id: string }) {
                   </div>
                   {suggest && <div className="muted small">Gợi ý theo màu ảnh: {THEMES[suggest.theme].label}</div>}
                 </div>
+                {d.template !== 'album' && (
+                  <div className="card">
+                    <h3>Trang trí</h3>
+                    <div className="row">
+                      <span className="lbl">Họa tiết</span>
+                      <div className="seg" role="group" aria-label="Họa tiết giữa nét lượn và tên ca sĩ">
+                        {([['none', 'Không'], ['star', '✦ Sao'], ['flower', '❀ Hoa'], ['snow', '❄ Tuyết']] as [Ornament, string][]).map(([v, l]) => (
+                          <button key={v} aria-pressed={(d.style.ornament ?? 'none') === v} className={(d.style.ornament ?? 'none') === v ? 'on' : ''}
+                            onClick={() => setStyle('ornament', v)}>{l}</button>
+                        ))}
+                      </div>
+                    </div>
+                    {d.template === 'mv' && (
+                      <div className="row">
+                        <span className="lbl">Dòng nhỏ</span>
+                        <div className="seg" role="group" aria-label="Chỗ đặt dòng nhỏ (MV OFFICIAL)">
+                          {([[false, 'Trên tên bài'], [true, 'Dưới tên ca sĩ']] as [boolean, string][]).map(([v, l]) => (
+                            <button key={l} aria-pressed={!!d.style.kickerBelow === v} className={!!d.style.kickerBelow === v ? 'on' : ''}
+                              onClick={() => setStyle('kickerBelow', v)}>{l}</button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </fieldset>
               {!ro && (
                 <AiSuggest rec={rec} design={d} assets={assets} fontsOk={fontsOk} basis={basis}
@@ -977,8 +1075,8 @@ export default function ThumbEditor({ id }: { id: string }) {
                   <FontPicker label="Chữ viết tay" list={SCRIPT_FONTS} value={d.style.script} sample={fontSample.script} onChange={(v) => setStyle('script', v)} />
                   <FontPicker label="Dòng nhỏ / danh sách" list={CAPS_FONTS} value={d.style.caps} upper sample={fontSample.caps} onChange={(v) => setStyle('caps', v)} />
                   <div className="row">
-                    <button className="ghost small" onClick={() => update((x) => ({ ...x, offset: { x: 0, y: 0 } }))}>Chữ về chỗ chuẩn</button>
-                    <button className="ghost small" onClick={() => update((x) => ({ ...x, style: { ...DEFAULT_STYLE }, offset: { x: 0, y: 0 }, bg: { zoom: 1, x: 0, y: 0 } }))}>Về mặc định</button>
+                    <button className="ghost small" onClick={resetText}>Chữ về chỗ chuẩn</button>
+                    <button className="ghost small" onClick={() => update((x) => ({ ...x, style: { ...DEFAULT_STYLE }, offset: { x: 0, y: 0 }, moves: {}, bg: { zoom: 1, x: 0, y: 0 } }))}>Về mặc định</button>
                     {auth.isAdmin && <SaveTemplate design={d} />}
                   </div>
                 </details>

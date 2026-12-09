@@ -274,6 +274,7 @@ const EXPECTED = [/409/, /Conflict/i, /net::ERR_FAILED/, /Failed to load resourc
 
   // kéo khối chữ chạm người → cảnh báo có chỗ + cách sửa → "Đặt chữ sau ca sĩ"
   if (pts) {
+    await p.click('.stage-tools button:has-text("Cả khối")');
     let warns = [], hit = null;
     const k = pts.left ? -1 : 1;
     for (let i = 0; i < 14 && !hit; i++) {
@@ -343,6 +344,7 @@ const EXPECTED = [/409/, /Conflict/i, /net::ERR_FAILED/, /Failed to load resourc
     // kéo = 1 bước
     const off0 = (await rec0(p, id)).design.offset;
     await p.click('.stage-tools button:has-text("Dời chữ")');
+    await p.click('.stage-tools button:has-text("Cả khối")');
     await drag(p, [expectSide === 'right' ? 0.75 : 0.25, 0.5], [expectSide === 'right' ? 0.72 : 0.28, 0.42], 20);
     await waitSaved(p);
     const off1 = (await rec0(p, id)).design.offset;
@@ -353,6 +355,33 @@ const EXPECTED = [/409/, /Conflict/i, /net::ERR_FAILED/, /Failed to load resourc
     const r2 = await waitRec(p, id, (r) => r.design.offset.x === off1.x && r.design.offset.y === off1.y);
     ok('Làm lại → về chỗ vừa kéo', r2.design.offset.x === off1.x && r2.design.offset.y === off1.y, r2.design.offset);
     await undoBtn(p).click();
+    await waitSaved(p);
+  }
+  {
+    // kéo riêng một dòng: bấm trúng dòng = chỉ dòng đó dời (d.moves), khối chữ giữ nguyên; Hoàn tác / Chữ về chỗ chuẩn
+    await p.click('.stage-tools button:has-text("Từng dòng")');
+    await p.waitForTimeout(300);
+    const before = await rec0(p, id);
+    const parts = await p.$$eval('.stage .g-part', (els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width } }));
+    const t = parts.find((q) => q.w > 40 && q.w < 400) || parts[1];
+    await p.mouse.move(t.x, t.y); await p.mouse.down();
+    await p.mouse.move(t.x - 60, t.y + 12, { steps: 10 }); await p.mouse.up();
+    const lab = (await p.locator('.sel-tools b').textContent().catch(() => '')) || '';
+    await p.locator('.stage').press('ArrowLeft');
+    const r1 = await waitRec(p, id, (r) => Object.keys(r.design.moves || {}).length === 1 && Object.values(r.design.moves)[0].x < -40);
+    const mv = Object.entries(r1.design.moves || {});
+    ok('Kéo riêng một dòng chữ → chỉ dòng đó dời, khối chữ giữ nguyên', parts.length >= 4 && /^Đang chọn: /.test(lab) && mv.length === 1 &&
+      r1.design.offset.x === before.design.offset.x && r1.design.offset.y === before.design.offset.y, { parts: parts.length, lab, moves: r1.design.moves, offset: r1.design.offset });
+    await shot(p, '05b_keo_rieng_dong');
+    await undoBtn(p).click(); await undoBtn(p).click();
+    const r2 = await waitRec(p, id, (r) => !Object.values(r.design.moves || {}).some((m) => m.x || m.y));
+    ok('Hoàn tác → dòng về chỗ cũ', !Object.values(r2.design.moves || {}).some((m) => m.x || m.y), r2.design.moves);
+    await redoBtn(p).click();
+    await p.waitForTimeout(400);
+    await p.locator('.stage').press('Escape');
+    await p.click('.stage-tools button:has-text("Chữ về chỗ chuẩn")');
+    const r3 = await waitRec(p, id, (r) => !Object.keys(r.design.moves || {}).length);
+    ok('"Chữ về chỗ chuẩn" → mọi dòng về chỗ chuẩn', !Object.keys(r3.design.moves || {}).length && !r3.design.offset.x && !r3.design.offset.y, r3.design);
     await waitSaved(p);
   }
   {
@@ -414,6 +443,27 @@ const EXPECTED = [/409/, /Conflict/i, /net::ERR_FAILED/, /Failed to load resourc
     ok('Chọn font bằng bàn phím (↓ Enter)', rec.design.style.serif !== f0 && !(await p.$('.font-pop')), { f0, f1: rec.design.style.serif });
     await undoBtn(p).click();
     await p.click('#panel-layout summary:has-text("Tùy chỉnh thêm")');
+  }
+  {
+    // trang trí kiểu sân khấu xuân: tông Vàng kim / Hồng xuân, họa tiết giữa gạch, dòng nhỏ dưới tên ca sĩ
+    const sw = await p.$$eval('#panel-layout .swatch', (xs) => xs.map((x) => x.textContent.trim()));
+    ok('Tông màu có Vàng kim và Hồng xuân', sw.includes('Vàng kim') && sw.includes('Hồng xuân'), sw);
+    const tpl = (await rec0(p, id)).design.template;
+    const n0 = await p.locator('.stage .g-part').count();
+    await p.click('#panel-layout .swatch:has-text("Vàng kim")');
+    await p.click('#panel-layout button:has-text("✦ Sao")');
+    const below = tpl === 'mv' && (await p.locator('#panel-layout button:has-text("Dưới tên ca sĩ")').count()) > 0;
+    if (below) await p.click('#panel-layout button:has-text("Dưới tên ca sĩ")');
+    rec = await waitRec(p, id, (x) => x.design.theme === 'kim' && x.design.style.ornament === 'star' && (!below || x.design.style.kickerBelow === true));
+    await p.waitForTimeout(400);
+    const n1 = await p.locator('.stage .g-part').count();
+    ok('Trang trí: Vàng kim + họa tiết ✦ (+ dòng nhỏ dưới tên ca sĩ) lưu vào thiết kế, họa tiết kéo riêng được',
+      rec.design.theme === 'kim' && rec.design.style.ornament === 'star' && (!below || rec.design.style.kickerBelow === true) && n1 === n0 + 1,
+      { tpl, theme: rec.design.theme, style: rec.design.style, parts: [n0, n1] });
+    await shot(p, '06b_trang_tri');
+    for (let i = 0; i < (below ? 3 : 2); i++) await undoBtn(p).click();
+    rec = await waitRec(p, id, (x) => x.design.theme !== 'kim' && (x.design.style.ornament ?? 'none') === 'none');
+    ok('Hoàn tác trang trí → về như cũ', rec.design.theme !== 'kim' && (rec.design.style.ornament ?? 'none') === 'none' && !rec.design.style.kickerBelow, rec.design.style);
   }
 
   // ================================================================ AI: chỉ chạy khi bấm, vẫn sửa trong lúc chờ, 1 bước hoàn tác
@@ -480,6 +530,7 @@ const EXPECTED = [/409/, /Conflict/i, /net::ERR_FAILED/, /Failed to load resourc
     await shot(p, '08_ten_bai_dai');
     // chữ chạm ô thời lượng → "Dời chữ lên"
     await p.click('.stage-tools button:has-text("Dời chữ")');
+    await p.click('.stage-tools button:has-text("Cả khối")');
     await p.locator('.stage').focus();
     for (let i = 0; i < 12; i++) await p.keyboard.press('Shift+ArrowDown');
     await p.waitForTimeout(500);

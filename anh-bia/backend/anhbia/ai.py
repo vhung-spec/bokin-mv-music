@@ -32,7 +32,7 @@ from .errors import BadRequest, NotFound, ProviderError, ProviderNotConfigured
 log = logging.getLogger("anhbia.ai")
 
 TEMPLATES = ("mv", "mv-credit", "album")
-THEMES = ("tim", "xanh", "vang")
+THEMES = ("tim", "xanh", "vang", "kim", "hong")
 SERIF_FONTS = ("playfair", "playfair-bold", "prata", "noto-display", "cormorant", "eb-garamond", "old-standard", "lora",
                "yeseva", "philosopher", "montserrat", "josefin", "lobster")
 SCRIPT_FONTS = ("great-vibes", "pinyon", "alex-brush", "imperial", "allura", "corinthia", "ms-madi", "meow", "lavishly",
@@ -50,7 +50,8 @@ Phong cách kênh:
 (style "serif"), ví dụ: Giọt | NƯỚC | Mắt | NGÀ; Mưa | CHIỀU; Để Nhớ | MỘT THỜI | Ta Đã Yêu.
 - Dòng nhỏ chữ in hoa giãn rộng có gạch hai bên: "MV OFFICIAL", tên ca sĩ, "Sáng tác: TÊN NHẠC SĨ".
 - Chữ ánh kim phát sáng. Tông màu: "tim" (bạc ánh tím), "xanh" (bạc ánh xanh đêm), "vang" (vàng champagne, ấm, hợp \
-nền nắng / đèn vàng / phòng trà). Chọn tông hợp màu nền phía đặt chữ.
+nền nắng / đèn vàng / phòng trà), "kim" (bạc trắng ánh vàng kim, hợp sân khấu xanh tím đêm / Noel), "hong" (bạc ánh hồng, \
+hợp nền đỏ Tết / hoa đào). Chọn tông hợp màu nền phía đặt chữ.
 - Logo kênh nhỏ ở góc trên cùng phía với chữ; YouTube che góc dưới phải bằng thời lượng video.
 
 Ba mẫu:

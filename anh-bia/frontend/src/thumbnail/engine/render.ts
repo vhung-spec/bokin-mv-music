@@ -4,9 +4,9 @@
 import { Circle, Ellipse, FabricImage, FabricText, Gradient, Line, Path, Rect, Shadow, StaticCanvas, cache } from 'fabric'
 import type { FabricObject } from 'fabric'
 import { CAPS_FONTS, SCRIPT_FONTS, SERIF_FONTS, THEMES, fontById } from './brand'
-import type { FontDef, Theme } from './brand'
+import type { FontDef, Theme, ThemeId } from './brand'
 import { H, W } from './design'
-import type { Design, Side, TitleWord } from './design'
+import type { Design, Ornament, Side, TitleWord } from './design'
 
 export interface Face {
   x: number
@@ -48,8 +48,15 @@ export interface Placed {
   /** cỡ chữ (điểm ảnh khung 1280×720) */
   size: number
 }
+/** Một phần của khối chữ kéo riêng được (dòng nhỏ, từng dòng tên bài, gạch hoa, ca sĩ…): khung để bấm chọn trên ảnh. */
+export interface Part {
+  key: string
+  box: Box
+}
 export interface LayoutInfo {
   placed: Placed[]
+  /** các phần kéo riêng được, theo thứ tự vẽ */
+  parts: Part[]
   /** hợp các khối chữ (không gồm logo) */
   block: Box | null
   /** mặt ca sĩ trên khung 1280×720 */
@@ -113,6 +120,37 @@ interface Ctx {
   caps: FontDef
   objs: FabricObject[]
   placed: Placed[]
+  parts: Part[]
+}
+
+/** Vẽ một phần của khối chữ rồi dời riêng nó theo d.moves[key] (nhân viên kéo từng dòng trên ảnh). */
+function part<T>(c: Ctx, key: string, draw: () => T): T {
+  const o = c.objs.length, p = c.placed.length
+  const out = draw()
+  const m = c.d.moves?.[key]
+  const mx = m?.x || 0, my = m?.y || 0
+  if (mx || my) {
+    for (let i = o; i < c.objs.length; i++) {
+      const ob = c.objs[i]
+      ob.set({ left: (ob.left ?? 0) + mx, top: (ob.top ?? 0) + my })
+      ob.setCoords()
+    }
+    for (let i = p; i < c.placed.length; i++) {
+      const b = c.placed[i].box
+      c.placed[i].box = { ...b, x: b.x + mx, y: b.y + my }
+    }
+  }
+  const boxes = c.placed.slice(p).map((x) => x.box)
+  if (!boxes.length) {
+    // gạch hoa / họa tiết không có chữ: lấy khung của chính các nét vẽ
+    for (let i = o; i < c.objs.length; i++) {
+      const r = c.objs[i].getBoundingRect()
+      boxes.push({ x: r.left, y: r.top, w: r.width, h: r.height })
+    }
+  }
+  const u = union(boxes)
+  if (u) c.parts.push({ key, box: u })
+  return out
 }
 
 /** Màu kèm độ trong (nhân thêm k). Fabric vẽ đối tượng có opacity < 1 + bóng (không cache) thành một khung chữ nhật mờ
@@ -239,6 +277,51 @@ function swash(c: Ctx, x0: number, x1: number, y: number) {
   if (c.d.style.sparkle) sparkle(c, mid + (x1 - x0) * 0.08, y - 3, 13)
 }
 
+/** Họa tiết nhỏ ánh kim có gạch hai bên ("—— ✦ ——", kiểu kênh Quỳnh Ngân): tâm (cx, cy), bán kính r. */
+function ornament(c: Ctx, kind: Exclude<Ornament, 'none'>, cx: number, cy: number, r: number) {
+  const g = c.d.style.glow
+  const glow = () => (g > 0 ? new Shadow({ color: c.theme.glow, blur: 10 * g, offsetX: 0, offsetY: 0 }) : undefined)
+  const P = (x: number, y: number) => `${(cx + x).toFixed(2)} ${(cy + y).toFixed(2)}`
+  let d = ''
+  if (kind === 'star') {
+    // sao 4 cánh thon (✦)
+    const q = r * 0.16
+    d = `M ${P(0, -r)} Q ${P(q, -q)} ${P(r * 0.8, 0)} Q ${P(q, q)} ${P(0, r)} Q ${P(-q, q)} ${P(-r * 0.8, 0)} Q ${P(-q, -q)} ${P(0, -r)} Z`
+  } else if (kind === 'flower') {
+    // hoa 5 cánh (❀): mỗi cánh một đường cong kín từ tâm
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5, w = 0.62
+      const tip = [Math.cos(a) * r, Math.sin(a) * r]
+      const l = [Math.cos(a - w) * r * 0.78, Math.sin(a - w) * r * 0.78], rr = [Math.cos(a + w) * r * 0.78, Math.sin(a + w) * r * 0.78]
+      d += `M ${P(0, 0)} C ${P(l[0], l[1])} ${P(tip[0] + l[0] * 0.25, tip[1] + l[1] * 0.25)} ${P(tip[0], tip[1])} ` +
+        `C ${P(tip[0] + rr[0] * 0.25, tip[1] + rr[1] * 0.25)} ${P(rr[0], rr[1])} ${P(0, 0)} Z `
+    }
+  }
+  if (d) {
+    const o = new Path(d, { fill: c.theme.listFill, stroke: withAlpha(c.theme.line, 0.9), strokeWidth: 0.8, objectCaching: false, shadow: glow() })
+    if (kind === 'flower') c.objs.push(o, new Circle({ left: cx, top: cy, radius: r * 0.16, originX: 'center', originY: 'center', fill: c.theme.glow }))
+    else c.objs.push(o)
+  } else {
+    // bông tuyết (❄): 6 nhánh, mỗi nhánh có 2 nhánh con
+    let sd = ''
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3, ca = Math.cos(a), sa = Math.sin(a)
+      sd += `M ${P(0, 0)} L ${P(ca * r, sa * r)} `
+      const m = r * 0.55, b = r * 0.32
+      for (const t of [-1, 1]) sd += `M ${P(ca * m, sa * m)} L ${P(ca * m + Math.cos(a + t * 0.8) * b, sa * m + Math.sin(a + t * 0.8) * b)} `
+    }
+    c.objs.push(new Path(sd, { fill: '', stroke: c.theme.listFill, strokeWidth: Math.max(1.2, r * 0.13), strokeLineCap: 'round', objectCaching: false, shadow: glow() }))
+  }
+  if (c.d.style.rules) {
+    const gap = r * 1.1, len = r * 5.2
+    for (const dir of [-1, 1]) {
+      const x0 = cx + dir * (r + gap), x1 = x0 + dir * len
+      c.objs.push(new Line([x0, cy, x1, cy], { stroke: withAlpha(c.theme.line, 0.9), strokeWidth: Math.max(1.1, r / 9),
+        originX: 'center', originY: 'center', shadow: glow() }))
+    }
+  }
+}
+
 /** Fabric 7, chữ 1 dòng, originY 'center': đường chân chữ nằm dưới tâm khung 0,314 × cỡ chữ
  *  (khung cao 1,13 × cỡ chữ; chân chữ cách đỉnh khung 1,13 × (1 − 0,222) × cỡ chữ). */
 const BASELINE = 0.314
@@ -273,6 +356,7 @@ type Item =
   | { kind: 'caps'; text: string; size: number; role: Placed['role'] }
   | { kind: 'credit' }
   | { kind: 'swash' }
+  | { kind: 'ornament' }
   | { kind: 'label' }
 
 /** Xếp tầng một khối chữ trong khung theo nét mực thật của từng dòng (gồm nét hoa viết tay và dấu tiếng Việt): co từng
@@ -284,18 +368,19 @@ function stack(c: Ctx, box: Box, items: Item[], valign: 'center' | 'top', maxH: 
   const f = c.d.fields
   const cx = box.x + box.w / 2
   // up / down: phần chiếm chỗ phía trên / dưới đường chân chữ; draw(baseline, k) vẽ khi cả khối co theo hệ số k
-  type Built = { kind: Item['kind']; up: number; down: number; gap: number; draw: (base: number, k: number) => void }
+  type Built = { kind: Item['kind']; key: string; up: number; down: number; gap: number; draw: (base: number, k: number) => void }
   const built: Built[] = []
   const titleCount = items.filter((i) => i.kind === 'title').length
   const serif0 = (c.d.template === 'album' ? 104 : titleCount >= 4 ? 124 : 136) * s
   const script0 = (c.d.template === 'album' ? 150 : titleCount >= 4 ? 140 : 156) * s
+  let ti = 0
   for (const it of items) {
     if (it.kind === 'title') {
       const l = fitLine(c, it.words, serif0, script0, box.w)
       const m = lineInk(c, it.words, l.serif, l.script)
       const dx = c.d.template === 'album' ? 0 : l.onlyScript ? -box.w * 0.05 : box.w * 0.015
       const maxFs = l.onlyScript ? l.script : Math.max(l.serif, it.words.some((w) => w.style === 'script') ? l.script : 0)
-      built.push({ kind: 'title', up: Math.max(m.serif.asc, m.script.asc), down: Math.max(m.serif.desc, m.script.desc), gap: 12 * s * lg,
+      built.push({ kind: 'title', key: `title-${ti++}`, up: Math.max(m.serif.asc, m.script.asc), down: Math.max(m.serif.desc, m.script.desc), gap: 12 * s * lg,
         draw: (base, k) => {
           const ll = k === 1 ? l : titleLine(c, it.words, l.serif * k, l.script * k)
           glowText(c, ll.text, { ...ll.opts, left: cx + dx, top: base - BASELINE * maxFs * k }, 'title',
@@ -306,7 +391,7 @@ function stack(c: Ctx, box: Box, items: Item[], valign: 'center' | 'top', maxH: 
       if (!it.text.trim()) continue
       const sp = capsSpec(c, it.text, it.size * s, box.w, c.d.style.rules)
       const m = ink(sp.t, c.caps, sp.size)
-      built.push({ kind: 'caps', up: m.asc, down: m.desc, gap: 22 * s * lg,
+      built.push({ kind: 'caps', key: it.role, up: m.asc, down: m.desc, gap: 22 * s * lg,
         draw: (base, k) => drawCaps(c, k === 1 ? sp : capsSpec(c, it.text, sp.size * k, box.w, c.d.style.rules), cx, base - BASELINE * sp.size * k, it.role,
           [base - m.asc * k, base + m.desc * k]) })
     } else if (it.kind === 'credit') {
@@ -320,7 +405,7 @@ function stack(c: Ctx, box: Box, items: Item[], valign: 'center' | 'top', maxH: 
       const total = measure(lab, { ...lo, fontSize: ls }) + gapPx + measure(name, { ...no, fontSize: ns })
       const k0 = total > box.w ? box.w / total : 1
       const ml = ink(lab, c.script, ls * k0), mn = ink(name, c.caps, ns * k0)
-      built.push({ kind: 'credit', up: Math.max(ml.asc, mn.asc), down: Math.max(ml.desc, mn.desc), gap: 22 * s * lg, draw: (base, k) => {
+      built.push({ kind: 'credit', key: 'credit', up: Math.max(ml.asc, mn.asc), down: Math.max(ml.desc, mn.desc), gap: 22 * s * lg, draw: (base, k) => {
         const kk = k0 * k
         const lw = measure(lab, { ...lo, fontSize: ls * kk }), nw = measure(name, { ...no, fontSize: ns * kk })
         const x0 = cx - (lw + gapPx * kk + nw) / 2
@@ -331,13 +416,18 @@ function stack(c: Ctx, box: Box, items: Item[], valign: 'center' | 'top', maxH: 
       } })
     } else if (it.kind === 'swash') {
       if (!c.d.style.swash) continue
-      built.push({ kind: 'swash', up: 12, down: 10, gap: 22 * s * lg, draw: (base) => swash(c, box.x + 24, box.x + box.w - 24, base) })
+      built.push({ kind: 'swash', key: 'swash', up: 12, down: 10, gap: 22 * s * lg, draw: (base) => swash(c, box.x + 24, box.x + box.w - 24, base) })
+    } else if (it.kind === 'ornament') {
+      const kind = c.d.style.ornament ?? 'none'
+      if (kind === 'none') continue
+      const r = 17 * s
+      built.push({ kind: 'ornament', key: 'ornament', up: r, down: r, gap: 16 * s * lg, draw: (base, k) => ornament(c, kind, cx, base, r * k) })
     } else if (it.kind === 'label') {
       if (!f.albumLabel.trim()) continue
       const size = 70 * s
       const m = ink(nfc(f.albumLabel), c.script, size)
       // chữ "Album" đặt lệch trái, phía trên tiêu đề
-      built.push({ kind: 'label', up: m.asc, down: m.desc, gap: 6 * s * lg, draw: (base, k) => {
+      built.push({ kind: 'label', key: 'label', up: m.asc, down: m.desc, gap: 6 * s * lg, draw: (base, k) => {
         glowText(c, nfc(f.albumLabel), { fontFamily: c.script.family, fontWeight: c.script.weight, fontSize: size * k,
           left: cx - box.w * 0.27, top: base - BASELINE * size * k }, 'album-label', size * k, [base - m.asc * k, base + m.desc * k])
       } })
@@ -352,7 +442,8 @@ function stack(c: Ctx, box: Box, items: Item[], valign: 'center' | 'top', maxH: 
   let y = valign === 'center' ? box.y + (box.h - total * k) / 2 : box.y
   built.forEach((b, i) => {
     y += b.up * k
-    b.draw(y, k)
+    const base = y
+    part(c, b.key, () => b.draw(base, k))
     y += b.down * k + (i < built.length - 1 ? b.gap * k : 0)
   })
   return y
@@ -517,7 +608,7 @@ export function renderDesign(canvas: StaticCanvas, d: Design, a: Assets): Layout
   cache.clearFontCache()
   const theme = THEMES[d.theme] ?? THEMES.tim
   const c: Ctx = { d, theme, serif: fontById(SERIF_FONTS, d.style.serif), script: fontById(SCRIPT_FONTS, d.style.script),
-    caps: fontById(CAPS_FONTS, d.style.caps), objs: [], placed: [] }
+    caps: fontById(CAPS_FONTS, d.style.caps), objs: [], placed: [], parts: [] }
   const faces: Box[] = []
   const personCut: LayoutInfo['personCut'] = []
 
@@ -596,15 +687,21 @@ export function renderDesign(canvas: StaticCanvas, d: Design, a: Assets): Layout
       { kind: 'caps', text: f.subtitle, size: 30, role: 'subtitle' }]
     const headH = hasTracks ? box.h * 0.46 : box.h
     const bottom = stack(c, { ...box, h: headH }, items, hasTracks ? 'top' : 'center', headH)
-    if (d.style.sparkle && f.subtitle.trim()) sparkle(c, box.x + box.w * 0.72, bottom - 44 * d.style.textScale, 11)
-    if (hasTracks) trackInfo = trackList(c, { x: box.x, y: bottom + 18, w: box.w, h: box.y + box.h - bottom - 18 })
+    if (d.style.sparkle && f.subtitle.trim()) {
+      const m = d.moves?.subtitle
+      sparkle(c, box.x + box.w * 0.72 + (m?.x || 0), bottom - 44 * d.style.textScale + (m?.y || 0), 11)
+    }
+    if (hasTracks) trackInfo = part(c, 'tracks', () => trackList(c, { x: box.x, y: bottom + 18, w: box.w, h: box.y + box.h - bottom - 18 }))
   } else {
     const z = underLogo(mirror(ZONES.mv, d.side))
     const box = { ...z, x: z.x + d.offset.x, y: z.y + d.offset.y }
     const title = f.title.filter((l) => l.length).map((words) => ({ kind: 'title' as const, words }))
+    const singer: Item = { kind: 'caps', text: f.singer, size: 46, role: 'singer' }
     const items: Item[] = d.template === 'mv'
-      ? [{ kind: 'caps', text: f.kicker, size: 30, role: 'kicker' }, ...title, { kind: 'swash' }, { kind: 'caps', text: f.singer, size: 46, role: 'singer' }]
-      : [...title, { kind: 'swash' }, { kind: 'credit' }, { kind: 'caps', text: f.kicker, size: 24, role: 'kicker' }]
+      ? d.style.kickerBelow
+        ? [...title, { kind: 'swash' }, { kind: 'ornament' }, singer, { kind: 'caps', text: f.kicker, size: 24, role: 'kicker' }]
+        : [{ kind: 'caps', text: f.kicker, size: 30, role: 'kicker' }, ...title, { kind: 'swash' }, { kind: 'ornament' }, singer]
+      : [...title, { kind: 'swash' }, { kind: 'ornament' }, { kind: 'credit' }, { kind: 'caps', text: f.kicker, size: 24, role: 'kicker' }]
     stack(c, box, items, 'center', box.h)
   }
 
@@ -627,6 +724,7 @@ export function renderDesign(canvas: StaticCanvas, d: Design, a: Assets): Layout
   const titles = c.placed.filter((p) => p.role === 'title')
   return {
     placed: c.placed,
+    parts: c.parts,
     block: union(c.placed.filter((p) => p.role !== 'logo').map((p) => p.box)),
     faces,
     titleMin: titles.length ? Math.min(...titles.map((t) => t.size)) : 0,
@@ -652,7 +750,7 @@ export async function exportJpeg(canvas: StaticCanvas, width: 1280 | 1920): Prom
 }
 
 /** Gợi ý tông màu theo màu nền ở bên đặt chữ: ấm → vàng, tím → tím, còn lại xanh. */
-export function suggestTheme(img: HTMLImageElement, side: Side): 'tim' | 'xanh' | 'vang' {
+export function suggestTheme(img: HTMLImageElement, side: Side): ThemeId {
   const cv = document.createElement('canvas')
   cv.width = 64
   cv.height = 36
@@ -667,6 +765,7 @@ export function suggestTheme(img: HTMLImageElement, side: Side): 'tim' | 'xanh' 
     R += data[i] * wgt; G += data[i + 1] * wgt; B += data[i + 2] * wgt; n += wgt
   }
   R /= n; G /= n; B /= n
+  if (R > G * 1.6 && R > B * 1.2) return 'hong' // nền đỏ Tết / hoa đào
   if (R > B * 1.05 && R >= G * 0.95) return 'vang'
   return R / Math.max(B, 1) > 0.62 ? 'tim' : 'xanh'
 }
