@@ -23,6 +23,7 @@ from typing import Any
 
 from PIL import Image
 
+from . import refs as R
 from . import segment, storage
 from . import thumbnails as T
 from .config import get_settings
@@ -286,8 +287,14 @@ def _context(t: dict, note: str) -> dict:
         "danh_muc": {"bai_hat": [s["title"] + (f" | {s['composer']}" if s.get("composer") else "") for s in cat["songs"][:400]],
                      "ca_si": cat["singers"][:200], "nhac_si": cat["composers"][:200]},
         "ghi_chu_cua_nhan_vien": note or None,
+        "mau_tham_khao": R.for_claude(_refs(t, note)),
     }
     return {k: v for k, v in ctx.items() if v not in (None, {}, [])}
+
+
+def _refs(t: dict, note: str) -> list[dict]:
+    """Ảnh bìa nhiều lượt xem của các kênh tương tự hợp bài này (mùa, hình ảnh, độ dài tên) — xem refs.py."""
+    return R.pick(basis(t)["title"] or t.get("name") or "", note)
 
 
 # ------------------------------------------------------------------ làm sạch kết quả
@@ -455,6 +462,7 @@ def suggest(tid: str, note: str | None, user: str | None, review: dict | None = 
     else:
         raw, resp = _call(cfg, image_b64, ctx)
     result = clean_result(raw, "nguoi_tach_nen" in ctx)
+    result["refs"] = R.credits(_refs(t, note))
     if review:
         result["reviewed"] = True
     u = resp.usage

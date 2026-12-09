@@ -101,6 +101,9 @@ export interface AiProposal {
   background_scene?: string
 }
 /** gửi Claude xem lại: 1–3 ảnh vẽ thử (JPEG data URL), phương án đã vẽ, cảnh báo tự động của từng bản */
+/** Ảnh bìa nhiều lượt xem của kênh tương tự mà Claude được cho xem mô tả để tham khảo. */
+export interface AiRef { channel: string; title: string; views: number; video: string }
+
 export interface AiReview {
   images: string[]
   proposals: AiProposal[]
@@ -115,7 +118,7 @@ export interface AiRun {
   output_tokens: number
   cost_usd: number
   seconds: number
-  result: { image_notes: string; proposals: AiProposal[]; background_advice: string; background_prompt: string; reviewed?: boolean }
+  result: { image_notes: string; proposals: AiProposal[]; background_advice: string; background_prompt: string; reviewed?: boolean; refs?: AiRef[] }
   /** đề xuất làm cho bản nào (máy chủ ghi lúc gửi): mã ảnh nền + tên bài / ca sĩ / mẫu */
   basis?: AiBasis
 }

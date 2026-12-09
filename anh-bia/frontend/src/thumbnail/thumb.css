@@ -231,3 +231,8 @@ details.more[open] > summary h3::before { content: '▾ '; }
 .ai-card .ai-reviewed { color: #ffd76a; margin: 8px 0 0; }
 .ai-card .ai-review { margin: 6px 0; }
 .ai-card .ai-review button { width: 100%; }
+.ai-card .ai-refs { margin: 6px 0; }
+.ai-card .ai-refs summary { cursor: pointer; color: #cfc3ea; }
+.ai-card .ai-refs ul { margin: 4px 0 0; padding-left: 18px; max-height: 140px; overflow: auto; }
+.ai-card .ai-refs li { margin: 2px 0; }
+.ai-card .ai-refs a { color: #e8dcff; }

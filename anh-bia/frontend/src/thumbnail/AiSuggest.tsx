@@ -335,6 +335,19 @@ export default function AiSuggest({ rec, design, assets, fontsOk, basis, onApply
           )}
           {res.reviewed && <p className="small ai-reviewed">🎨 Claude đã xem các bản vẽ thử và chỉnh lại.</p>}
           {res.image_notes && <p className="small ai-notes">{res.image_notes}</p>}
+          {!!res.refs?.length && (
+            <details className="small ai-refs">
+              <summary>📚 Đã tham khảo {res.refs.length} ảnh bìa nhiều lượt xem của kênh tương tự</summary>
+              <ul>
+                {res.refs.map(r => (
+                  <li key={r.video}>
+                    <a href={`https://www.youtube.com/watch?v=${r.video}`} target="_blank" rel="noreferrer">{r.title}</a>
+                    {' '}<span className="muted">— {r.channel}, {fmtViews(r.views)}</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           <ul className="ai-props">
             {res.proposals.map((p, i) => (
               <li key={i} className={applied === i ? 'on' : ''}>
@@ -389,4 +402,9 @@ export default function AiSuggest({ rec, design, assets, fontsOk, basis, onApply
       )}
     </div>
   )
+}
+
+function fmtViews(n: number): string {
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1).replace(/\.0$/, '').replace('.', ',')} triệu lượt xem`
+  return `${Math.round(n / 1000)} nghìn lượt xem`
 }
