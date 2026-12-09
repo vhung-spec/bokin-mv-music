@@ -75,9 +75,12 @@ const upper = (s: string) => nfc(s).toLocaleUpperCase('vi')
 /** Có dấu nằm trên chữ hoa không (huyền, sắc, mũ, ngã, trăng, hỏi) — cần chừa chỗ phía trên dòng. */
 const hasCapMarks = (s: string) => /[\u0300-\u0303\u0306\u0309]/.test(upper(s).normalize('NFD'))
 
-function chrome(theme: Theme) {
+/** Màu ánh kim theo chiều cao chữ. Dùng đơn vị pixel, KHÔNG dùng 'percentage': với 'percentage' Fabric tô chữ qua một
+ *  ảnh mẫu đúng bằng khung chữ, nên nét hoa của chữ viết tay thò ra ngoài khung (chữ M, t, i của Imperial Script…) bị cắt
+ *  mất. Gradient pixel là gradient thật của canvas, kéo dài vô hạn ra hai bên. */
+function chrome(theme: Theme, h = 1) {
   return new Gradient({
-    type: 'linear', gradientUnits: 'percentage', coords: { x1: 0, y1: 0, x2: 0, y2: 1 },
+    type: 'linear', gradientUnits: 'pixels', coords: { x1: 0, y1: 0, x2: 0, y2: h },
     colorStops: theme.stops.map((c, i) => ({ offset: i / (theme.stops.length - 1), color: c })),
   })
 }
@@ -112,16 +115,33 @@ interface Ctx {
   placed: Placed[]
 }
 
+/** Màu kèm độ trong (nhân thêm k). Fabric vẽ đối tượng có opacity < 1 + bóng (không cache) thành một khung chữ nhật mờ
+ *  quanh chữ, nên độ trong đặt vào màu thay vì opacity. */
+export function withAlpha(color: string, k: number): string {
+  const m = color.match(/^rgba?\(([^)]+)\)$/)
+  if (m) {
+    const [r, g, b, a = '1'] = m[1].split(',').map((x) => x.trim())
+    return `rgba(${r},${g},${b},${+(Number(a) * k).toFixed(3)})`
+  }
+  const h = color.match(/^#([0-9a-f]{6})$/i)
+  if (h) {
+    const n = parseInt(h[1], 16)
+    return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${+k.toFixed(3)})`
+  }
+  return color
+}
+
 /** Chữ ánh kim + 2 lớp phát sáng (mỗi đối tượng Fabric chỉ có 1 bóng nên chồng 2 bản). */
 function glowText(c: Ctx, text: string, opts: Record<string, unknown>, role: Placed['role'], size: number, vert?: [number, number]) {
   const g = c.d.style.glow
   const base = { originX: 'center', originY: 'center', fill: chrome(c.theme), objectCaching: false, ...opts }
   if (g > 0) {
-    c.objs.push(new FabricText(text, { ...base, fill: c.theme.glow, opacity: Math.min(0.75, 0.5 * g),
+    c.objs.push(new FabricText(text, { ...base, fill: withAlpha(c.theme.glow, Math.min(0.75, 0.5 * g)),
       shadow: new Shadow({ color: c.theme.glow, blur: 36 * g, offsetX: 0, offsetY: 0 }) } as any))
   }
   const main = new FabricText(text, { ...base,
     shadow: g > 0 ? new Shadow({ color: c.theme.glow, blur: 12 * g, offsetX: 0, offsetY: 0 }) : undefined } as any)
+  if (!('fill' in opts)) main.set('fill', chrome(c.theme, main.height))
   c.objs.push(main)
   const r = main.getBoundingRect()
   // vert: đỉnh / đáy nét mực thật (khung dòng của Fabric cao hơn nét chữ) — để kiểm tra đè mặt / vùng giờ cho đúng
@@ -196,7 +216,7 @@ function drawCaps(c: Ctx, spec: ReturnType<typeof capsSpec>, cx: number, cy: num
     pl.box = { ...pl.box, x: cx - half - spec.gap - spec.len, w: 2 * (half + spec.gap + spec.len) }
     for (const dir of [-1, 1]) {
       const x0 = cx + dir * (half + spec.gap), x1 = x0 + dir * spec.len
-      c.objs.push(new Line([x0, cy, x1, cy], { stroke: c.theme.line, strokeWidth: Math.max(1.2, spec.size / 22), opacity: 0.9,
+      c.objs.push(new Line([x0, cy, x1, cy], { stroke: withAlpha(c.theme.line, 0.9), strokeWidth: Math.max(1.2, spec.size / 22),
         originX: 'center', originY: 'center', shadow: new Shadow({ color: c.theme.glow, blur: 8 * c.d.style.glow }) }))
     }
   }
@@ -214,8 +234,8 @@ function sparkle(c: Ctx, x: number, y: number, r: number) {
 
 function swash(c: Ctx, x0: number, x1: number, y: number) {
   const mid = (x0 + x1) / 2
-  c.objs.push(new Path(`M ${x0} ${y + 6} Q ${mid} ${y - 10} ${x1} ${y - 2}`, { fill: '', stroke: c.theme.line, strokeWidth: 2,
-    strokeLineCap: 'round', opacity: 0.95, objectCaching: false, shadow: new Shadow({ color: c.theme.glow, blur: 10 * c.d.style.glow }) }))
+  c.objs.push(new Path(`M ${x0} ${y + 6} Q ${mid} ${y - 10} ${x1} ${y - 2}`, { fill: '', stroke: withAlpha(c.theme.line, 0.95), strokeWidth: 2,
+    strokeLineCap: 'round', objectCaching: false, shadow: new Shadow({ color: c.theme.glow, blur: 10 * c.d.style.glow }) }))
   if (c.d.style.sparkle) sparkle(c, mid + (x1 - x0) * 0.08, y - 3, 13)
 }
 

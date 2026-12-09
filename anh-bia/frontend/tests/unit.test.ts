@@ -6,6 +6,7 @@ import { Saver, withRetry, exportKey } from '../src/thumbnail/engine/saver'
 import { applyPreset, defaultDesign, plain, splitTitle } from '../src/thumbnail/engine/design'
 import type { Design } from '../src/thumbnail/engine/design'
 import { runChecks } from '../src/thumbnail/engine/checks'
+import { withAlpha } from '../src/thumbnail/engine/render'
 import type { LayoutInfo } from '../src/thumbnail/engine/render'
 import { matches } from '../src/thumbnail/ThumbList'
 import { staleReason } from '../src/thumbnail/AiSuggest'
@@ -253,4 +254,10 @@ test('"Dời chữ vào trong" không đẩy dòng dưới cùng vào ô thời 
   const fx = runChecks(d, at(0), null, null).find((i) => /sát mép dưới/.test(i.text))!.fix!
   const dy = fx.apply(d).offset.y
   assert.deepEqual(runChecks(d, at(dy), null, null).filter((i) => /thời lượng|sát mép/.test(i.text)).map((i) => i.text), [])
+})
+
+test('withAlpha: độ trong nằm trong màu (không dùng opacity của Fabric — opacity + bóng tạo khung mờ quanh chữ)', () => {
+  assert.equal(withAlpha('rgba(175,125,255,0.95)', 0.5), 'rgba(175,125,255,0.475)')
+  assert.equal(withAlpha('#d9ccff', 0.9), 'rgba(217,204,255,0.9)')
+  assert.equal(withAlpha('rgb(1, 2, 3)', 0.5), 'rgba(1,2,3,0.5)')
 })
