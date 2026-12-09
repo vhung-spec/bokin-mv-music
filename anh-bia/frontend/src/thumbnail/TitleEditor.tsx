@@ -102,7 +102,7 @@ export default function TitleEditor(props: {
             onClick={() => onChange(album ? splitAlbum(titleText(value)) : splitTitle(titleText(value)))}>Tự động</button>
         </div>
       )}
-      {chips && <div className="muted small">Bấm vào từ để đổi <i>viết tay</i> ⇄ <b>IN HOA</b>; bấm ⏎ giữa hai từ để xuống dòng / nối dòng.</div>}
+      {chips && flat.length > 0 && <div className="muted small">Bấm vào từ để đổi <i>viết tay</i> ⇄ <b>IN HOA</b>; bấm ⏎ giữa hai từ để xuống dòng / nối dòng.</div>}
     </div>
   )
 }

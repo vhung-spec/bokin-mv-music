@@ -853,7 +853,7 @@ export default function ThumbEditor({ id }: { id: string }) {
                   {d.template === 'album' ? (
                     <>
                       <label htmlFor="f-title" className="block">Tiêu đề album</label>
-                      <TitleEditor id="f-title" album chips={false} value={d.fields.title} onChange={(v) => setField('title', v)} placeholder="Tình Ca Xưa" suggestions={songTitles} />
+                      <TitleEditor id="f-title" album value={d.fields.title} onChange={(v) => setField('title', v)} placeholder="Tình Ca Xưa" suggestions={songTitles} />
                       <label>Dòng phụ<input value={d.fields.subtitle} onChange={(e) => setField('subtitle', e.target.value)} placeholder="PHỐI MỚI AI TUYỆT ĐỈNH" /></label>
                       <label>Chữ nhỏ phía trên<input value={d.fields.albumLabel} onChange={(e) => setField('albumLabel', e.target.value)} placeholder="Album" /></label>
                       <label>Danh sách bài <span className="muted small">(mỗi dòng một bài; dán mô tả YouTube có mốc giờ cũng được)</span>
@@ -883,8 +883,10 @@ export default function ThumbEditor({ id }: { id: string }) {
                     </>
                   ) : (
                     <>
+                      {/* thứ tự ô theo thứ tự trên ảnh: dòng nhỏ phía trên → tên bài → ca sĩ */}
+                      {d.template === 'mv' && <label>Dòng nhỏ phía trên<input value={d.fields.kicker} onChange={(e) => setField('kicker', e.target.value)} placeholder="MV OFFICIAL" /></label>}
                       <label htmlFor="f-title" className="block">Tên bài</label>
-                      <TitleEditor id="f-title" chips={false} value={d.fields.title} onChange={(v) => setField('title', v)} placeholder="Giọt nước mắt ngà" suggestions={songTitles} />
+                      <TitleEditor id="f-title" value={d.fields.title} onChange={(v) => setField('title', v)} placeholder="Giọt nước mắt ngà" suggestions={songTitles} />
                       {d.template === 'mv' ? (
                         <label>Ca sĩ<input value={d.fields.singer} list="thumb-singers" onChange={(e) => setField('singer', e.target.value.normalize('NFC'))} placeholder="Thúy Lan" /></label>
                       ) : (
@@ -893,7 +895,7 @@ export default function ThumbEditor({ id }: { id: string }) {
                           <label>Nhạc sĩ<input value={d.fields.composer} list="thumb-composers" onChange={(e) => setField('composer', e.target.value.normalize('NFC'))} placeholder="Anh Bằng" /></label>
                         </div>
                       )}
-                      <label>{d.template === 'mv' ? 'Dòng nhỏ phía trên' : 'Dòng nhỏ phía dưới'}<input value={d.fields.kicker} onChange={(e) => setField('kicker', e.target.value)} placeholder="MV OFFICIAL" /></label>
+                      {d.template !== 'mv' && <label>Dòng nhỏ phía dưới<input value={d.fields.kicker} onChange={(e) => setField('kicker', e.target.value)} placeholder="MV OFFICIAL" /></label>}
                     </>
                   )}
                   <datalist id="thumb-singers">{catalog?.singers.map((s) => <option key={s} value={s} />)}</datalist>
@@ -952,9 +954,7 @@ export default function ThumbEditor({ id }: { id: string }) {
               )}
               <fieldset disabled={ro} className="plain">
                 <details className="card more">
-                  <summary><h3>Tùy chỉnh thêm</h3><span className="muted small">sửa từng từ, cỡ chữ, giãn dòng, trang trí, font riêng, logo</span></summary>
-                  <label className="block">Kiểu từng từ của {d.template === 'album' ? 'tiêu đề' : 'tên bài'}</label>
-                  <TitleEditor chipsOnly album={d.template === 'album'} value={d.fields.title} onChange={(v) => update((x) => ({ ...x, fields: { ...x.fields, title: v } }))} />
+                  <summary><h3>Tùy chỉnh thêm</h3><span className="muted small">cỡ chữ, giãn dòng, trang trí, font riêng, logo (kiểu từng từ / xếp dòng tên bài: mục Nội dung)</span></summary>
                   <Slider label="Cỡ chữ" min={0.7} max={1.3} value={d.style.textScale} onChange={(v) => setStyle('textScale', v, 'slider:textScale')} />
                   <Slider label="Giãn dòng" min={0} max={3} value={d.style.lineGap} onChange={(v) => setStyle('lineGap', v, 'slider:lineGap')}
                     title="Khoảng cách giữa các dòng chữ — 0: sát nhau nhưng không chồng lên nhau" />

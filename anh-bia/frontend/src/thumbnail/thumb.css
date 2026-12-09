@@ -198,6 +198,7 @@ details.more[open] > summary h3::before { content: '▾ '; }
 .person-card .scene button { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 2px; border: 2px solid transparent;
   background: none; border-radius: 6px; cursor: pointer; color: var(--text); font-size: 11px; line-height: 1.2; text-align: center; }
 .person-card .scene button:hover:not(:disabled) { border-color: var(--line); }
+.person-card .scene button > span { white-space: normal; min-height: 2.4em; display: flex; align-items: flex-start; justify-content: center; }
 .person-card .scene.on button { border-color: var(--accent, #8a5cf0); }
 .person-card .scene img, .person-card .scene i, .person-card .scene-add b { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 4px; }
 .person-card .scene i { background: repeating-linear-gradient(45deg, #222 0 6px, #2a2a2a 6px 12px); }
