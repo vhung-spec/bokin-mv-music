@@ -116,13 +116,14 @@ def _mock_thumb_proposals(ctx: dict) -> dict:
     half = max(1, len(words) // 2)
     base = {"kicker": "MV OFFICIAL", "singer": singer, "credit_label": "Sáng tác:", "composer": composer,
             "album_label": "Album", "subtitle": "PHỐI MỚI AI TUYỆT ĐỈNH", "text_scale": 1.0, "glow": 1.0, "shade": 0.3,
-            "sparkle": True, "swash": True, "person_behind": False, "rim_light": 0.0, "background_dim": 0.0}
+            "sparkle": True, "swash": True, "person_behind": False, "rim_light": 0.0, "background_dim": 0.0,
+            "caps_font": "cormorant-sc", "line_gap": 1.0, "ornament": "none", "kicker_below": False, "background_scene": ""}
     person = ctx.get("nguoi_tach_nen")
     props = [
         {**base, "label": "Tím hoài niệm", "why": "Nền tối lạnh, chữ bạc ánh tím nổi rõ ở vùng trống.",
          "template": "mv", "side": side, "theme": "tim", "title_lines": alt(words[:4], "script"),
          "serif_font": "playfair", "script_font": "great-vibes"},
-        {**base, "label": "Vàng phòng trà", "why": "Tông vàng ấm hợp ánh đèn, nêu tên nhạc sĩ.",
+        {**base, "label": "Vàng phòng trà", "ornament": "star", "kicker_below": True, "why": "Tông vàng ấm hợp ánh đèn, nêu tên nhạc sĩ.",
          "template": "mv-credit" if composer else "mv", "side": side, "theme": "vang",
          "title_lines": [[w(x, "serif") for x in words[:half]], [w(x, "script") for x in words[half:]]],
          "serif_font": "prata", "script_font": "pinyon", "text_scale": 1.05, "glow": 1.1},
@@ -133,15 +134,29 @@ def _mock_thumb_proposals(ctx: dict) -> dict:
     if person:  # có vùng người: phương án đầu thêm viền sáng + làm tối nền, phương án 2 đặt chữ sau ca sĩ
         props[0].update(rim_light=0.45, background_dim=0.3)
         props[1].update(person_behind=True)
+        props[2].update(background_scene="hoa-dao", theme="kim")
         if person["khung"]["x"] + person["khung"]["w"] / 2 >= 0.5:
             for p in props:
                 p["side"] = "left"
     else:  # mô phỏng Claude "lỡ" bật hiệu ứng khi chưa tách nền: máy chủ phải tắt
-        props[2].update(person_behind=True, rim_light=0.5)
+        props[2].update(person_behind=True, rim_light=0.5, background_scene="noel")
     return {"image_notes": f"(giả lập) Ca sĩ ở bên {'trái' if side == 'right' else 'phải'}, bên kia còn trống.",
             "proposals": props, "background_advice": "(giả lập) Ảnh nền đủ dùng; nên chừa thêm khoảng trống phía chữ.",
             "background_prompt": "(mock) Cinematic portrait of a singer holding a vintage microphone, soft purple stage "
                                  "light, empty dark space on one side, 16:9, no text, no letters, no logo, no watermark"}
+
+
+def _mock_review(ctx: dict) -> dict:
+    """Lượt xem lại: giữ phương án cũ, sửa cái có cảnh báo (giãn dòng, làm tối nền), xếp phương án đẹp nhất đầu."""
+    props = []
+    for p, warns in zip(ctx["phuong_an_truoc"], ctx.get("canh_bao_tu_dong") or []):
+        q = {**p, "label": p["label"] + " (đã chỉnh)", "why": "(giả lập) Đã giãn dòng, tăng độ tối nền sau chữ."}
+        if warns:
+            q.update(line_gap=1.4, shade=0.45)
+        props.append(q)
+    props.sort(key=lambda q: q["shade"] != 0.45)
+    return {"image_notes": f"(giả lập) Đã xem {len(props)} bản vẽ thử.", "proposals": props,
+            "background_advice": "(giả lập) Nền ổn.", "background_prompt": "(mock) stage, no text, no logo"}
 
 
 @app.post("/v1/messages")
@@ -151,21 +166,22 @@ async def anthropic_messages(request: Request):
         raise HTTPException(401, "mock: thiếu khóa API")
     content = body["messages"][0]["content"]
     img = next((c for c in content if c.get("type") == "image"), None)
+    n_images = sum(1 for c in content if c.get("type") == "image")
     text = next((c["text"] for c in content if c.get("type") == "text"), "")
     assert img and img["source"]["media_type"] == "image/jpeg", "mock: thiếu ảnh nền"
     with Image.open(io.BytesIO(base64.b64decode(img["source"]["data"]))) as im:
         img_size = im.size
     assert body["output_config"]["format"]["type"] == "json_schema", "mock: thiếu output_config.format"
-    ctx = json.loads(text.split("(JSON):\n", 1)[1].rsplit("\n\nHãy", 1)[0])
+    ctx, _ = json.JSONDecoder().raw_decode(text.split("(JSON):\n", 1)[1])
     _log("anthropic", {"model": body["model"], "system": body.get("system"), "context": ctx, "image_size": img_size,
                        "effort": body["output_config"].get("effort"), "beta": request.headers.get("anthropic-beta"),
-                       "fallbacks": body.get("fallbacks")})
+                       "fallbacks": body.get("fallbacks"), "n_images": n_images, "ask": text.rsplit("\n\n", 1)[-1]})
     mode = STATE.get("anthropic_mode", "ok")
     await asyncio.sleep(float(STATE.get("anthropic_delay", 0.2)))
     if mode == "rate_limit":
         return JSONResponse({"type": "error", "error": {"type": "rate_limit_error", "message": "mock"}}, status_code=429,
                             headers={"retry-after": "0"})
-    out = {"ok": _mock_thumb_proposals(ctx), "empty": {"image_notes": "", "proposals": [], "background_advice": "",
+    out = {"ok": _mock_review(ctx) if ctx.get("phuong_an_truoc") else _mock_thumb_proposals(ctx), "empty": {"image_notes": "", "proposals": [], "background_advice": "",
                                                        "background_prompt": ""}}.get(mode)
     text_out = "{không phải json" if mode == "bad_json" else json.dumps(out or _mock_thumb_proposals(ctx), ensure_ascii=False)
     stop = {"refusal": "refusal", "max_tokens": "max_tokens"}.get(mode, "end_turn")

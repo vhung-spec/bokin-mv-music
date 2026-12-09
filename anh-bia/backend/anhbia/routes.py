@@ -49,7 +49,7 @@ Mọi route đi qua middleware đăng nhập (auth.py): người duyệt chỉ x
 - DELETE /api/thumbnails/{id}/backdrop?base_rev=  bỏ nền mới
 - POST   /api/thumbnails/{id}/suggest           JSON {note?} -> Claude xem ảnh nền, trả 3 phương án bố cục chữ + lời khuyên
                                                ảnh nền (lưu ở bản ghi, mục "ai"; không đổi thiết kế) — đồng bộ, 15–60 giây
-- POST   /api/thumbnails/{id}/suggest-jobs      JSON {note?} -> {id, status: queued, basis} (chạy nền)
+- POST   /api/thumbnails/{id}/suggest-jobs      JSON {note?, review?} -> {id, status: queued, basis} (chạy nền)
 - GET    /api/thumbnails/{id}/suggest-jobs/{j}  {status: queued|running|done|error, result?, error?, basis}
 
 Bản ghi: {id, name, background: {url, width, height} | null, faces: [{x, y, w, h, score}], design, hints, rev,
@@ -361,16 +361,18 @@ def delete_backdrop(tid: str, request: Request, base_rev: int | None = None):
 
 class SuggestIn(BaseModel):
     note: str | None = Field(None, max_length=500)
+    # lượt "xem lại": {images: [3 JPEG base64 vẽ thử], proposals: [3 phương án đã vẽ], issues: [[cảnh báo]]}
+    review: dict | None = None
 
 
 @router.post("/{tid}/suggest")
 def suggest(tid: str, request: Request, body: SuggestIn | None = None):
-    return ai.suggest(tid, body.note if body else None, auth.username(request))
+    return ai.suggest(tid, body.note if body else None, auth.username(request), body.review if body else None)
 
 
 @router.post("/{tid}/suggest-jobs")
 def suggest_job(tid: str, request: Request, body: SuggestIn | None = None):
-    return ai.start_job(tid, body.note if body else None, auth.username(request))
+    return ai.start_job(tid, body.note if body else None, auth.username(request), body.review if body else None)
 
 
 @router.get("/{tid}/suggest-jobs/{job}")

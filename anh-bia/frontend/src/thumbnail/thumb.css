@@ -225,3 +225,9 @@ details.more[open] > summary h3::before { content: '▾ '; }
 .font-pick .font-pop small { color: var(--muted, #999); white-space: nowrap; font-size: 11px; }
 .font-pairs { display: flex; flex-wrap: wrap; gap: 4px; }
 .font-pick .lbl { display: block; font-size: 12px; color: var(--muted); margin: 6px 0 2px; }
+.ai-card .ai-check { margin: 3px 0; line-height: 1.35; }
+.ai-card .ai-check.ok { color: #7fd99a; }
+.ai-card .ai-check.warn { color: #f0c15a; }
+.ai-card .ai-reviewed { color: #ffd76a; margin: 8px 0 0; }
+.ai-card .ai-review { margin: 6px 0; }
+.ai-card .ai-review button { width: 100%; }

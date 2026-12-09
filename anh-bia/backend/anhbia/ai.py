@@ -37,6 +37,13 @@ SERIF_FONTS = ("playfair", "playfair-bold", "prata", "noto-display", "cormorant"
                "yeseva", "philosopher", "montserrat", "josefin", "lobster")
 SCRIPT_FONTS = ("great-vibes", "pinyon", "alex-brush", "imperial", "allura", "corinthia", "ms-madi", "meow", "lavishly",
                 "mea-culpa", "italianno", "ephesis", "moon-dance", "send-flowers", "birthstone", "hurricane", "dancing", "charm")
+CAPS_FONTS = ("cormorant-sc", "playfair", "cormorant", "eb-garamond", "noto-display", "lora", "montserrat", "josefin",
+              "philosopher")
+ORNAMENTS = ("none", "star", "flower", "snow")
+# nền có sẵn để ghép ca sĩ (frontend engine/scenes.ts) — "" = giữ ảnh gốc
+SCENES = ("", "tim-san-khau", "tim-xanh", "phong-tra", "hoa-tim", "tim-bokeh", "xanh-dem", "vang-champagne", "san-khau",
+          "khoi-tim", "hoa-roi", "dem-trang", "mua-dem", "tet-do", "hoa-dao", "hoa-mai", "noel", "thanh-duong", "blur")
+REVIEW_W = 640              # ảnh vẽ thử gửi Claude xem lại
 IMAGE_MAX_W = 1280          # ảnh gửi Claude: đủ nhìn rõ mặt / vùng trống, ~1,6 nghìn token
 MAX_NOTE = 500
 
@@ -55,30 +62,70 @@ hợp nền đỏ Tết / hoa đào). Chọn tông hợp màu nền phía đặt
 - Logo kênh nhỏ ở góc trên cùng phía với chữ; YouTube che góc dưới phải bằng thời lượng video.
 
 Ba mẫu:
-- "mv": dòng nhỏ trên cùng (thường "MV OFFICIAL"), tên bài, nét lượn, tên ca sĩ.
+- "mv": dòng nhỏ trên cùng (thường "MV OFFICIAL"; hoặc dưới tên ca sĩ khi kicker_below), tên bài, nét lượn, họa tiết, tên ca sĩ.
 - "mv-credit": tên bài, dòng "Sáng tác:" + tên nhạc sĩ, dòng nhỏ dưới cùng. Dùng khi biết nhạc sĩ và muốn nêu tác giả.
 - "album": chữ viết tay nhỏ "Album" (hoặc "Liên khúc"), tiêu đề 1–2 dòng (vd. TÌNH CA + Xưa viết tay ở cuối), dòng phụ \
 in hoa (vd. "PHỐI MỚI AI TUYỆT ĐỈNH"), rồi danh sách bài do nhân viên nhập. Chỉ dùng khi là album / liên khúc.
 
-Quy tắc:
+Quy tắc bố cục (đọc kỹ — ảnh bìa phải LOGIC và ĐẸP khi xem nhỏ trên điện thoại):
 - "side" là phía đặt CHỮ, phải ngược phía mặt ca sĩ chính (khung mặt cho kèm, tọa độ 0–1 theo ảnh) và rơi vào vùng \
-trống, ít chi tiết.
+trống, ít chi tiết. Không bao giờ để chữ đè mặt, micro hay tay cầm micro.
 - Giữ đúng từng chữ và dấu tiếng Việt của tên bài / ca sĩ / nhạc sĩ, không dịch, không thêm bớt chữ. Có trong danh mục \
 thì viết đúng như danh mục. Viết chữ thường có hoa đầu từ (công cụ tự in hoa chữ "serif").
-- Mỗi dòng tên bài là một mảng từ; một dòng có thể trộn hai kiểu nhưng thường mỗi dòng một kiểu. Tên 2 từ thường 2 dòng; \
-tên dài gom 2–3 từ một dòng, tối đa 4 dòng.
-- Font: chữ in hoa "playfair" (mặc định, đậm, sang), "playfair-bold" (đậm hơn), "prata" (thanh hơn, dấu thanh đặt cạnh \
-dấu mũ nên gọn với tên nhiều chữ Ề, Ấ, Ổ, Ỗ), "noto-display" (sang, tương phản cao), "cormorant" / "eb-garamond" / \
+
+Chia dòng tên bài THEO NGHĨA (quan trọng nhất):
+- Mỗi dòng là một cụm có nghĩa, đọc từ trên xuống thành câu tự nhiên. Tách ĐÚNG (dấu | là xuống dòng): \
+"Một Cõi | Đi Về", "Nắng | Thủy Tinh", "Ngày Xuân | Tái Ngộ", "Xuân Này Con | Không Về", "Chiều | Xuân | Xa Nhà", \
+"Để Nhớ | Một Thời | Ta Đã Yêu". Tên chỉ 2 từ thì tách mỗi từ một dòng là đúng kiểu kênh: "Mưa | Chiều", "Hạ | Trắng". \
+KHÔNG tách đôi từ ghép / cụm cố định khi tên dài hơn 2 từ: "Thủy Tinh", "Đi Về", "Tái Ngộ", "Cát Bụi", "Thương Nhớ", \
+"Tha Hương", "Xa Nhà", "Giáng Sinh", "Tình Ca". Hư từ (của, và, cho, một, những, trong, ta, em, anh) đi cùng dòng với \
+từ nó bổ nghĩa, không đứng một mình nếu tránh được.
+- Từ khóa cảm xúc / hình ảnh chính (Mưa, Xuân, NOEL, Nhớ, Hương, Mắt…) cho kiểu "serif" IN HOA để to và nổi; từ mềm, \
+từ nối cho kiểu "script" viết tay. Xen kẽ script / serif giữa các dòng; dòng đầu thường là script.
+- Cân đối: dòng IN HOA tối đa ~10 ký tự, dòng viết tay tối đa ~14 ký tự; tránh một dòng quá dài cạnh dòng một chữ. Tên \
+1–2 từ: 1–2 dòng; 3–4 từ: 2–3 dòng; dài hơn: gom 2–3 từ một dòng, tối đa 4 dòng (càng ít dòng càng to, dễ đọc).
+- Một dòng có thể trộn hai kiểu (vd. "Xuân Này" script + "CON" serif) nhưng chỉ khi đẹp hơn rõ; bình thường mỗi dòng \
+một kiểu.
+
+Phong cách (đã học từ các kênh bolero / nhạc xưa nhiều người xem):
+- Chữ ánh kim phát sáng; tiêu đề to nhất, tên ca sĩ vừa, dòng nhỏ (MV OFFICIAL) nhỏ nhất — thứ bậc rõ.
+- Tông màu chọn theo màu nền PHÍA ĐẶT CHỮ để chữ tách khỏi nền: nền tím → "tim" hoặc "kim"; nền xanh đêm → "xanh" \
+hoặc "kim"; nền vàng / đèn ấm / phòng trà → "vang"; nền đỏ Tết, hoa đào hồng → "hong" (hoặc "kim" nếu nền rất hồng). \
+"kim" (bạc trắng ánh vàng kim) là tông sang trọng, dễ đọc nhất trên nền tối.
+- Họa tiết (ornament) giữa nét lượn và tên ca sĩ: "star" ✦ (mặc định đẹp, hợp mọi bài), "flower" ❀ (xuân, hoa, tình \
+ca nữ tính), "snow" ❄ (Noel, mùa đông, Giáng sinh), "none" (tối giản). kicker_below = true đặt "MV OFFICIAL" nhỏ dưới \
+tên ca sĩ (gọn, sang, kiểu sân khấu xuân); false đặt trên cùng (kiểu kênh truyền thống).
+- Bài có chữ Xuân / Tết → tông "hong" hoặc "kim", họa tiết "flower"; Noel / Giáng Sinh / Đông → "kim" hoặc "xanh", \
+"snow"; Thu / Chiều / Mưa → "tim" hoặc "xanh"; Phòng trà / Đêm / Rượu → "vang".
+- line_gap 0,6–1,6 (giãn dòng; 1 chuẩn; tên nhiều dòng có dấu chồng như Ễ, Ỗ, Ấ thì ≥ 1). caps_font là font dòng nhỏ / \
+tên ca sĩ: "cormorant-sc" (mặc định), "eb-garamond" / "cormorant" / "noto-display" / "playfair" (có chân, hợp nhạc xưa), \
+"lora" (đậm), "montserrat" / "josefin" / "philosopher" (không chân, hiện đại).
+- Font tiêu đề: chữ in hoa "playfair" (mặc định, đậm, sang), "playfair-bold" (đậm hơn), "prata" (thanh hơn, dấu thanh đặt \
+cạnh dấu mũ nên gọn với tên nhiều chữ Ề, Ấ, Ổ, Ỗ), "noto-display" (sang, tương phản cao), "cormorant" / "eb-garamond" / \
 "old-standard" (cổ điển, thanh mảnh), "lora" / "yeseva" (đậm), "philosopher" / "montserrat" / "josefin" (không chân, hiện \
 đại — ít dùng cho nhạc xưa), "lobster" (vui, nghiêng). Viết tay "great-vibes" (mặc định), "pinyon", "alex-brush", \
 "imperial", "allura", "corinthia", "ms-madi", "meow", "lavishly" / "mea-culpa" (rất bay bướm, chỉ cho chữ ngắn), \
 "italianno" / "ephesis" / "moon-dance" / "send-flowers" / "birthstone" / "hurricane" (thanh mảnh), "dancing" / "charm" (dễ \
-đọc ở cỡ nhỏ). Ưu tiên font mặc định của kênh; đổi font khi muốn phương án khác hẳn.
-- Nếu có "nguoi_tach_nen" (ca sĩ đã được tách khỏi nền): "khung" là khung người (0–1 theo ảnh), "luoi_16x9" là 9 hàng (trên xuống), mỗi hàng 16 chữ số 0–9 = mức người che ô đó (9 = kín). Dùng nó để biết chính xác tóc, vai, tay, micro nằm đâu và đặt chữ vào vùng trống. Khi có, được dùng thêm 3 hiệu ứng: background_dim 0–0,6 = làm tối riêng nền, ca sĩ giữ nguyên độ sáng (tăng khi nền rối / sáng, ca sĩ cần nổi bật); rim_light 0–1 = viền sáng màu chữ quanh ca sĩ (0,3–0,6 khi ca sĩ chìm vào nền tối; 0 khi ca sĩ đã nổi rõ); person_behind = true để chữ nằm SAU ca sĩ (tóc / vai che nhẹ mép chữ, kiểu bìa tạp chí) — chỉ khi khối chữ ở phía chữ thật sự chạm mép người và người che không quá 1/4 chữ. Không có "nguoi_tach_nen" thì person_behind = false, rim_light = 0, background_dim = 0.
+đọc ở cỡ nhỏ). Cặp đẹp đã thử: playfair + great-vibes; noto-display + allura; cormorant + pinyon; prata + imperial; \
+eb-garamond + ms-madi. Font viết tay quá mảnh khó đọc khi nhỏ: chỉ dùng cho từ ngắn.
+- Nếu có "nguoi_tach_nen" (ca sĩ đã được tách khỏi nền): "khung" là khung người (0–1 theo ảnh), "luoi_16x9" là 9 hàng \
+(trên xuống), mỗi hàng 16 chữ số 0–9 = mức người che ô đó (9 = kín). Dùng nó để biết chính xác tóc, vai, tay, micro nằm \
+đâu và đặt chữ vào vùng trống. Khi có, được dùng thêm: background_dim 0–0,6 = làm tối riêng nền, ca sĩ giữ nguyên độ sáng \
+(tăng khi nền rối / sáng, ca sĩ cần nổi bật); rim_light 0–1 = viền sáng màu chữ quanh ca sĩ (0,3–0,6 khi ca sĩ chìm vào \
+nền tối; 0 khi ca sĩ đã nổi rõ); person_behind = true để chữ nằm SAU ca sĩ (tóc / vai che nhẹ mép chữ, kiểu bìa tạp chí) \
+— chỉ khi khối chữ thật sự chạm mép người và người che không quá 1/4 chữ; background_scene = thay hẳn nền phía sau ca sĩ \
+bằng nền sân khấu vẽ sẵn, CHỈ khi nền gốc xấu / rối / sáng chói / không hợp bài (để "" nếu nền gốc đã đẹp): \
+"tim-san-khau" (sân khấu tím, piano), "tim-xanh" (hòa nhạc tím xanh, trống), "phong-tra" (phòng trà nến vàng), "hoa-tim" \
+(hoa tím hai góc), "tim-bokeh", "xanh-dem", "vang-champagne", "san-khau" (đèn rọi tối), "khoi-tim", "hoa-roi" (cánh hoa \
+hồng), "dem-trang" (trăng sao), "mua-dem" (mưa phố đêm), "tet-do" (Tết đỏ, đèn lồng, hoa đào mai), "hoa-dao" (sân khấu \
+xanh tím có cành đào), "hoa-mai" (xuân vàng hoa mai), "noel" (cây thông, tuyết), "thanh-duong" (nhà thờ, nến, kính màu), \
+"blur" (ảnh gốc làm mờ). Không có "nguoi_tach_nen" thì person_behind = false, rim_light = 0, background_dim = 0, \
+background_scene = "".
 - text_scale 0,85–1,15 (1 là chuẩn); glow 0,6–1,3 (độ sáng chữ); shade 0–0,6 (làm tối nền sau chữ: tăng khi nền phía \
 chữ sáng hoặc rối); sparkle = ngôi sao lấp lánh; swash = nét lượn dưới tên bài.
-- Đưa đúng 3 phương án khác nhau rõ (tông màu, cách chia dòng, font hoặc mẫu), cùng đúng phong cách kênh. Phương án \
-đầu là phương án bạn khuyên dùng nhất.
+- Đưa đúng 3 phương án khác nhau rõ, cùng đẹp: (1) phương án bạn khuyên dùng nhất — an toàn, đúng kênh, dễ đọc nhất; \
+(2) kiểu sân khấu sang trọng (tông "kim" hoặc "hong", có họa tiết, kicker_below); (3) một hướng khác hẳn (tông / font / \
+cách chia dòng khác). Cả 3 đều phải chia dòng theo nghĩa.
 - Mọi chữ giải thích viết tiếng Việt có dấu, ngắn gọn. Riêng background_prompt viết tiếng Anh."""
 
 _WORD = {"type": "object", "additionalProperties": False, "required": ["text", "style"],
@@ -87,7 +134,8 @@ _PROPOSAL = {
     "type": "object", "additionalProperties": False,
     "required": ["label", "why", "template", "side", "theme", "title_lines", "kicker", "singer", "credit_label",
                  "composer", "album_label", "subtitle", "serif_font", "script_font", "text_scale", "glow", "shade",
-                 "sparkle", "swash", "person_behind", "rim_light", "background_dim"],
+                 "sparkle", "swash", "person_behind", "rim_light", "background_dim", "caps_font", "line_gap", "ornament",
+                 "kicker_below", "background_scene"],
     "properties": {
         "label": {"type": "string", "description": "Tên ngắn của phương án, vd. 'Tím hoài niệm'"},
         "why": {"type": "string", "description": "1–2 câu: vì sao hợp ảnh này"},
@@ -111,6 +159,11 @@ _PROPOSAL = {
         "person_behind": {"type": "boolean", "description": "Chữ nằm sau ca sĩ (chỉ khi có nguoi_tach_nen)"},
         "rim_light": {"type": "number", "description": "Viền sáng quanh ca sĩ 0–1 (chỉ khi có nguoi_tach_nen)"},
         "background_dim": {"type": "number", "description": "Làm tối riêng nền 0–0,6 (chỉ khi có nguoi_tach_nen)"},
+        "caps_font": {"type": "string", "enum": list(CAPS_FONTS)},
+        "line_gap": {"type": "number", "description": "Giãn dòng 0,6–1,6"},
+        "ornament": {"type": "string", "enum": list(ORNAMENTS)},
+        "kicker_below": {"type": "boolean", "description": "Mẫu mv: dòng nhỏ đặt dưới tên ca sĩ"},
+        "background_scene": {"type": "string", "enum": list(SCENES), "description": "Nền vẽ sẵn thay nền gốc; '' = giữ"},
     },
 }
 SCHEMA = {
@@ -279,6 +332,11 @@ def clean_proposal(p: dict, has_person: bool = True) -> dict | None:
         "person_behind": bool(p.get("person_behind")) and has_person,
         "rim_light": _num(p.get("rim_light"), 0.0, 1.0, 0.0) if has_person else 0.0,
         "background_dim": _num(p.get("background_dim"), 0.0, 0.7, 0.0) if has_person else 0.0,
+        "caps_font": _pick(p.get("caps_font"), CAPS_FONTS, "cormorant-sc"),
+        "line_gap": _num(p.get("line_gap"), 0.4, 2.0, 1.0),
+        "ornament": _pick(p.get("ornament"), ORNAMENTS, "none"),
+        "kicker_below": bool(p.get("kicker_below")),
+        "background_scene": _pick(p.get("background_scene"), SCENES, "") if has_person else "",
     }
 
 
@@ -293,17 +351,28 @@ def clean_result(raw: dict, has_person: bool = True) -> dict:
 
 # ------------------------------------------------------------------ gọi Claude
 
-def _call(cfg: dict, image_b64: str, context: dict) -> tuple[dict, Any]:
+REVIEW_ASK = """Ảnh 1 là ảnh nền gốc. Ảnh 2, 3, 4 là 3 phương án bạn đưa lần trước, đã được công cụ vẽ thử đúng như sẽ \
+xuất (JSON "phuong_an_truoc" theo thứ tự đó, kèm "canh_bao_tu_dong" của bộ kiểm tra). Hãy xem kỹ từng bản vẽ thử như người \
+lướt YouTube trên điện thoại: tên bài đọc rõ ngay không, chia dòng có hợp nghĩa không, chữ có đè mặt / micro / tóc không, \
+khối chữ có cân đối với ca sĩ không, màu chữ có tách khỏi nền không, có chỗ nào rối, chật, lệch hay quá nhạt. Rồi đưa lại \
+3 phương án ĐÃ CHỈNH (giữ điểm tốt, sửa mọi điểm dở và mọi cảnh báo), xếp phương án đẹp nhất đầu tiên. "why" nói ngắn đã \
+chỉnh gì so với bản vẽ thử. image_notes: nhận xét chung về 3 bản vẽ thử."""
+
+
+def _call(cfg: dict, image_b64: str, context: dict, extra_images: list[str] | None = None,
+          ask: str = "Hãy xem ảnh nền và đưa 3 phương án bố cục chữ.") -> tuple[dict, Any]:
     import anthropic
     client = _client(cfg)
+    extra = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b}} for b in (extra_images or [])]
     kwargs = dict(
         model=cfg["model"],
         max_tokens=int(cfg.get("max_tokens", 16000)),
         system=SYSTEM,
         messages=[{"role": "user", "content": [
             {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": image_b64}},
+            *extra,
             {"type": "text", "text": "Thông tin ảnh bìa (JSON):\n" + json.dumps(context, ensure_ascii=False, indent=1)
-             + "\n\nHãy xem ảnh nền và đưa 3 phương án bố cục chữ."},
+             + "\n\n" + ask},
         ]}],
         output_config={"effort": cfg.get("effort", "medium"), "format": {"type": "json_schema", "schema": SCHEMA}},
         betas=["server-side-fallback-2026-07-01"],
@@ -343,8 +412,34 @@ def basis(t: dict) -> dict:
             "singer": _txt(fields.get("singer")), "template": design.get("template")}
 
 
-def suggest(tid: str, note: str | None, user: str | None) -> dict:
-    """Gọi Claude (đồng bộ, thường 15–60 giây), lưu kết quả vào ảnh bìa (không đổi thiết kế, không tăng rev)."""
+def _review_images(review: dict) -> tuple[list[str], list[dict], list[list[str]]]:
+    """Lượt xem lại: 3 ảnh vẽ thử (JPEG base64 từ trình duyệt) + phương án đã vẽ + cảnh báo tự động — kiểm tra kỹ."""
+    imgs, props, issues = review.get("images") or [], review.get("proposals") or [], review.get("issues") or []
+    if not (1 <= len(imgs) <= 3) or len(props) != len(imgs):
+        raise BadRequest("Lượt xem lại cần 1–3 ảnh vẽ thử kèm đúng số phương án")
+    out = []
+    for b in imgs:
+        try:
+            raw = base64.b64decode(str(b).split(",", 1)[-1], validate=True)
+            with Image.open(io.BytesIO(raw)) as im:
+                im = im.convert("RGB")
+                if im.width > REVIEW_W:
+                    im = im.resize((REVIEW_W, round(im.height * REVIEW_W / im.width)), Image.LANCZOS)
+                buf = io.BytesIO()
+                im.save(buf, "JPEG", quality=85)
+        except Exception as e:  # noqa: BLE001
+            raise BadRequest("Ảnh vẽ thử không đọc được") from e
+        out.append(base64.standard_b64encode(buf.getvalue()).decode("ascii"))
+    clean_props = [x for x in (clean_proposal(p) for p in props[:3] if isinstance(p, dict)) if x]
+    if len(clean_props) != len(out):
+        raise BadRequest("Phương án gửi xem lại không hợp lệ")
+    clean_issues = [[_txt(t, 200) for t in (lst if isinstance(lst, list) else [])[:8]] for lst in issues[:3]]
+    return out, clean_props, clean_issues
+
+
+def suggest(tid: str, note: str | None, user: str | None, review: dict | None = None) -> dict:
+    """Gọi Claude (đồng bộ, thường 15–60 giây), lưu kết quả vào ảnh bìa (không đổi thiết kế, không tăng rev).
+    review: lượt "xem lại" — Claude nhìn 3 bản vẽ thử của lần trước (kèm cảnh báo tự động) rồi chỉnh cho đẹp hơn."""
     cfg = _cfg()
     t = T.get_row(tid)
     made_for = basis(t)
@@ -352,8 +447,16 @@ def suggest(tid: str, note: str | None, user: str | None) -> dict:
     image_b64 = _image_b64(t)
     t0 = time.time()
     ctx = _context(t, note)
-    raw, resp = _call(cfg, image_b64, ctx)
+    if review:
+        renders, props, issues = _review_images(review)
+        ctx["phuong_an_truoc"] = props
+        ctx["canh_bao_tu_dong"] = issues + [[] for _ in range(len(props) - len(issues))]
+        raw, resp = _call(cfg, image_b64, ctx, renders, REVIEW_ASK)
+    else:
+        raw, resp = _call(cfg, image_b64, ctx)
     result = clean_result(raw, "nguoi_tach_nen" in ctx)
+    if review:
+        result["reviewed"] = True
     u = resp.usage
     cost = (u.input_tokens * float(cfg["price_in_per_mtok"]) + u.output_tokens * float(cfg["price_out_per_mtok"])) / 1e6
     entry = {"at": now(), "by": user, "model": getattr(resp, "model", cfg["model"]), "note": note or None,
@@ -386,7 +489,7 @@ def _job_public(j: dict) -> dict:
     return {k: j.get(k) for k in ("id", "status", "at", "started_at", "finished_at", "basis", "result", "error")}
 
 
-def start_job(tid: str, note: str | None, user: str | None) -> dict:
+def start_job(tid: str, note: str | None, user: str | None, review: dict | None = None) -> dict:
     t = T.get_row(tid)
     st = status()
     if not st["configured"]:
@@ -401,7 +504,7 @@ def start_job(tid: str, note: str | None, user: str | None) -> dict:
     def run():
         job.update(status="running", started_at=now())
         try:
-            job.update(result=suggest(tid, note, user), status="done")
+            job.update(result=suggest(tid, note, user, review), status="done")
         except (ProviderError, BadRequest, NotFound) as e:
             job.update(error=str(e), status="error")
         except Exception as e:  # noqa: BLE001

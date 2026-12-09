@@ -9,7 +9,9 @@ import { runChecks } from '../src/thumbnail/engine/checks'
 import { withAlpha } from '../src/thumbnail/engine/render'
 import type { LayoutInfo } from '../src/thumbnail/engine/render'
 import { matches } from '../src/thumbnail/ThumbList'
-import { staleReason } from '../src/thumbnail/AiSuggest'
+import { proposalToDesign, staleReason } from '../src/thumbnail/AiSuggest'
+import { autoFix } from '../src/thumbnail/engine/aifix'
+import type { Issue } from '../src/thumbnail/engine/checks'
 import { hitPart, partLabel } from '../src/thumbnail/ThumbEditor'
 
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms))
@@ -285,4 +287,48 @@ test('thiết kế cũ chưa có moves vẫn dùng được', () => {
   assert.equal(d.moves, undefined)
   const old = JSON.parse(JSON.stringify(d)) as Design
   assert.deepEqual(applyPreset(old, null, { side: 'right', theme: 'tim' }), old)
+})
+
+// ------------------------------------------------------------------ gợi ý bố cục: tự kiểm tra + tự sửa phương án
+test('tự sửa phương án: áp dụng cách sửa đến khi hết cảnh báo, bỏ bước làm tệ hơn, không sửa chữ đã gõ', () => {
+  const d0 = defaultDesign({ title: 'Một cõi đi về' })
+  // giả lập bộ kiểm tra: chồng dòng khi giãn dòng < 1.5; "Giữ cách viết" không bao giờ tự áp dụng
+  const ev = (d: Design): Issue[] => {
+    const out: Issue[] = [{ level: 'warn', text: 'Tên ca sĩ gần giống danh mục', fix: { label: 'Giữ cách viết', apply: (x) => ({ ...x, spellOk: ['x'] }) } }]
+    if ((d.style.lineGap ?? 1) < 1.5) out.push({ level: 'warn', text: 'Hai dòng tên bài chồng lên nhau',
+      fix: { label: 'Giãn dòng thêm', apply: (x) => ({ ...x, style: { ...x.style, lineGap: (x.style.lineGap ?? 1) + 0.3 } }) } })
+    return out
+  }
+  const r = autoFix(d0, ev)
+  assert.equal(r.design.style.lineGap, 1.6)
+  assert.deepEqual(r.fixed, ['Giãn dòng thêm', 'Giãn dòng thêm'])
+  assert.equal(r.issues.length, 1)
+  assert.equal(r.design.spellOk, undefined)
+  // bước sửa sinh thêm cảnh báo: bị bỏ, giữ thiết kế cũ
+  const worse = (d: Design): Issue[] => d.side === 'left'
+    ? [{ level: 'warn', text: 'a' }, { level: 'warn', text: 'b' }]
+    : [{ level: 'warn', text: 'Tên bài đè lên mặt ca sĩ', fix: { label: 'Đưa chữ sang trái', apply: (x) => ({ ...x, side: 'left' }) } }]
+  const r2 = autoFix(d0, worse)
+  assert.equal(r2.design.side, d0.side)
+  assert.deepEqual(r2.fixed, [])
+})
+
+test('phương án Claude → thiết kế: họa tiết, dòng nhỏ dưới ca sĩ, giãn dòng, nền vẽ sẵn; đề xuất cũ giữ như đang có', () => {
+  const cur = { ...defaultDesign({ title: 'Mưa chiều' }), moves: { 'title-0': { x: 10, y: 0 } } }
+  const base = { label: 'A', why: '', template: 'mv' as const, side: 'right' as const, theme: 'kim' as const,
+    title_lines: splitTitle('Một cõi đi về'), kicker: 'MV OFFICIAL', singer: 'Ngọc Miên', credit_label: '', composer: '',
+    album_label: '', subtitle: '', serif_font: 'playfair', script_font: 'great-vibes', text_scale: 1, glow: 1, shade: 0.3,
+    sparkle: true, swash: true }
+  const d = proposalToDesign({ ...base, ornament: 'star', kicker_below: true, line_gap: 1.2, caps_font: 'eb-garamond', background_scene: 'hoa-dao' }, cur)
+  assert.equal(d.style.ornament, 'star')
+  assert.equal(d.style.kickerBelow, true)
+  assert.equal(d.style.lineGap, 1.2)
+  assert.equal(d.style.caps, 'eb-garamond')
+  assert.equal(d.person.swap, true)
+  assert.equal(d.person.scene, 'hoa-dao')
+  assert.deepEqual(d.moves, {})
+  const old = proposalToDesign(base, cur)
+  assert.equal(old.style.ornament, cur.style.ornament)
+  assert.equal(old.style.lineGap, cur.style.lineGap)
+  assert.equal(old.person.swap, cur.person.swap)
 })

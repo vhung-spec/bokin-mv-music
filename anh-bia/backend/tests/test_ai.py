@@ -81,6 +81,47 @@ def test_suggest(client, key, mock, mock_url):
     assert out2["calls"] == 2 and out2["total_cost_usd"] == pytest.approx(2 * out["cost_usd"], abs=1e-4)
 
 
+def test_suggest_new_style_fields(client, key, mock, mock_url):
+    """Phương án có thêm: font dòng nhỏ, giãn dòng, họa tiết, dòng nhỏ dưới tên ca sĩ; nền vẽ sẵn chỉ khi đã tách nền."""
+    t = create(client)
+    res = client.post(f"/api/thumbnails/{t['id']}/suggest").json()["result"]
+    p0, p1, p2 = res["proposals"]
+    assert (p0["caps_font"], p0["line_gap"], p0["ornament"], p0["kicker_below"]) == ("cormorant-sc", 1.0, "none", False)
+    assert p1["ornament"] == "star" and p1["kicker_below"] is True
+    assert p2["background_scene"] == ""  # chưa tách nền: máy chủ bỏ nền vẽ sẵn Claude "lỡ" chọn
+    req = claude_requests(mock_url)[-1]
+    assert "THEO NGHĨA" in req["system"] and "Một Cõi | Đi Về" in req["system"] and "Thủy Tinh" in req["system"] and req["n_images"] == 1
+
+
+def test_review(client, key, mock, mock_url):
+    """Lượt xem lại: Claude nhìn ảnh nền + 3 bản vẽ thử + cảnh báo tự động, trả 3 phương án đã chỉnh."""
+    import base64
+    t = create(client, singer="Ngọc Miên")
+    props = client.post(f"/api/thumbnails/{t['id']}/suggest").json()["result"]["proposals"]
+    shot = "data:image/jpeg;base64," + base64.b64encode(img_bytes(1280, 720)).decode()
+    body = {"note": "đẹp hơn", "review": {"images": [shot] * 3, "proposals": props,
+                                          "issues": [["Hai dòng tên bài chồng lên nhau"], [], []]}}
+    out = client.post(f"/api/thumbnails/{t['id']}/suggest", json=body).json()
+    res = out["result"]
+    assert res["reviewed"] is True and len(res["proposals"]) == 3
+    assert res["proposals"][0]["label"].endswith("(đã chỉnh)") and res["proposals"][0]["line_gap"] == 1.4
+    req = claude_requests(mock_url)[-1]
+    assert req["n_images"] == 4 and req["ask"].startswith("Ảnh 1 là ảnh nền gốc")
+    assert len(req["context"]["phuong_an_truoc"]) == 3
+    assert req["context"]["canh_bao_tu_dong"] == [["Hai dòng tên bài chồng lên nhau"], [], []]
+    assert out["calls"] == 2
+    # dữ liệu xem lại sai: báo lỗi, không gọi Claude
+    n = len(claude_requests(mock_url))
+    for bad in ({"images": [shot], "proposals": props}, {"images": ["không phải ảnh"], "proposals": props[:1]},
+                {"images": [], "proposals": []}):
+        r = client.post(f"/api/thumbnails/{t['id']}/suggest", json={"review": bad})
+        assert r.status_code == 400, r.text
+    assert len(claude_requests(mock_url)) == n
+    # chạy nền cũng nhận lượt xem lại
+    j = client.post(f"/api/thumbnails/{t['id']}/suggest-jobs", json=body).json()
+    assert j["status"] in ("queued", "running", "done")
+
+
 def test_suggest_without_hints(client, key, mock, mock_url):
     # không có gợi ý, không có thiết kế: Claude vẫn nhận tên ảnh bìa; bối cảnh không có mục rỗng
     t = create(client, name=None, filename="mua_chieu.jpg")

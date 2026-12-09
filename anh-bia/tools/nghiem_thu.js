@@ -496,6 +496,20 @@ const EXPECTED = [/409/, /Conflict/i, /net::ERR_FAILED/, /Failed to load resourc
     rec = await waitRec(p, id, (r) => JSON.stringify(r.design) === JSON.stringify(before));
     ok('Dùng phương án AI → 1 lần Hoàn tác về đúng thiết kế trước', JSON.stringify(after) !== JSON.stringify(before) && JSON.stringify(rec.design) === JSON.stringify(before),
       { theme: [before.theme, after.theme] });
+    // mỗi phương án đã tự kiểm tra (đè mặt, chồng dòng…) và tự sửa trước khi hiện
+    const chk = await ai.locator('.ai-check').allTextContents();
+    ok('Mỗi phương án AI có kết quả tự kiểm tra (✓ đạt / ⚠ cảnh báo còn lại)', chk.length === 3 && chk.every((t) => /^(✓|⚠)/.test(t)), chk);
+    // Claude xem 3 bản vẽ thử rồi chỉnh lại
+    const reqs0 = MOCK ? (await (await fetch(`${MOCK}/_mock/requests`)).json()).filter((r) => r.kind === 'anthropic').length : 0;
+    await ai.locator('button:has-text("Nhờ Claude xem bản vẽ thử")').click();
+    await ai.locator('.ai-reviewed').waitFor({ timeout: 120000 }).catch(() => null);
+    await p.waitForFunction(() => document.querySelectorAll('.ai-card .ai-check').length === 3, null, { timeout: 15000 }).catch(() => null);
+    const last = MOCK ? (await (await fetch(`${MOCK}/_mock/requests`)).json()).filter((r) => r.kind === 'anthropic') : [];
+    const rq = last[last.length - 1]?.body || {};
+    ok('"Nhờ Claude xem bản vẽ thử và chỉnh đẹp hơn" → gửi ảnh nền + 3 bản vẽ thử, nhận 3 phương án đã chỉnh',
+      (await ai.locator('.ai-reviewed').count()) === 1 && (!MOCK || (last.length === reqs0 + 1 && rq.n_images === 4 && (rq.context?.phuong_an_truoc || []).length === 3)),
+      { n_images: rq.n_images, nhan: await ai.locator('.ai-props b').allTextContents() });
+    await shot(p, '07b_claude_xem_lai');
     await mock({ anthropic_delay: 0.2 });
   }
 

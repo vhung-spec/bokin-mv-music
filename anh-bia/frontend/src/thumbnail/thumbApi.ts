@@ -1,7 +1,7 @@
 /** API ảnh bìa (/api/thumbnails …) — danh sách ở anh-bia/backend/anhbia/routes.py. */
 import { req } from '../api'
 import type { ThemeId } from './engine/brand'
-import type { Design, Preset, Side, TemplateId, TitleLines } from './engine/design'
+import type { Design, Ornament, Preset, Side, TemplateId, TitleLines } from './engine/design'
 import type { Face } from './engine/render'
 import type { Catalog } from './engine/checks'
 
@@ -93,6 +93,18 @@ export interface AiProposal {
   person_behind?: boolean
   rim_light?: number
   background_dim?: number
+  /** thêm sau (đề xuất cũ không có): font dòng nhỏ, giãn dòng, họa tiết, dòng nhỏ dưới ca sĩ, nền vẽ sẵn ('' = giữ) */
+  caps_font?: string
+  line_gap?: number
+  ornament?: Ornament
+  kicker_below?: boolean
+  background_scene?: string
+}
+/** gửi Claude xem lại: 1–3 ảnh vẽ thử (JPEG data URL), phương án đã vẽ, cảnh báo tự động của từng bản */
+export interface AiReview {
+  images: string[]
+  proposals: AiProposal[]
+  issues: string[][]
 }
 export interface AiRun {
   at: string
@@ -103,7 +115,7 @@ export interface AiRun {
   output_tokens: number
   cost_usd: number
   seconds: number
-  result: { image_notes: string; proposals: AiProposal[]; background_advice: string; background_prompt: string }
+  result: { image_notes: string; proposals: AiProposal[]; background_advice: string; background_prompt: string; reviewed?: boolean }
   /** đề xuất làm cho bản nào (máy chủ ghi lúc gửi): mã ảnh nền + tên bài / ca sĩ / mẫu */
   basis?: AiBasis
 }
@@ -221,7 +233,7 @@ export const thumbApi = {
     req<{ ok: boolean; video_id: string; message: string; thumbnail: ThumbRecord }>('POST', `${B}/${id}/youtube`, { video, ...(version ? { version } : {}) }),
   youtubePreview: (id: string, video: string, version?: number) =>
     req<YtPreview>('POST', `${B}/${id}/youtube/preview`, { video, ...(version ? { version } : {}) }),
-  suggestJob: (id: string, note?: string) => req<AiJob>('POST', `${B}/${id}/suggest-jobs`, note ? { note } : {}),
+  suggestJob: (id: string, note?: string, review?: AiReview) => req<AiJob>('POST', `${B}/${id}/suggest-jobs`, { ...(note ? { note } : {}), ...(review ? { review } : {}) }),
   suggestJobStatus: (id: string, job: string) => req<AiJob>('GET', `${B}/${id}/suggest-jobs/${job}`),
   templates: () => req<{ templates: ChannelTemplate[]; default: string | null }>('GET', `${B}/templates`),
   addTemplate: (name: string, design: Design, makeDefault = false) =>

@@ -67,6 +67,14 @@ Cách nhanh nhất: **chọn ảnh → gõ tên bài, ca sĩ → xem kết quả
   Đang chờ lượt… / Claude đang xem ảnh…*. Xong có **3 phương án** có ảnh vẽ thử → **Dùng phương án này** (Ctrl+Z để bỏ).
   Nếu trong lúc chờ bạn **đổi ảnh gốc hoặc tên bài / ca sĩ**, kết quả ghi rõ *"làm cho bản trước"* và **không tự áp dụng**;
   bấm dùng chỉ lấy bố cục, màu, font — giữ nguyên chữ đang có. Mỗi lần ~0,03–0,06 USD.
+  - Claude được dạy **chia dòng tên bài theo nghĩa** (không tách cụm từ: *Một Cõi | Đi Về*, *Ngày Xuân | Tái Ngộ*), từ khóa
+    in hoa to, từ mềm viết tay, chọn tông theo màu nền phía chữ, chọn họa tiết / dòng nhỏ / giãn dòng / font dòng nhỏ, và
+    — khi đã tách nền ca sĩ — có thể đề xuất **nền vẽ sẵn** (Tết, hoa đào, Noel…) nếu nền gốc xấu hoặc rối.
+  - Mỗi phương án được **vẽ thử và tự kiểm tra** bằng đúng bộ kiểm tra của khung chính; cảnh báo nào có nút sửa (giãn dòng,
+    đưa chữ sang bên kia, dời chữ khỏi ô giờ video, làm tối nền sau chữ…) được **tự sửa trước** — dưới mỗi phương án ghi
+    *✓ Đạt kiểm tra* hoặc cảnh báo còn lại, và các bước đã tự sửa. Bấm dùng là lấy đúng bản đã sửa như ảnh vẽ thử.
+  - **🎨 Nhờ Claude xem bản vẽ thử và chỉnh đẹp hơn**: gửi 3 ảnh vẽ thử (kèm cảnh báo) để Claude nhìn như người xem trên
+    điện thoại rồi trả 3 phương án đã chỉnh (thêm một lần gọi, ~0,04–0,08 USD).
 - **Tùy chỉnh thêm** (bấm để mở): kiểu từng từ (bấm từ để đổi *viết tay* ⇄ **IN HOA**, bấm ⏎ giữa hai từ để xuống dòng),
   cỡ chữ, giãn dòng, độ sáng chữ, làm tối nền sau chữ, ngôi sao / nét lượn / gạch hai bên, vị trí logo, **font riêng**
   từng loại (danh sách font dùng được cả bàn phím: ↑ ↓ Enter, Esc), **Về mặc định**. Quản trị có thêm **Lưu làm mẫu của

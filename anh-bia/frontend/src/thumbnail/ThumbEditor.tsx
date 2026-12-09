@@ -263,6 +263,14 @@ export default function ThumbEditor({ id }: { id: string }) {
   const sceneImg = useMemo(() => (scene === 'upload' ? backdrop : sceneCanvas(scene, 1920, 1080, source)), [scene, backdrop, source])
   const assets: Assets = useMemo(() => ({ bg, logo, faces: rec?.faces ?? [], person, backdrop: sceneImg, personBox }),
     [bg, logo, rec?.faces, person, sceneImg, personBox])
+  // cho "Gợi ý bố cục": kiểm tra một thiết kế bất kỳ đúng như khung chính (vùng người theo vị trí ca sĩ của thiết kế đó)
+  const checkDesign = useCallback((d: Design, li: LayoutInfo, a: Assets) => {
+    const sw = isSwapped(d, a)
+    const pm = mask && bg ? personMap(mask, bg, d.bg, personXf(d, bg, personBox, sw)) : null
+    const lumaImg = sw ? a.backdrop : bg
+    return runChecks(d, li, catalog, lumaImg && li.block ? bgLuma(lumaImg, d, li.block, sw, person ? d.person.dim : 0) : null, pm)
+  }, [mask, bg, personBox, catalog, person])
+  const sceneFor = useCallback((sid: string) => sceneCanvas(sid, 1920, 1080, source), [source])
   // font của thiết kế: chỉ tải font đang dùng (app có hơn 30 font); chưa tải xong thì giữ hình cũ, chưa vẽ lại
   const fontKey = design ? `${design.style.serif}|${design.style.script}|${design.style.caps}` : ''
   useEffect(() => {
@@ -1047,7 +1055,7 @@ export default function ThumbEditor({ id }: { id: string }) {
                 )}
               </fieldset>
               {!ro && (
-                <AiSuggest rec={rec} design={d} assets={assets} fontsOk={fontsOk} basis={basis}
+                <AiSuggest rec={rec} design={d} assets={assets} fontsOk={fontsOk} basis={basis} check={checkDesign} sceneFor={sceneFor}
                   onApply={(nd) => update(() => nd)} onRun={(ai) => setRec((old) => (old ? { ...old, ai } : old))} />
               )}
               <fieldset disabled={ro} className="plain">

@@ -8,7 +8,10 @@ import { THEMES, designFonts, ensureFonts } from './engine/brand'
 import { TEMPLATE_LABELS } from './engine/design'
 import type { Design } from './engine/design'
 import { createCanvas, renderDesign } from './engine/render'
-import type { Assets } from './engine/render'
+import type { Assets, LayoutInfo, Src } from './engine/render'
+import type { Issue } from './engine/checks'
+import { autoFix } from './engine/aifix'
+import type { Fixed } from './engine/aifix'
 import { thumbApi } from './thumbApi'
 import type { AiProposal, AiRun, AiStatus, ThumbRecord } from './thumbApi'
 
@@ -34,15 +37,33 @@ export function proposalToDesign(p: AiProposal, cur: Design): Design {
     style: {
       ...cur.style, serif: p.serif_font, script: p.script_font, textScale: p.text_scale, glow: p.glow, shade: p.shade,
       sparkle: p.sparkle, swash: p.swash,
+      caps: p.caps_font ?? cur.style.caps,
+      lineGap: p.line_gap ?? cur.style.lineGap,
+      ornament: p.ornament ?? cur.style.ornament,
+      kickerBelow: p.kicker_below ?? cur.style.kickerBelow,
     },
     offset: { x: 0, y: 0 },
+    moves: {},
     person: {
       ...cur.person,
       behind: p.person_behind ?? cur.person.behind,
       rim: p.rim_light ?? cur.person.rim,
       dim: p.background_dim ?? cur.person.dim,
+      // nền vẽ sẵn Claude chọn (chỉ khi đã tách nền): ghép ca sĩ lên nền đó; '' = giữ như đang có
+      ...(p.background_scene ? { swap: true, scene: p.background_scene } : {}),
     },
   }
+}
+
+/** Kết quả tự kiểm tra một phương án: đạt / cảnh báo còn lại, và các bước công cụ đã tự sửa. */
+function AiCheck({ ev }: { ev: Fixed }) {
+  const left = ev.issues.filter((x) => x.level !== 'info')
+  return (
+    <div className={`small ai-check ${left.length ? 'warn' : 'ok'}`}>
+      {left.length ? `⚠ ${left.map((x) => x.text).join('; ')}` : '✓ Đạt kiểm tra (không đè mặt, không chồng dòng, đọc rõ)'}
+      {ev.fixed.length > 0 && <span className="muted"> · đã tự sửa: {[...new Set(ev.fixed)].join(', ').toLowerCase()}</span>}
+    </div>
+  )
 }
 
 /** Hiệu ứng ca sĩ của một phương án, để ghi dưới tên phương án. */
@@ -51,6 +72,7 @@ function personNote(p: AiProposal): string {
   if (p.person_behind) out.push('chữ sau ca sĩ')
   if (p.rim_light) out.push('viền sáng ca sĩ')
   if (p.background_dim) out.push('tối nền giữ ca sĩ')
+  if (p.background_scene) out.push('nền mới')
   return out.length ? ` · ${out.join(', ')}` : ''
 }
 
@@ -94,9 +116,19 @@ interface Props {
   basis: Basis
   onApply: (d: Design) => void
   onRun: (ai: NonNullable<ThumbRecord['ai']>) => void
+  /** bộ kiểm tra của khung chính (chồng dòng, đè mặt / người, ô giờ video…) cho một thiết kế đã vẽ */
+  check?: (d: Design, li: LayoutInfo, a: Assets) => Issue[]
+  /** ảnh nền vẽ sẵn theo mã (để vẽ thử phương án có nền mới) */
+  sceneFor?: (id: string) => Src | null
 }
 
-export default function AiSuggest({ rec, design, assets, fontsOk, basis, onApply, onRun }: Props) {
+/** Ảnh nền + ca sĩ cho một thiết kế: phương án có nền vẽ sẵn khác nền đang dùng thì vẽ nền đó. */
+function assetsFor(d: Design, a: Assets, sceneFor?: (id: string) => Src | null): Assets {
+  if (!d.person?.swap || d.person.scene === 'upload' || !sceneFor) return a
+  return { ...a, backdrop: sceneFor(d.person.scene) ?? a.backdrop }
+}
+
+export default function AiSuggest({ rec, design, assets, fontsOk, basis, onApply, onRun, check, sceneFor }: Props) {
   const bg = assets.bg
   const toast = useToast()
   const [st, setSt] = useState<AiStatus | null>(null)
@@ -111,6 +143,11 @@ export default function AiSuggest({ rec, design, assets, fontsOk, basis, onApply
   /** bản đề xuất được làm cho: lần gửi trong phiên này = bản lúc bấm; đề xuất cũ đã lưu = basis máy chủ ghi */
   const [made, setMade] = useState<Partial<Basis> | null>((rec.ai?.last?.basis as Partial<Basis>) ?? null)
   const [imgs, setImgs] = useState<string[]>([])
+  /** mỗi phương án sau khi tự kiểm tra + tự sửa (thiết kế sẽ áp dụng, cảnh báo còn lại, bước đã sửa) */
+  const [evals, setEvals] = useState<Fixed[]>([])
+  /** ảnh vẽ thử 640×360 gửi Claude xem lại */
+  const reviewImgs = useRef<string[]>([])
+  const lastReview = useRef(false)
   const [applied, setApplied] = useState<number | null>(null)
   const designRef = useRef(design)
   designRef.current = design
@@ -148,12 +185,27 @@ export default function AiSuggest({ rec, design, assets, fontsOk, basis, onApply
       const el = document.createElement('canvas')
       const c = createCanvas(el)
       try {
-        setImgs(designs.map((d) => {
-          renderDesign(c, d, assets)
-          return c.toDataURL({ format: 'jpeg', quality: 0.85, multiplier: 0.375, enableRetinaScaling: false })
-        }))
+        const ev: Fixed[] = [], out: string[] = [], big: string[] = []
+        for (const d0 of designs) {
+          // vẽ thử + kiểm tra + tự sửa (dãn dòng, đổi bên, dời chữ khỏi ô giờ…) như nhân viên bấm nút sửa
+          const r = check
+            ? autoFix(d0, (d) => {
+              const a = assetsFor(d, assets, sceneFor)
+              return check(d, renderDesign(c, d, a), a)
+            })
+            : { design: d0, issues: [], fixed: [] }
+          renderDesign(c, r.design, assetsFor(r.design, assets, sceneFor))
+          ev.push(r)
+          out.push(c.toDataURL({ format: 'jpeg', quality: 0.85, multiplier: 0.375, enableRetinaScaling: false }))
+          big.push(c.toDataURL({ format: 'jpeg', quality: 0.82, multiplier: 0.5, enableRetinaScaling: false }))
+        }
+        setEvals(ev)
+        setImgs(out)
+        reviewImgs.current = big
       } catch {
         setImgs([])
+        setEvals([])
+        reviewImgs.current = []
       } finally {
         c.dispose()
       }
@@ -161,14 +213,25 @@ export default function AiSuggest({ rec, design, assets, fontsOk, basis, onApply
     return () => {
       dead = true
     }
-  }, [run, assets, fontsOk, !!stale])
+  }, [run, assets, fontsOk, !!stale, check, sceneFor])
 
-  const ask = async () => {
+  const ask = async (review = false) => {
+    lastReview.current = review
     const snap = { ...basisRef.current }
+    // xem lại: gửi kèm ảnh vẽ thử + phương án + cảnh báo còn lại / bước đã tự sửa của từng bản
+    const rv = review && run && reviewImgs.current.length === run.result.proposals.length ? {
+      images: reviewImgs.current,
+      proposals: run.result.proposals,
+      issues: run.result.proposals.map((_, i) => [
+        ...(evals[i]?.issues ?? []).filter((x) => x.level !== 'info').map((x) => x.text),
+        ...(evals[i]?.fixed ?? []).map((f) => `(công cụ đã tự sửa: ${f})`),
+      ]),
+    } : undefined
+    if (review && !rv) return
     setPhase('sending')
     setErr('')
     try {
-      let job = await thumbApi.suggestJob(rec.id, note.trim() || undefined)
+      let job = await thumbApi.suggestJob(rec.id, note.trim() || undefined, rv)
       let fails = 0
       while (alive.current && (job.status === 'queued' || job.status === 'running')) {
         setPhase(job.status)
@@ -200,7 +263,8 @@ export default function AiSuggest({ rec, design, assets, fontsOk, basis, onApply
   const apply = (i: number) => {
     if (!run) return
     const p = run.result.proposals[i]
-    onApply(stale ? proposalLayoutOnly(p, designRef.current) : proposalToDesign(p, designRef.current))
+    // áp dụng đúng bản đã tự sửa (như ảnh vẽ thử); chưa vẽ xong thì bản gốc của Claude
+    onApply(evals[i]?.design ?? (stale ? proposalLayoutOnly(p, designRef.current) : proposalToDesign(p, designRef.current)))
     setApplied(i)
   }
   const copyPrompt = async () => {
@@ -250,14 +314,14 @@ export default function AiSuggest({ rec, design, assets, fontsOk, basis, onApply
         onChange={(e) => setNote(e.target.value)}
         placeholder="Ghi chú cho Claude (không bắt buộc): vd. muốn tông ấm, có nêu tên nhạc sĩ, đây là liên khúc…" />
       <div className="row">
-        <button className="primary" disabled={busy || off || !bg} onClick={ask}>
+        <button className="primary" disabled={busy || off || !bg} onClick={() => ask()}>
           {busy ? `Đang đề xuất… ${secs} giây` : run ? 'Gợi ý bố cục lại' : '✨ Gợi ý bố cục'}
         </button>
       </div>
       {phase !== 'idle' && phase !== 'done' && (
         <p className={`small ai-phase ${phase}`} role="status" aria-live="polite">
           {phase === 'error' ? `⛔ ${PHASE_TEXT.error}: ${err}` : `⏳ ${PHASE_TEXT[phase]}`}
-          {phase === 'error' && !off && <button className="small" onClick={ask}>Thử lại</button>}
+          {phase === 'error' && !off && <button className="small" onClick={() => ask(lastReview.current)}>Thử lại</button>}
         </p>
       )}
 
@@ -266,9 +330,10 @@ export default function AiSuggest({ rec, design, assets, fontsOk, basis, onApply
           {stale && (
             <div className="ai-stale small" role="note">
               ⚠ Đề xuất này làm cho <b>bản trước</b> ({stale} đã đổi sau khi gửi). Bấm dùng sẽ chỉ lấy bố cục, màu, font — giữ nguyên chữ đang có.
-              <button className="small" disabled={busy || off} onClick={ask}>Gợi ý cho bản hiện tại</button>
+              <button className="small" disabled={busy || off} onClick={() => ask()}>Gợi ý cho bản hiện tại</button>
             </div>
           )}
+          {res.reviewed && <p className="small ai-reviewed">🎨 Claude đã xem các bản vẽ thử và chỉnh lại.</p>}
           {res.image_notes && <p className="small ai-notes">{res.image_notes}</p>}
           <ul className="ai-props">
             {res.proposals.map((p, i) => (
@@ -278,13 +343,22 @@ export default function AiSuggest({ rec, design, assets, fontsOk, basis, onApply
                 </button>
                 <div>
                   <b>{i === 0 ? '★ ' : ''}{p.label}</b>
-                  <div className="muted small">{TEMPLATE_LABELS[p.template]} · {THEMES[p.theme].label} · chữ bên {p.side === 'right' ? 'phải' : 'trái'}{personNote(p)}</div>
+                  <div className="muted small">{TEMPLATE_LABELS[p.template]} · {THEMES[p.theme].label} · chữ bên {(evals[i]?.design.side ?? p.side) === 'right' ? 'phải' : 'trái'}{personNote(p)}</div>
                   {p.why && <div className="small">{p.why}</div>}
+                  {evals[i] && <AiCheck ev={evals[i]} />}
                   <button className="small" onClick={() => apply(i)}>{applied === i ? '✓ Đã dùng — dùng lại' : stale ? 'Dùng bố cục này' : 'Dùng phương án này'}</button>
                 </div>
               </li>
             ))}
           </ul>
+          {!stale && check && (
+            <div className="row ai-review">
+              <button disabled={busy || off || imgs.length !== res.proposals.length} onClick={() => ask(true)}
+                title="Gửi 3 ảnh vẽ thử (kèm cảnh báo) cho Claude xem rồi chỉnh lại cho đẹp, dễ đọc hơn — thêm một lần gọi Claude">
+                🎨 Nhờ Claude xem bản vẽ thử và chỉnh đẹp hơn
+              </button>
+            </div>
+          )}
           {(res.background_advice || res.background_prompt) && (
             <details className="ai-bg">
               <summary>Nhận xét ảnh nền + prompt tạo lại</summary>
