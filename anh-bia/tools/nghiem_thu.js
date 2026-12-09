@@ -758,6 +758,8 @@ const EXPECTED = [/409/, /Conflict/i, /net::ERR_FAILED/, /Failed to load resourc
       && !/"(title|singer|composer|tracks)"/.test(JSON.stringify(tpl.preset)) && tl.default === tpl.id, tpl && tpl.preset);
     await q.goto(`${base}/#/`);
     await q.waitForSelector('text=Làm ảnh bìa mới');
+    // danh sách mẫu tải không đồng bộ: đợi đủ các lựa chọn rồi mới đọc
+    await q.waitForFunction(() => document.querySelectorAll('.drop select option').length >= 2, null, { timeout: 10000 }).catch(() => null);
     const opts = await q.$$eval('.drop select option', (xs) => xs.map((x) => x.textContent));
     ok('Tạo ảnh bìa: chọn mẫu, mẫu mặc định chọn sẵn', opts[0] && opts[0].includes(TPL) && opts.some((o) => /Mẫu chuẩn/.test(o)), opts);
     const nf2 = q.locator('.drop .new-fields input');
