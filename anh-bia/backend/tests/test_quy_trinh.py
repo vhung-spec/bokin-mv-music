@@ -151,6 +151,16 @@ def test_mau_kenh_trang_tri_va_dong_rieng(auth_app):
     bad = {**DESIGN, "theme": "hong", "style": {**DESIGN["style"], "ornament": "<b>", "kickerBelow": "co"}}
     pre2 = ad.post("/api/thumbnails/templates", json={"name": "Tết", "design": bad}).json()["templates"][1]["preset"]
     assert pre2["theme"] == "hong" and "ornament" not in pre2["style"] and "kickerBelow" not in pre2["style"]
+    # tông mới, bóng đổ / viền, dòng nhấn màu, khẩu hiệu: giữ trong mẫu; giá trị lạ bị bỏ
+    d3 = {**DESIGN, "theme": "do", "fields": {**DESIGN["fields"], "tagline": "BOLERO XƯA"},
+          "style": {**DESIGN["style"], "outline": 0.4, "dropShadow": 3, "accentLine": 1, "accentTheme": "bac"}}
+    pre3 = ad.post("/api/thumbnails/templates", json={"name": "Đỏ", "design": d3}).json()["templates"][2]["preset"]
+    assert pre3["theme"] == "do" and pre3["fields"]["tagline"] == "BOLERO XƯA"
+    assert pre3["style"]["outline"] == 0.4 and pre3["style"]["dropShadow"] == 1
+    assert pre3["style"]["accentLine"] == 1 and pre3["style"]["accentTheme"] == "bac"
+    d4 = {**DESIGN, "style": {**DESIGN["style"], "accentLine": True, "accentTheme": "xyz"}}
+    pre4 = ad.post("/api/thumbnails/templates", json={"name": "Lạ", "design": d4}).json()["templates"][3]["preset"]
+    assert "accentLine" not in pre4["style"] and "accentTheme" not in pre4["style"]
     # thiết kế có kéo riêng từng dòng lưu nguyên vẹn
     t = create(ad, name="Một Cõi Đi Về")
     assert ad.put(f"/api/thumbnails/{t['id']}", json={"design": d, "base_rev": 0}).status_code == 200

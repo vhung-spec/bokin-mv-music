@@ -51,15 +51,24 @@ Cách nhanh nhất: **chọn ảnh → gõ tên bài, ca sĩ → xem kết quả
 - **Loại mẫu**: **MV một bài** (dòng nhỏ `MV OFFICIAL`, tên bài, ca sĩ) · **MV + Sáng tác** (thêm ô Nhạc sĩ) ·
   **Album / Liên khúc** (tiêu đề, dòng phụ, danh sách bài).
 - **Tên bài**, **Ca sĩ**, dòng nhỏ. App tự chia tên bài thành dòng *viết tay* / **IN HOA** như kênh.
+- **Khẩu hiệu dưới tên bài** (mẫu MV): dòng chữ nhỏ in hoa giãn rộng có gạch hai bên ngay dưới tên bài, vd.
+  *—— BOLERO XƯA ——*, *TÌNH CA BẤT HỦ* (rất hay gặp ở bìa nhiều lượt xem). Để trống = không có.
 - **Album**: dán mỗi dòng một bài, hoặc dán **cả mô tả YouTube có mốc giờ** (`00:00 Mưa Chiều`) — app tự bỏ mốc giờ, số
   thứ tự, dòng tiêu đề. **Làm sạch mốc giờ** để làm lại; **Số cột**: Tự động / 1 cột / 2 cột.
 
 ### Mục "Chữ & bố cục"
 
 - **Vị trí chữ**: **Chữ bên trái / Tự động / Chữ bên phải**. *Tự động* = phía không có mặt ca sĩ (thay ảnh gốc thì tính lại).
-- **Bộ chữ**: 8 bộ font phối sẵn, mỗi ô xem trước bằng **chính tên bài đang có**.
-- **Tông màu**: Tím / Xanh đêm / Vàng phòng trà / **Vàng kim** (bạc trắng ánh vàng, hợp sân khấu xanh tím đêm, Noel) /
-  **Hồng xuân** (bạc ánh hồng, hợp nền đỏ Tết, hoa đào).
+- **Bộ chữ**: 13 bộ font phối sẵn, mỗi ô xem trước bằng **chính tên bài đang có** — thêm *Chữ khắc La Mã* (Spectral SC +
+  Bonheur Royale: kiểu chữ khắc vàng kim trên nền phòng trà, phổ biến nhất ở các kênh), *Hoa nhỏ sang* (Playfair Display SC
+  + Playball), *Nét cọ phòng trà* (Fraunces + Pacifico), *Áp phích* (Oswald + Pattaya). Font riêng có thêm Noto Serif đậm,
+  Anton (áp phích) và nhóm **Nét cọ đậm** (Pacifico, Pattaya, Water Brush, Comforter Brush) — đều đủ dấu tiếng Việt.
+- **Tông màu** (9 tông): Tím / Xanh đêm / Vàng phòng trà / **Vàng kim** (bạc trắng ánh vàng, hợp sân khấu xanh tím đêm,
+  Noel) / **Hồng xuân** (bạc ánh hồng, hợp nền đỏ Tết, hoa đào) / **Bạc** (bạc lạnh như crôm: đêm đông, sân khấu xanh) /
+  **Đỏ son** (vàng trên, đỏ dưới: Tết, áp phích phòng trà — không dùng trên nền đỏ) / **Trắng tinh** (trắng phát sáng dịu,
+  mộc mạc: nhạc Trịnh, nền tối trầm) / **Vàng rực** (vàng đậm kiểu áp phích, nổi nhất khi xem nhỏ).
+- **Dòng nhấn màu** (tên bài từ 2 dòng): chọn một dòng tô bằng tông khác — vd. *KHÔNG VỀ* đỏ son dưới *Xuân Này Con* vàng
+  kim, hoặc dòng viết tay trắng trên dòng in hoa vàng rực. Gần một nửa số bìa nhiều lượt xem có kiểu nhấn này.
 - **Trang trí** (mẫu MV): **Họa tiết** nhỏ có gạch hai bên giữa nét lượn và tên ca sĩ — Không / ✦ Sao / ❀ Hoa / ❄ Tuyết;
   **Dòng nhỏ** ("MV OFFICIAL") đặt **Trên tên bài** hoặc **Dưới tên ca sĩ**.
   Ví dụ kiểu sân khấu xuân: tông Vàng kim + họa tiết ✦ + dòng nhỏ dưới tên ca sĩ + nền *Sân khấu hoa đào*.
@@ -69,10 +78,12 @@ Cách nhanh nhất: **chọn ảnh → gõ tên bài, ca sĩ → xem kết quả
   bấm dùng chỉ lấy bố cục, màu, font — giữ nguyên chữ đang có. Mỗi lần ~0,03–0,06 USD.
   - Claude được dạy **chia dòng tên bài theo nghĩa** (không tách cụm từ: *Một Cõi | Đi Về*, *Ngày Xuân | Tái Ngộ*), từ khóa
     in hoa to, từ mềm viết tay, chọn tông theo màu nền phía chữ, chọn họa tiết / dòng nhỏ / giãn dòng / font dòng nhỏ, và
-    — khi đã tách nền ca sĩ — có thể đề xuất **nền vẽ sẵn** (Tết, hoa đào, Noel…) nếu nền gốc xấu hoặc rối.
-  - **Học từ kênh tương tự**: app có sẵn thư viện mô tả **168 ảnh bìa nhiều lượt xem** của 20 kênh bolero / nhạc xưa /
-    nhạc Trịnh phối AI (Quỳnh Ngân Bolero, Tâm Như Bolero, Trạm Nhạc 9x, Bolero 1999, BOLERO Cát Bụi, 1992 BOLERO…): cách
-    chia dòng, chữ viết tay / in hoa, màu, bố cục, nền. Mỗi lần gợi ý, app **tự chọn ~6 bìa hợp bài** (cùng mùa Xuân / Tết /
+    — khi đã tách nền ca sĩ — có thể đề xuất **nền vẽ sẵn** (Tết, hoa đào, Noel…) nếu nền gốc xấu hoặc rối. Claude cũng
+    chọn được các font / tông mới, **bóng đổ**, **viền chữ**, **dòng nhấn màu** và **khẩu hiệu dưới tên bài**.
+  - **Học từ kênh tương tự**: app có sẵn thư viện mô tả **hơn 420 ảnh bìa nhiều lượt xem** của gần 150 kênh bolero / nhạc
+    xưa / nhạc Trịnh / tình ca phối AI (Quỳnh Ngân Bolero, Tâm Như Bolero, Trạm Nhạc 9x, Bolero 1999, BOLERO Cát Bụi, 1992
+    BOLERO và hơn 140 kênh khác): cách chia dòng, chữ viết tay / in hoa, **kiểu font** (chữ khắc La Mã, didone, nét cọ…),
+    màu, **hiệu ứng** (bóng đổ, viền, ánh kim), **dòng nhấn màu**, bố cục, nền. Mỗi lần gợi ý, app **tự chọn ~6 bìa hợp bài** (cùng mùa Xuân / Tết /
     Đông / Noel…, cùng hình ảnh mưa / chiều / đêm / quê, tên dài gần bằng; mẫu *album* thì lấy bìa liên khúc) gửi kèm để
     Claude học cách làm — không chép chữ hay câu câu view của kênh khác. Dưới kết quả có mục **📚 Đã tham khảo…** liệt kê
     các bìa đó, bấm để mở video gốc. Thư viện chỉ lưu chữ mô tả, không lưu ảnh của kênh khác.
@@ -82,7 +93,8 @@ Cách nhanh nhất: **chọn ảnh → gõ tên bài, ca sĩ → xem kết quả
   - **🎨 Nhờ Claude xem bản vẽ thử và chỉnh đẹp hơn**: gửi 3 ảnh vẽ thử (kèm cảnh báo) để Claude nhìn như người xem trên
     điện thoại rồi trả 3 phương án đã chỉnh (thêm một lần gọi, ~0,04–0,08 USD).
 - **Tùy chỉnh thêm** (bấm để mở): kiểu từng từ (bấm từ để đổi *viết tay* ⇄ **IN HOA**, bấm ⏎ giữa hai từ để xuống dòng),
-  cỡ chữ, giãn dòng, độ sáng chữ, làm tối nền sau chữ, ngôi sao / nét lượn / gạch hai bên, vị trí logo, **font riêng**
+  cỡ chữ, giãn dòng, độ sáng chữ, làm tối nền sau chữ, **viền chữ** (viền tối quanh nét — chữ rõ trên nền sáng / rối),
+  **bóng đổ** (bóng tối lệch xuống dưới, chữ nổi khối), ngôi sao / nét lượn / gạch hai bên, vị trí logo, **font riêng**
   từng loại (danh sách font dùng được cả bàn phím: ↑ ↓ Enter, Esc), **Về mặc định**. Quản trị có thêm **Lưu làm mẫu của
   kênh…**.
 

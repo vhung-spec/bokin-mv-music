@@ -954,6 +954,9 @@ def _num(v: Any, lo: float, hi: float) -> float | None:
     return round(min(hi, max(lo, float(v))), 3)
 
 
+THEME_IDS = ("tim", "xanh", "vang", "kim", "hong", "bac", "do", "trang", "vangdam")
+
+
 def clean_preset(design: Any) -> dict:
     """Lọc thiết kế thành mẫu (danh sách trắng). Nhận cả thiết kế đầy đủ lẫn mẫu đã lọc."""
     if not isinstance(design, dict):
@@ -963,12 +966,13 @@ def clean_preset(design: Any) -> dict:
         out["template"] = design["template"]
     side = design.get("sideMode") or design.get("side")
     out["side"] = side if side in ("auto", "left", "right") else "auto"
-    out["theme"] = design.get("theme") if design.get("theme") in ("auto", "tim", "xanh", "vang", "kim", "hong") else "auto"
+    out["theme"] = design.get("theme") if design.get("theme") in ("auto", *THEME_IDS) else "auto"
     st, style = design.get("style") if isinstance(design.get("style"), dict) else {}, {}
     for k in ("serif", "script", "caps"):
         if isinstance(st.get(k), str) and re.match(r"^[a-z0-9-]{1,40}$", st[k]):
             style[k] = st[k]
-    for k, lo, hi in (("textScale", 0.7, 1.3), ("lineGap", 0, 3), ("glow", 0, 1.5), ("shade", 0, 0.8)):
+    for k, lo, hi in (("textScale", 0.7, 1.3), ("lineGap", 0, 3), ("glow", 0, 1.5), ("shade", 0, 0.8), ("outline", 0, 1),
+                      ("dropShadow", 0, 1)):
         v = _num(st.get(k), lo, hi)
         if v is not None:
             style[k] = v
@@ -979,9 +983,13 @@ def clean_preset(design: Any) -> dict:
         style["ornament"] = st["ornament"]
     if st.get("logo") in ("auto", "left", "right", "none"):
         style["logo"] = st["logo"]
+    # dòng nhấn màu: số dòng tên bài + tông (mẫu không chép chữ, nhưng giữ "dòng 2 tô đỏ son")
+    if st.get("accentTheme") in THEME_IDS and isinstance(st.get("accentLine"), int) and not isinstance(st.get("accentLine"), bool) \
+            and 0 <= st["accentLine"] <= 3:
+        style["accentTheme"], style["accentLine"] = st["accentTheme"], st["accentLine"]
     out["style"] = style
     f, fields = design.get("fields") if isinstance(design.get("fields"), dict) else {}, {}
-    for k in ("kicker", "creditLabel", "albumLabel", "subtitle"):
+    for k in ("kicker", "creditLabel", "albumLabel", "subtitle", "tagline"):
         if isinstance(f.get(k), str):
             fields[k] = _clean(f[k], 80)
     if f.get("columns") in ("auto", 1, 2):

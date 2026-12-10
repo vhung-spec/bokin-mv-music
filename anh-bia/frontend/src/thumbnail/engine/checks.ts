@@ -41,7 +41,7 @@ export function personCover(m: PersonMap, b: Box): number {
 }
 
 const ROLE_LABEL: Record<Placed['role'], string> = {
-  title: 'Tên bài', kicker: 'Dòng chữ nhỏ', singer: 'Tên ca sĩ', credit: 'Dòng sáng tác', 'album-label': 'Chữ "Album"',
+  title: 'Tên bài', kicker: 'Dòng chữ nhỏ', tagline: 'Khẩu hiệu', singer: 'Tên ca sĩ', credit: 'Dòng sáng tác', 'album-label': 'Chữ "Album"',
   subtitle: 'Dòng phụ', track: 'Danh sách bài', logo: 'Logo',
 }
 /** Tên phần chữ, viết hoa đầu câu ("Tên bài", "Tiêu đề album"…); lower: giữa câu. */

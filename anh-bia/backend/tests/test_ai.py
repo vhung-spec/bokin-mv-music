@@ -146,7 +146,7 @@ def test_errors(client, key, mock, mode, msg):
 def test_clean_proposal():
     raw = {"title_lines": [[{"text": "  Giọt ", "style": "script"}, {"text": "", "style": "serif"}], [],
                            [{"text": "Nước  Mắt", "style": "bold"}]] + [[{"text": "A", "style": "serif"}]] * 5,
-           "template": "poster", "side": "center", "theme": "do", "serif_font": "comic", "script_font": "pinyon",
+           "template": "poster", "side": "center", "theme": "cam", "serif_font": "comic", "script_font": "pinyon",
            "text_scale": 9, "glow": -1, "shade": "x", "label": "", "kicker": "MV  OFFICIAL", "sparkle": False}
     p = A.clean_proposal(raw)
     assert [[w["text"] for w in line] for line in p["title_lines"]][:2] == [["Giọt"], ["Nước Mắt"]]
@@ -216,3 +216,33 @@ def test_qua_4_dong_khong_mat_chu():
     p = {"title_lines": [[{"text": w, "style": "script"}] for w in "Xuân Này Con Không Về".split()]}
     lines = A.clean_proposal(p)["title_lines"]
     assert len(lines) == 4 and " ".join(w["text"] for l in lines for w in l) == "Xuân Này Con Không Về"
+
+
+def test_hieu_ung_va_dong_nhan_mau():
+    base = {"title_lines": [[{"text": "Xuân Này", "style": "script"}], [{"text": "Con", "style": "serif"}],
+                            [{"text": "Không Về", "style": "serif"}]], "theme": "kim"}
+    p = A.clean_proposal({**base, "drop_shadow": 0.5, "outline": 7, "accent_line": 2, "accent_theme": "do", "tagline": "BOLERO XƯA"})
+    assert p["drop_shadow"] == 0.5 and p["outline"] == 1.0 and p["tagline"] == "BOLERO XƯA"
+    assert p["accent_line"] == 2 and p["accent_theme"] == "do"
+    # dòng không có thật / tông trùng tông chung / tông lạ: không nhấn
+    for bad in ({"accent_line": 5, "accent_theme": "do"}, {"accent_line": 1, "accent_theme": "kim"},
+                {"accent_line": 0, "accent_theme": "cam"}, {"accent_line": "x"}, {}):
+        q = A.clean_proposal({**base, **bad})
+        assert q["accent_line"] == -1 and q["accent_theme"] == "kim"
+    assert A.clean_proposal(base)["drop_shadow"] == 0 and A.clean_proposal(base)["outline"] == 0
+    # tông / font mới hợp lệ
+    q = A.clean_proposal({**base, "theme": "vangdam", "serif_font": "spectral-sc", "script_font": "pacifico", "caps_font": "oswald"})
+    assert (q["theme"], q["serif_font"], q["script_font"], q["caps_font"]) == ("vangdam", "spectral-sc", "pacifico", "oswald")
+    # schema đòi đủ trường mới
+    req = A.SCHEMA["properties"]["proposals"]["items"]["required"]
+    assert {"drop_shadow", "outline", "accent_line", "accent_theme", "tagline"} <= set(req)
+
+
+def test_thu_vien_mo_rong():
+    from anhbia import refs as R
+    assert len(R.REFS) >= 400 and len({r["ch"] for r in R.REFS}) >= 100
+    assert len({r["id"] for r in R.REFS}) == len(R.REFS)
+    some = [r for r in R.REFS if r.get("effects")]
+    assert len(some) >= 200
+    out = R.for_claude(some[:3])
+    assert all("hieu_ung" in o for o in out)

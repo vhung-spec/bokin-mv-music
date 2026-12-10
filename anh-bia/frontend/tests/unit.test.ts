@@ -341,3 +341,26 @@ test('phương án Claude → thiết kế: họa tiết, dòng nhỏ dưới ca
   const up = { ...cur, person: { ...cur.person, swap: true, scene: 'upload' } }
   assert.equal(proposalToDesign({ ...base, background_scene: '' }, up).person.swap, true)
 })
+
+test('phương án Claude → thiết kế: bóng đổ, viền, dòng nhấn màu, khẩu hiệu', () => {
+  const cur = { ...defaultDesign({ title: 'Mưa chiều' }) }
+  const base = { label: 'A', why: '', template: 'mv' as const, side: 'right' as const, theme: 'kim' as const,
+    title_lines: splitTitle('Xuân này con không về'), kicker: '', singer: 'Ngọc Miên', credit_label: '', composer: '',
+    album_label: '', subtitle: '', serif_font: 'spectral-sc', script_font: 'pacifico', text_scale: 1, glow: 1, shade: 0.3,
+    sparkle: true, swash: true }
+  const d = proposalToDesign({ ...base, drop_shadow: 0.5, outline: 0.3, accent_line: 1, accent_theme: 'do', tagline: 'BOLERO XƯA' }, cur)
+  assert.equal(d.style.dropShadow, 0.5)
+  assert.equal(d.style.outline, 0.3)
+  assert.equal(d.style.accentLine, 1)
+  assert.equal(d.style.accentTheme, 'do')
+  assert.equal(d.fields.tagline, 'BOLERO XƯA')
+  // -1 hoặc tông nhấn trùng tông chung: bỏ nhấn đang có
+  const off = proposalToDesign({ ...base, accent_line: -1, accent_theme: 'kim' }, d)
+  assert.equal(off.style.accentLine, undefined)
+  assert.equal(off.style.accentTheme, undefined)
+  // đề xuất cũ (không có trường mới): giữ như đang có
+  const old = proposalToDesign(base, d)
+  assert.equal(old.style.accentTheme, 'do')
+  assert.equal(old.style.dropShadow, 0.5)
+  assert.equal(old.fields.tagline, 'BOLERO XƯA')
+})

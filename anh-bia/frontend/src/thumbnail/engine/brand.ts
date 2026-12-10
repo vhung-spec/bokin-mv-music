@@ -105,6 +105,42 @@ import '@fontsource/mea-culpa/vietnamese-400.css'
 import '@fontsource/hurricane/latin-400.css'
 import '@fontsource/hurricane/latin-ext-400.css'
 import '@fontsource/hurricane/vietnamese-400.css'
+import '@fontsource/playfair-display-sc/latin-700.css'
+import '@fontsource/playfair-display-sc/latin-ext-700.css'
+import '@fontsource/playfair-display-sc/vietnamese-700.css'
+import '@fontsource/spectral-sc/latin-600.css'
+import '@fontsource/spectral-sc/latin-ext-600.css'
+import '@fontsource/spectral-sc/vietnamese-600.css'
+import '@fontsource/fraunces/latin-700.css'
+import '@fontsource/fraunces/latin-ext-700.css'
+import '@fontsource/fraunces/vietnamese-700.css'
+import '@fontsource/noto-serif/latin-700.css'
+import '@fontsource/noto-serif/latin-ext-700.css'
+import '@fontsource/noto-serif/vietnamese-700.css'
+import '@fontsource/oswald/latin-600.css'
+import '@fontsource/oswald/latin-ext-600.css'
+import '@fontsource/oswald/vietnamese-600.css'
+import '@fontsource/anton/latin-400.css'
+import '@fontsource/anton/latin-ext-400.css'
+import '@fontsource/anton/vietnamese-400.css'
+import '@fontsource/playball/latin-400.css'
+import '@fontsource/playball/latin-ext-400.css'
+import '@fontsource/playball/vietnamese-400.css'
+import '@fontsource/bonheur-royale/latin-400.css'
+import '@fontsource/bonheur-royale/latin-ext-400.css'
+import '@fontsource/bonheur-royale/vietnamese-400.css'
+import '@fontsource/pacifico/latin-400.css'
+import '@fontsource/pacifico/latin-ext-400.css'
+import '@fontsource/pacifico/vietnamese-400.css'
+import '@fontsource/pattaya/latin-400.css'
+import '@fontsource/pattaya/latin-ext-400.css'
+import '@fontsource/pattaya/vietnamese-400.css'
+import '@fontsource/water-brush/latin-400.css'
+import '@fontsource/water-brush/latin-ext-400.css'
+import '@fontsource/water-brush/vietnamese-400.css'
+import '@fontsource/comforter-brush/latin-400.css'
+import '@fontsource/comforter-brush/latin-ext-400.css'
+import '@fontsource/comforter-brush/vietnamese-400.css'
 
 export interface FontDef {
   id: string
@@ -131,6 +167,12 @@ export const SERIF_FONTS: FontDef[] = [
   { id: 'philosopher', label: 'Philosopher', family: 'Philosopher', weight: 700, vis: 0.78, group: 'Không chân, hiện đại' },
   { id: 'montserrat', label: 'Montserrat', family: 'Montserrat', weight: 600, vis: 0.78, group: 'Không chân, hiện đại' },
   { id: 'josefin', label: 'Josefin Sans', family: 'Josefin Sans', weight: 600, vis: 0.76, group: 'Không chân, hiện đại' },
+  { id: 'playfair-sc', label: 'Playfair Display SC (hoa nhỏ, sang)', family: 'Playfair Display SC', weight: 700, vis: 0.78, group: 'Có chân, sang' },
+  { id: 'spectral-sc', label: 'Spectral SC (chữ khắc La Mã)', family: 'Spectral SC', weight: 600, vis: 0.78, group: 'Có chân, thanh mảnh' },
+  { id: 'fraunces', label: 'Fraunces (đậm, mềm)', family: 'Fraunces', weight: 700, vis: 0.8, group: 'Có chân, đậm' },
+  { id: 'noto-serif', label: 'Noto Serif đậm', family: 'Noto Serif', weight: 700, vis: 0.8, group: 'Có chân, đậm' },
+  { id: 'oswald', label: 'Oswald (cao, hẹp)', family: 'Oswald', weight: 600, vis: 0.86, group: 'Không chân, hiện đại' },
+  { id: 'anton', label: 'Anton (áp phích, rất đậm)', family: 'Anton', weight: 400, vis: 0.86, group: 'Không chân, hiện đại' },
   { id: 'lobster', label: 'Lobster (vui, nghiêng)', family: 'Lobster', weight: 400, vis: 0.8, group: 'Trang trí' },
 ]
 /** Chữ viết tay của tên bài, "Sáng tác:", "Album". */
@@ -153,6 +195,12 @@ export const SCRIPT_FONTS: FontDef[] = [
   { id: 'hurricane', label: 'Hurricane', family: 'Hurricane', weight: 400, vis: 0.6, group: 'Thanh mảnh' },
   { id: 'dancing', label: 'Dancing Script (dễ đọc)', family: 'Dancing Script', weight: 600, vis: 0.66, group: 'Dễ đọc' },
   { id: 'charm', label: 'Charm (đậm, dễ đọc)', family: 'Charm', weight: 700, vis: 0.68, group: 'Dễ đọc' },
+  { id: 'playball', label: 'Playball (nét vừa, rất dễ đọc)', family: 'Playball', weight: 400, vis: 0.66, group: 'Dễ đọc' },
+  { id: 'bonheur', label: 'Bonheur Royale', family: 'Bonheur Royale', weight: 400, vis: 0.6, group: 'Hoa mỹ' },
+  { id: 'pacifico', label: 'Pacifico (cọ đậm, cổ điển)', family: 'Pacifico', weight: 400, vis: 0.7, group: 'Nét cọ đậm' },
+  { id: 'pattaya', label: 'Pattaya (nghiêng đậm)', family: 'Pattaya', weight: 400, vis: 0.72, group: 'Nét cọ đậm' },
+  { id: 'water-brush', label: 'Water Brush (bút lông)', family: 'Water Brush', weight: 400, vis: 0.62, group: 'Nét cọ đậm' },
+  { id: 'comforter-brush', label: 'Comforter Brush (bút dạ)', family: 'Comforter Brush', weight: 400, vis: 0.62, group: 'Nét cọ đậm' },
 ]
 /** Dòng nhỏ in hoa giãn chữ (MV OFFICIAL, ca sĩ, nhạc sĩ) và danh sách bài. */
 export const CAPS_FONTS: FontDef[] = [
@@ -164,7 +212,10 @@ export const CAPS_FONTS: FontDef[] = [
   { id: 'lora', label: 'Lora', family: 'Lora', weight: 600, vis: 0.8, group: 'Có chân' },
   { id: 'montserrat', label: 'Montserrat', family: 'Montserrat', weight: 500, vis: 0.8, group: 'Không chân' },
   { id: 'josefin', label: 'Josefin Sans', family: 'Josefin Sans', weight: 600, vis: 0.78, group: 'Không chân' },
+  { id: 'playfair-sc', label: 'Playfair Display SC', family: 'Playfair Display SC', weight: 700, vis: 0.8, group: 'Có chân' },
+  { id: 'spectral-sc', label: 'Spectral SC (chữ khắc)', family: 'Spectral SC', weight: 600, vis: 0.8, group: 'Có chân' },
   { id: 'philosopher', label: 'Philosopher', family: 'Philosopher', weight: 700, vis: 0.8, group: 'Không chân' },
+  { id: 'oswald', label: 'Oswald (cao, hẹp)', family: 'Oswald', weight: 600, vis: 0.86, group: 'Không chân' },
 ]
 
 /** Bộ font phối sẵn (in hoa + viết tay + dòng nhỏ). */
@@ -177,6 +228,10 @@ export const FONT_PAIRS: { label: string; serif: string; script: string; caps: s
   { label: 'Hiện đại', serif: 'montserrat', script: 'dancing', caps: 'montserrat' },
   { label: 'Mềm mại', serif: 'josefin', script: 'charm', caps: 'josefin' },
   { label: 'Đậm nét', serif: 'yeseva', script: 'meow', caps: 'lora' },
+  { label: 'Chữ khắc La Mã', serif: 'spectral-sc', script: 'bonheur', caps: 'spectral-sc' },
+  { label: 'Hoa nhỏ sang', serif: 'playfair-sc', script: 'playball', caps: 'playfair-sc' },
+  { label: 'Nét cọ phòng trà', serif: 'fraunces', script: 'pacifico', caps: 'eb-garamond' },
+  { label: 'Áp phích', serif: 'oswald', script: 'pattaya', caps: 'oswald' },
 ]
 
 export const fontById = (list: FontDef[], id: string) => list.find((f) => f.id === id) ?? list[0]
@@ -192,7 +247,7 @@ export interface Theme {
   /** màu mẫu hiển thị trên nút */
   swatch: string
 }
-export type ThemeId = 'tim' | 'xanh' | 'vang' | 'kim' | 'hong'
+export type ThemeId = 'tim' | 'xanh' | 'vang' | 'kim' | 'hong' | 'bac' | 'do' | 'trang' | 'vangdam'
 
 export const THEMES: Record<ThemeId, Theme> = {
   tim: { id: 'tim', label: 'Tím', stops: ['#ffffff', '#f1e9ff', '#c7b3f5', '#ffffff', '#b9acd6'], glow: 'rgba(175,125,255,0.95)',
@@ -206,7 +261,19 @@ export const THEMES: Record<ThemeId, Theme> = {
     line: '#f2d9a4', listFill: '#fff5e2', swatch: 'linear-gradient(135deg,#121838,#e6c88e)' },
   hong: { id: 'hong', label: 'Hồng xuân', stops: ['#ffffff', '#ffe8f2', '#f6aecf', '#ffffff', '#e48db6'], glow: 'rgba(255,96,170,0.9)',
     line: '#ffc8e0', listFill: '#ffeef6', swatch: 'linear-gradient(135deg,#4a0a1c,#f36aa8)' },
+  // các tông thêm sau khi xem ~430 ảnh bìa của các kênh bolero / nhạc xưa / nhạc Trịnh:
+  // bạc lạnh (sân khấu xanh / đêm đông), đỏ son ánh vàng (Tết, áp phích), trắng tinh (nhạc Trịnh, nền tối trầm), vàng rực (áp phích)
+  bac: { id: 'bac', label: 'Bạc', stops: ['#ffffff', '#eef2f7', '#a9b4c4', '#ffffff', '#8e99aa'], glow: 'rgba(215,232,255,0.9)',
+    line: '#e3e9f2', listFill: '#f2f5fa', swatch: 'linear-gradient(135deg,#0e1420,#b8c3d3)' },
+  do: { id: 'do', label: 'Đỏ son', stops: ['#fff3c8', '#ffcf6a', '#f0603a', '#c81f26', '#8c0d17'], glow: 'rgba(255,150,70,0.8)',
+    line: '#ffd88a', listFill: '#fff0d6', swatch: 'linear-gradient(135deg,#3a0508,#e23a2e 70%,#ffcf6a)' },
+  trang: { id: 'trang', label: 'Trắng tinh', stops: ['#ffffff', '#ffffff', '#f3efe6', '#ffffff', '#e6e0d4'], glow: 'rgba(255,255,255,0.65)',
+    line: '#f4f0e8', listFill: '#ffffff', swatch: 'linear-gradient(135deg,#1c1c1c,#f3efe6)' },
+  vangdam: { id: 'vangdam', label: 'Vàng rực', stops: ['#fffbd6', '#ffe066', '#f0a814', '#ffe27a', '#b8770a'], glow: 'rgba(255,170,30,0.85)',
+    line: '#ffd860', listFill: '#fff4c2', swatch: 'linear-gradient(135deg,#2a1500,#f0a814)' },
 }
+/** Tông đậm (chữ có màu thật, không chỉ ánh kim trắng): dòng nhấn màu trông rõ nhất khi dùng các tông này. */
+export const ACCENT_THEMES: ThemeId[] = ['do', 'vangdam', 'kim', 'hong', 'bac', 'trang', 'vang', 'tim', 'xanh']
 
 /** Logo mặc định (bản tách từ ảnh bìa kênh). Quản trị thay bằng logo gốc ở trang Ảnh bìa → Logo kênh. */
 export const DEFAULT_LOGO = '/brand/logo-mac-dinh.png'

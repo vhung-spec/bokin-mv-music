@@ -33,6 +33,7 @@ export function proposalToDesign(p: AiProposal, cur: Design): Design {
       composer: p.composer || cur.fields.composer,
       albumLabel: p.album_label || cur.fields.albumLabel,
       subtitle: p.subtitle || cur.fields.subtitle,
+      tagline: p.tagline ?? cur.fields.tagline,
     },
     style: {
       ...cur.style, serif: p.serif_font, script: p.script_font, textScale: p.text_scale, glow: p.glow, shade: p.shade,
@@ -41,6 +42,12 @@ export function proposalToDesign(p: AiProposal, cur: Design): Design {
       lineGap: p.line_gap ?? cur.style.lineGap,
       ornament: p.ornament ?? cur.style.ornament,
       kickerBelow: p.kicker_below ?? cur.style.kickerBelow,
+      dropShadow: p.drop_shadow ?? cur.style.dropShadow,
+      outline: p.outline ?? cur.style.outline,
+      // dòng nhấn: -1 / tông trùng tông chung = bỏ nhấn; đề xuất cũ không có trường này thì giữ như đang có
+      ...(p.accent_line === undefined ? {}
+        : p.accent_line >= 0 && p.accent_theme && p.accent_theme !== p.theme ? { accentLine: p.accent_line, accentTheme: p.accent_theme }
+          : { accentLine: undefined, accentTheme: undefined }),
     },
     offset: { x: 0, y: 0 },
     moves: {},

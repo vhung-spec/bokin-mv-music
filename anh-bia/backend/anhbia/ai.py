@@ -33,13 +33,15 @@ from .errors import BadRequest, NotFound, ProviderError, ProviderNotConfigured
 log = logging.getLogger("anhbia.ai")
 
 TEMPLATES = ("mv", "mv-credit", "album")
-THEMES = ("tim", "xanh", "vang", "kim", "hong")
+THEMES = ("tim", "xanh", "vang", "kim", "hong", "bac", "do", "trang", "vangdam")
 SERIF_FONTS = ("playfair", "playfair-bold", "prata", "noto-display", "cormorant", "eb-garamond", "old-standard", "lora",
-               "yeseva", "philosopher", "montserrat", "josefin", "lobster")
+               "yeseva", "philosopher", "montserrat", "josefin", "playfair-sc", "spectral-sc", "fraunces", "noto-serif",
+               "oswald", "anton", "lobster")
 SCRIPT_FONTS = ("great-vibes", "pinyon", "alex-brush", "imperial", "allura", "corinthia", "ms-madi", "meow", "lavishly",
-                "mea-culpa", "italianno", "ephesis", "moon-dance", "send-flowers", "birthstone", "hurricane", "dancing", "charm")
+                "mea-culpa", "italianno", "ephesis", "moon-dance", "send-flowers", "birthstone", "hurricane", "dancing", "charm",
+                "playball", "bonheur", "pacifico", "pattaya", "water-brush", "comforter-brush")
 CAPS_FONTS = ("cormorant-sc", "playfair", "cormorant", "eb-garamond", "noto-display", "lora", "montserrat", "josefin",
-              "philosopher")
+              "philosopher", "playfair-sc", "spectral-sc", "oswald")
 ORNAMENTS = ("none", "star", "flower", "snow")
 # nền có sẵn để ghép ca sĩ (frontend engine/scenes.ts) — "" = giữ ảnh gốc
 SCENES = ("", "tim-san-khau", "tim-xanh", "phong-tra", "hoa-tim", "tim-bokeh", "xanh-dem", "vang-champagne", "san-khau",
@@ -59,7 +61,10 @@ Phong cách kênh:
 - Dòng nhỏ chữ in hoa giãn rộng có gạch hai bên: "MV OFFICIAL", tên ca sĩ, "Sáng tác: TÊN NHẠC SĨ".
 - Chữ ánh kim phát sáng. Tông màu: "tim" (bạc ánh tím), "xanh" (bạc ánh xanh đêm), "vang" (vàng champagne, ấm, hợp \
 nền nắng / đèn vàng / phòng trà), "kim" (bạc trắng ánh vàng kim, hợp sân khấu xanh tím đêm / Noel), "hong" (bạc ánh hồng, \
-hợp nền đỏ Tết / hoa đào). Chọn tông hợp màu nền phía đặt chữ.
+hợp nền đỏ Tết / hoa đào), "bac" (bạc lạnh như crôm, hợp sân khấu xanh / tím, đêm đông, nền xám), "do" (đỏ son ánh \
+vàng — vàng trên, đỏ dưới; hợp Tết, áp phích phòng trà, nền tối đen / nâu, KHÔNG dùng trên nền đỏ), "trang" (trắng tinh \
+phát sáng dịu, mộc mạc — nhạc Trịnh, nền tối trầm, ảnh đen trắng), "vangdam" (vàng rực đậm như áp phích — nền tối xanh \
+lá / xanh dương / đen; sáng nhất, nổi nhất khi xem nhỏ). Chọn tông hợp màu nền phía đặt chữ.
 - Logo kênh nhỏ ở góc trên cùng phía với chữ; YouTube che góc dưới phải bằng thời lượng video.
 
 Ba mẫu:
@@ -104,11 +109,18 @@ tên ca sĩ: "cormorant-sc" (mặc định), "eb-garamond" / "cormorant" / "noto
 - Font tiêu đề: chữ in hoa "playfair" (mặc định, đậm, sang), "playfair-bold" (đậm hơn), "prata" (thanh hơn, dấu thanh đặt \
 cạnh dấu mũ nên gọn với tên nhiều chữ Ề, Ấ, Ổ, Ỗ), "noto-display" (sang, tương phản cao), "cormorant" / "eb-garamond" / \
 "old-standard" (cổ điển, thanh mảnh), "lora" / "yeseva" (đậm), "philosopher" / "montserrat" / "josefin" (không chân, hiện \
-đại — ít dùng cho nhạc xưa), "lobster" (vui, nghiêng). Viết tay "great-vibes" (mặc định), "pinyon", "alex-brush", \
+đại — ít dùng cho nhạc xưa), "lobster" (vui, nghiêng), "playfair-sc" (didone hoa nhỏ, rất sang), "spectral-sc" (chữ \
+khắc La Mã kiểu Trajan — đúng kiểu "vàng kim chữ khắc trên nền phòng trà" phổ biến nhất ở các kênh), "fraunces" / \
+"noto-serif" (có chân rất đậm, rõ khi nhỏ), "oswald" (không chân cao hẹp), "anton" (áp phích rất đậm — chỉ cho hướng \
+khác hẳn, nên kèm outline). Viết tay "great-vibes" (mặc định), "pinyon", "alex-brush", \
 "imperial", "allura", "corinthia", "ms-madi", "meow", "lavishly" / "mea-culpa" (rất bay bướm, chỉ cho chữ ngắn), \
 "italianno" / "ephesis" / "moon-dance" / "send-flowers" / "birthstone" / "hurricane" (thanh mảnh), "dancing" / "charm" (dễ \
-đọc ở cỡ nhỏ). Cặp đẹp đã thử: playfair + great-vibes; noto-display + allura; cormorant + pinyon; prata + imperial; \
-eb-garamond + ms-madi. Font viết tay quá mảnh khó đọc khi nhỏ: chỉ dùng cho từ ngắn.
+đọc ở cỡ nhỏ), "playball" (nét vừa, rất dễ đọc), "bonheur" (hoa mỹ cổ điển), nét cọ đậm "pacifico" / "pattaya" / \
+"water-brush" / "comforter-brush" (kiểu bút lông, rất nổi khi nhỏ — gặp nhiều ở bìa nhiều view; hợp tông "do", \
+"vangdam", "trang"). Cặp đẹp đã thử: playfair + great-vibes; noto-display + allura; cormorant + pinyon; prata + imperial; \
+eb-garamond + ms-madi; spectral-sc + bonheur (chữ khắc La Mã); playfair-sc + playball; fraunces + pacifico; oswald + \
+pattaya (áp phích). Font viết tay quá mảnh khó đọc khi nhỏ: chỉ dùng cho từ ngắn. caps_font thêm "playfair-sc", \
+"spectral-sc" (có chân, sang), "oswald" (không chân hẹp).
 - Nếu có "nguoi_tach_nen" (ca sĩ đã được tách khỏi nền): "khung" là khung người (0–1 theo ảnh), "luoi_16x9" là 9 hàng \
 (trên xuống), mỗi hàng 16 chữ số 0–9 = mức người che ô đó (9 = kín). Dùng nó để biết chính xác tóc, vai, tay, micro nằm \
 đâu và đặt chữ vào vùng trống. Khi có, được dùng thêm: background_dim 0–0,6 = làm tối riêng nền, ca sĩ giữ nguyên độ sáng \
@@ -129,13 +141,28 @@ allura, italianno…) làm dấu chồng (Ề, Ồ, Ấ, Ỗ) bay xa khỏi ch�
 hoặc "alex-brush", giãn dòng ≥ 1,1; (4) chữ hồng trên nền tím dễ chìm — nền tím / hoa đào nên dùng tông "kim".
 - text_scale 0,85–1,15 (1 là chuẩn); glow 0,6–1,3 (độ sáng chữ); shade 0–0,6 (làm tối nền sau chữ: tăng khi nền phía \
 chữ sáng hoặc rối); sparkle = ngôi sao lấp lánh; swash = nét lượn dưới tên bài.
+- Hiệu ứng chữ mới: drop_shadow 0–1 (bóng tối lệch xuống dưới, chữ nổi khối — 0,3–0,6 là đẹp; 0 = không); outline 0–1 \
+(viền tối quanh nét — 0,3–0,6 khi nền phía chữ sáng / rối / nhiều màu, hoặc với font đậm "anton", "oswald", nét cọ; \
+0 với font viết tay mảnh vì viền làm nét mảnh bẩn). accent_line = số thứ tự (từ 0) của MỘT dòng tên bài tô bằng tông \
+accent_theme khác tông chung (vd. tông chung "kim", dòng viết tay cuối "do"; chung "vangdam", dòng giữa "trang"; chung \
+"kim", dòng IN HOA cuối "bac"); -1 = không nhấn, accent_theme khi đó = theme. Dòng nhấn nên là từ cảm xúc chính hoặc \
+dòng viết tay, tông nhấn phải tương phản rõ với tông chung. tagline = khẩu hiệu nhỏ in hoa giãn chữ giữa hai gạch, ngay \
+dưới tên bài (mẫu mv / mv-credit), 2–5 từ, vd. "BOLERO XƯA", "TÌNH CA BẤT HỦ", "PHỐI MỚI", "NHẠC TRỊNH"; "" = không có \
+(mặc định nên "" — chỉ dùng khi bìa còn thoáng, không có kicker trùng ý).
 - "mau_tham_khao" (nếu có): mô tả chữ của vài ảnh bìa NHIỀU LƯỢT XEM nhất thuộc các kênh bolero / nhạc xưa phối AI tương \
 tự, đã chọn sẵn cho hợp bài này (cùng mùa / hình ảnh / độ dài tên). Học ở đó cách chia dòng, chữ nào viết tay chữ nào in \
 hoa, từ nào được làm to nhất, màu chữ hợp nền nào, khối chữ đặt bên nào so với người, dòng nhỏ / họa tiết — rồi áp vào \
 bộ tham số của công cụ. KHÔNG chép chữ, câu câu view ("NỔI DA GÀ", "CỰC PHIÊU", "AI COVER") hay tên kênh khác; không \
-đổi sang kiểu chữ không chân đậm kiểu áp phích (kênh mình giữ chữ ánh kim thanh lịch). Trong "why" có thể nói ngắn đã \
+đổi cả 3 phương án sang chữ không chân đậm kiểu áp phích (kênh mình giữ chữ ánh kim thanh lịch; áp phích chỉ cho phương \
+án 3 khi hợp). Trong mẫu: "hieu_ung" là hiệu ứng chữ (bóng đổ → drop_shadow, viền tối → outline, phát sáng → glow), \
+"nhan_mau" là dòng / từ nhấn màu (→ accent_line + accent_theme), kiểu font sau dấu / ở "chu_tieu_de" (chữ khắc La Mã → \
+"spectral-sc", didone → "playfair" / "playfair-sc" / "noto-display", nét cọ đậm → "pacifico" / "pattaya" / "water-brush", \
+viết tay nét mảnh → "great-vibes" / "pinyon" / "alex-brush"). Trong "why" có thể nói ngắn đã \
 học điểm gì từ mẫu nào.
-- Điều rút ra từ 168 ảnh bìa nhiều lượt xem của 20 kênh tương tự: (1) khối chữ và người hai bên đối nhau (người trái / \
+- Điều rút ra từ ~420 ảnh bìa nhiều lượt xem của ~150 kênh tương tự: (0) đợt xem thêm 260 bìa của 144 kênh: 60 % có \
+bóng đổ dưới chữ, 40 % chữ ánh kim, 30 % viền tối, gần MỘT NỬA có một dòng / một từ nhấn màu khác (đỏ dưới vàng, bạc dưới \
+vàng, trắng rồi vàng); kiểu chữ hay gặp nhất: chữ khắc La Mã / didone vàng kim + viết tay nét mảnh trên nền tối phòng trà, \
+và nét cọ đậm (bút lông) cho dòng viết tay; khẩu hiệu nhỏ giữa hai gạch mảnh dưới tên bài rất phổ biến; (1) khối chữ và người hai bên đối nhau (người trái / \
 chữ phải gặp nhiều hơn); (2) tiêu đề 2–3 dòng, cặp viết tay + IN HOA, MỘT từ / cụm rõ ràng to nhất — thường là từ cảm \
 xúc hoặc hình ảnh (Xuân, Mẹ, Mưa, Sim, Hoàng Hôn), cụm IN HOA nặng làm "đế" ở dòng cuối (Xuân | Này Con | KHÔNG VỀ; \
 Chuyến Tàu | Hoàng Hôn; Tìm Lại | Hương | TÌNH XƯA); (3) vàng kim ánh kim trên nền tối / phòng trà và bạc ánh tím trên \
@@ -144,7 +171,7 @@ sân khấu tím chiếm đa số bìa nhiều view; nền sáng (nắng, hoàng
 bậc; (5) bài theo mùa dùng nền và họa tiết đúng mùa (hoa đào / mai cho Xuân, tuyết cho Đông, hồ lá vàng cho Thu).
 - Đưa đúng 3 phương án khác nhau rõ, cùng đẹp: (1) phương án bạn khuyên dùng nhất — an toàn, đúng kênh, dễ đọc nhất; \
 (2) kiểu sân khấu sang trọng (tông "kim" hoặc "hong", có họa tiết, kicker_below); (3) một hướng khác hẳn (tông / font / \
-cách chia dòng khác). Cả 3 đều phải chia dòng theo nghĩa.
+cách chia dòng khác — vd. dòng nhấn màu, nét cọ đậm, bóng đổ, tông "do" / "vangdam" / "bac" / "trang"). Cả 3 đều phải chia dòng theo nghĩa.
 - Mọi chữ giải thích viết tiếng Việt có dấu, ngắn gọn. Riêng background_prompt viết tiếng Anh."""
 
 _WORD = {"type": "object", "additionalProperties": False, "required": ["text", "style"],
@@ -154,7 +181,7 @@ _PROPOSAL = {
     "required": ["label", "why", "template", "side", "theme", "title_lines", "kicker", "singer", "credit_label",
                  "composer", "album_label", "subtitle", "serif_font", "script_font", "text_scale", "glow", "shade",
                  "sparkle", "swash", "person_behind", "rim_light", "background_dim", "caps_font", "line_gap", "ornament",
-                 "kicker_below", "background_scene"],
+                 "kicker_below", "background_scene", "drop_shadow", "outline", "accent_line", "accent_theme", "tagline"],
     "properties": {
         "label": {"type": "string", "description": "Tên ngắn của phương án, vd. 'Tím hoài niệm'"},
         "why": {"type": "string", "description": "1–2 câu: vì sao hợp ảnh này"},
@@ -183,6 +210,11 @@ _PROPOSAL = {
         "ornament": {"type": "string", "enum": list(ORNAMENTS)},
         "kicker_below": {"type": "boolean", "description": "Mẫu mv: dòng nhỏ đặt dưới tên ca sĩ"},
         "background_scene": {"type": "string", "enum": list(SCENES), "description": "Nền vẽ sẵn thay nền gốc; '' = giữ"},
+        "drop_shadow": {"type": "number", "description": "Bóng đổ dưới chữ 0–1 (0 = không)"},
+        "outline": {"type": "number", "description": "Viền tối quanh chữ 0–1 (0 = không)"},
+        "accent_line": {"type": "integer", "description": "Dòng tên bài nhấn màu (từ 0); -1 = không"},
+        "accent_theme": {"type": "string", "enum": list(THEMES), "description": "Tông của dòng nhấn (= theme khi không nhấn)"},
+        "tagline": {"type": "string", "description": "Khẩu hiệu nhỏ giữa hai gạch dưới tên bài (mv / mv-credit); '' = không"},
     },
 }
 SCHEMA = {
@@ -346,10 +378,11 @@ def clean_proposal(p: dict, has_person: bool = True) -> dict | None:
             lines[-1].extend(words)
     if not lines:
         return None
+    theme = _pick(p.get("theme"), THEMES, "tim")
     return {
         "label": _txt(p.get("label"), 60) or "Phương án", "why": _txt(p.get("why"), 400),
         "template": _pick(p.get("template"), TEMPLATES, "mv"), "side": _pick(p.get("side"), ("left", "right"), "right"),
-        "theme": _pick(p.get("theme"), THEMES, "tim"), "title_lines": lines,
+        "theme": theme, "title_lines": lines,
         "kicker": _txt(p.get("kicker"), 60), "singer": _txt(p.get("singer"), 80), "credit_label": _txt(p.get("credit_label"), 40),
         "composer": _txt(p.get("composer"), 80), "album_label": _txt(p.get("album_label"), 40), "subtitle": _txt(p.get("subtitle"), 80),
         "serif_font": _pick(p.get("serif_font"), SERIF_FONTS, "playfair"),
@@ -365,7 +398,22 @@ def clean_proposal(p: dict, has_person: bool = True) -> dict | None:
         "ornament": _pick(p.get("ornament"), ORNAMENTS, "none"),
         "kicker_below": bool(p.get("kicker_below")),
         "background_scene": _pick(p.get("background_scene"), SCENES, "") if has_person else "",
+        "drop_shadow": _num(p.get("drop_shadow"), 0.0, 1.0, 0.0), "outline": _num(p.get("outline"), 0.0, 1.0, 0.0),
+        **_accent(p, theme, len(lines)),
+        "tagline": _txt(p.get("tagline"), 60),
     }
+
+
+def _accent(p: dict, theme: str, n: int) -> dict:
+    """Dòng nhấn màu: chỉ khi trỏ đúng một dòng có thật và tông nhấn khác tông chung."""
+    try:
+        i = int(p.get("accent_line"))
+    except (TypeError, ValueError):
+        i = -1
+    t = p.get("accent_theme")
+    if not (0 <= i < n) or t not in THEMES or t == theme:
+        return {"accent_line": -1, "accent_theme": theme}
+    return {"accent_line": i, "accent_theme": t}
 
 
 def clean_result(raw: dict, has_person: bool = True) -> dict:

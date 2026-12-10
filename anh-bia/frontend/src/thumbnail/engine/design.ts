@@ -29,6 +29,8 @@ export interface Design {
     composer: string
     albumLabel: string
     subtitle: string
+    /** khẩu hiệu nhỏ có gạch hai bên ngay dưới tên bài (MV): "BOLERO XƯA · PHỐI MỚI"; trống = không có */
+    tagline?: string
     tracks: string[]
     columns: 'auto' | 1 | 2
   }
@@ -49,10 +51,17 @@ export interface Design {
     ornament?: Ornament
     /** mẫu MV: dòng nhỏ ("MV OFFICIAL") đặt DƯỚI tên ca sĩ thay vì trên tên bài */
     kickerBelow?: boolean
+    /** dòng nhấn màu: một dòng tên bài (số thứ tự, từ 0) tô bằng tông khác, vd. dòng viết tay đỏ son dưới chữ in hoa vàng */
+    accentLine?: number
+    accentTheme?: ThemeId
+    /** viền tối quanh chữ 0–1 (kiểu áp phích, chữ nổi trên nền sáng / rối) */
+    outline?: number
+    /** bóng đổ tối lệch xuống dưới 0–1 (chữ nổi khối) */
+    dropShadow?: number
   }
   /** dời cả khối chữ (đơn vị: điểm ảnh của khung 1280×720) */
   offset: { x: number; y: number }
-  /** dời riêng từng phần của khối chữ, cộng thêm vào offset: kicker, title-0…, swash, singer, credit, label, subtitle, tracks */
+  /** dời riêng từng phần của khối chữ, cộng thêm vào offset: kicker, title-0…, tagline, swash, singer, credit, label, subtitle, tracks */
   moves?: Record<string, { x: number; y: number }>
   /** cắt ảnh nền kiểu "phủ kín": phóng 1–3, dời -1…1 */
   bg: { zoom: number; x: number; y: number }
@@ -175,7 +184,7 @@ export interface Preset {
   side?: 'auto' | Side
   theme?: 'auto' | ThemeId
   style?: Partial<Design['style']>
-  fields?: Partial<Pick<Design['fields'], 'kicker' | 'creditLabel' | 'albumLabel' | 'subtitle' | 'columns'>>
+  fields?: Partial<Pick<Design['fields'], 'kicker' | 'creditLabel' | 'albumLabel' | 'subtitle' | 'tagline' | 'columns'>>
   person?: Partial<Pick<PersonFx, 'keep' | 'dim' | 'rim' | 'behind'>>
   template_id?: string
   template_name?: string

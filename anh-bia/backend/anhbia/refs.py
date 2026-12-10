@@ -68,6 +68,7 @@ def pick(title: str, note: str = "", album: bool = False, k: int = 6, per_channe
         score += 1.2 * min(len(m_song & m_ref), 2)
         styles = {x["style"] for x in r["lines"]}
         score += 0.8 if {"script", "serif"} <= styles else (-1.5 if styles == {"sans"} else 0)  # kênh mình: viết tay + IN HOA
+        score += 0.4 if r.get("effects") or r.get("accent") else 0       # mô tả đủ hơn: có hiệu ứng / dòng nhấn màu để học
         if album:
             score += 1.5 if r.get("kind") != "single" else 0
         elif r.get("kind") == "single":
@@ -93,17 +94,28 @@ def _views(n: int) -> str:
     return f"{round(n / 1000)} nghìn"
 
 
+# tên kiểu chữ / hiệu ứng trong thư viện → cách gọi gần với app (để Claude chọn font / thanh trượt tương ứng)
+FONT_KIND = {"didone": "didone tương phản cao", "roman-caps": "chữ khắc La Mã", "oldstyle-serif": "serif cổ điển",
+             "slab": "chân vuông", "condensed-serif": "serif hẹp", "copperplate-script": "viết tay nét mảnh",
+             "brush-script": "nét cọ đậm", "casual-script": "viết tay tự do", "bold-sans": "không chân đậm",
+             "condensed-sans": "không chân hẹp", "other": "khác"}
+EFFECT = {"glow": "phát sáng", "drop-shadow": "bóng đổ", "outline": "viền tối", "metal-gradient": "ánh kim",
+          "bevel-3d": "nổi khối", "texture": "vân cũ"}
+
+
 def for_claude(refs: list[dict]) -> list[dict]:
     """Dạng gọn gửi Claude (~80 token một mẫu)."""
     out = []
     for r in refs:
         d = {"kenh": r["ch"], "luot_xem": _views(r.get("views", 0)),
              "loai": "một bài" if r.get("kind") == "single" else "tuyển tập / liên khúc",
-             "chu_tieu_de": " | ".join(f"{x['text']} ({x['style']}, {x['color']}, cỡ {x['size']})" for x in r["lines"]),
+             "chu_tieu_de": " | ".join(f"{x['text']} ({x['style']}{'/' + FONT_KIND.get(x['font_kind'], x['font_kind']) if x.get('font_kind') else ''}, "
+                                       f"{x['color']}, cỡ {x['size']})" for x in r["lines"]),
              "dong_nho_tren": r.get("kicker") or None, "dong_nho_duoi": r.get("kicker_below") or None,
              "ca_si": (f"{r['singer']} — {r['singer_style']}" if r.get("singer_style") else r.get("singer")) or None,
              "khoi_chu": r.get("text_side"), "nguoi": r.get("person"), "nen": r.get("background"), "mau": r.get("palette"),
              "tong_gan_nhat": r.get("theme"), "hoa_tiet": [o for o in r.get("ornaments", []) if o != "none"] or None,
+             "hieu_ung": [EFFECT.get(e, e) for e in r.get("effects") or []] or None, "nhan_mau": r.get("accent") or None,
              "nhan_xet": r.get("notes")}
         out.append({k: v for k, v in d.items() if v})
     return out

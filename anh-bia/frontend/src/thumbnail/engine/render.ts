@@ -43,7 +43,7 @@ export interface PersonMap {
   cx: number | null
 }
 export interface Placed {
-  role: 'title' | 'kicker' | 'singer' | 'credit' | 'album-label' | 'subtitle' | 'track' | 'logo'
+  role: 'title' | 'kicker' | 'tagline' | 'singer' | 'credit' | 'album-label' | 'subtitle' | 'track' | 'logo'
   box: Box
   /** cỡ chữ (điểm ảnh khung 1280×720) */
   size: number
@@ -169,15 +169,26 @@ export function withAlpha(color: string, k: number): string {
   return color
 }
 
-/** Chữ ánh kim + 2 lớp phát sáng (mỗi đối tượng Fabric chỉ có 1 bóng nên chồng 2 bản). */
+/** Chữ ánh kim + 2 lớp phát sáng (mỗi đối tượng Fabric chỉ có 1 bóng nên chồng 2 bản). Thêm (nếu bật): bóng đổ tối lệch
+ *  xuống dưới (một bản chữ tối phía sau) và viền tối quanh nét (vẽ viền trước rồi tô chữ đè lên, viền không ăn vào nét mảnh). */
 function glowText(c: Ctx, text: string, opts: Record<string, unknown>, role: Placed['role'], size: number, vert?: [number, number]) {
   const g = c.d.style.glow
+  const ol = Math.min(1, Math.max(0, c.d.style.outline ?? 0))
+  const ds = Math.min(1, Math.max(0, c.d.style.dropShadow ?? 0))
+  const fs = Number(opts.fontSize) || size || 40
   const base = { originX: 'center', originY: 'center', fill: chrome(c.theme), objectCaching: false, ...opts }
+  if (ds > 0) {
+    const off = fs * (0.025 + 0.035 * ds)
+    c.objs.push(new FabricText(text, { ...base, fill: `rgba(8,4,2,${(0.55 + 0.35 * ds).toFixed(3)})`,
+      left: Number(opts.left) + off * 0.45, top: Number(opts.top) + off,
+      shadow: new Shadow({ color: 'rgba(0,0,0,0.85)', blur: fs * 0.06 * (0.5 + ds), offsetX: 0, offsetY: 0 }) } as any))
+  }
   if (g > 0) {
     c.objs.push(new FabricText(text, { ...base, fill: withAlpha(c.theme.glow, Math.min(0.75, 0.5 * g)),
       shadow: new Shadow({ color: c.theme.glow, blur: 36 * g, offsetX: 0, offsetY: 0 }) } as any))
   }
   const main = new FabricText(text, { ...base,
+    ...(ol > 0 ? { stroke: 'rgba(14,8,6,0.92)', strokeWidth: Math.max(1.2, fs * 0.075 * ol), paintFirst: 'stroke', strokeLineJoin: 'round' } : {}),
     shadow: g > 0 ? new Shadow({ color: c.theme.glow, blur: 12 * g, offsetX: 0, offsetY: 0 }) : undefined } as any)
   if (!('fill' in opts)) main.set('fill', chrome(c.theme, main.height))
   c.objs.push(main)
@@ -374,8 +385,10 @@ function stack(c: Ctx, box: Box, items: Item[], valign: 'center' | 'top', maxH: 
   const serif0 = (c.d.template === 'album' ? 104 : titleCount >= 4 ? 124 : 136) * s
   const script0 = (c.d.template === 'album' ? 150 : titleCount >= 4 ? 140 : 156) * s
   let ti = 0
+  const accent = c.d.style.accentTheme && THEMES[c.d.style.accentTheme] && c.d.style.accentTheme !== c.d.theme ? c.d.style.accentLine ?? -1 : -1
   for (const it of items) {
     if (it.kind === 'title') {
+      const idx = ti
       const l = fitLine(c, it.words, serif0, script0, box.w)
       const m = lineInk(c, it.words, l.serif, l.script)
       const dx = c.d.template === 'album' ? 0 : l.onlyScript ? -box.w * 0.05 : box.w * 0.015
@@ -383,9 +396,13 @@ function stack(c: Ctx, box: Box, items: Item[], valign: 'center' | 'top', maxH: 
       built.push({ kind: 'title', key: `title-${ti++}`, up: Math.max(m.serif.asc, m.script.asc), down: Math.max(m.serif.desc, m.script.desc), gap: 12 * s * lg,
         draw: (base, k) => {
           const ll = k === 1 ? l : titleLine(c, it.words, l.serif * k, l.script * k)
+          // dòng nhấn màu: vẽ dòng này bằng tông khác rồi trả lại tông chung
+          const keep = c.theme
+          if (accent === idx) c.theme = THEMES[c.d.style.accentTheme as ThemeId]
           glowText(c, ll.text, { ...ll.opts, left: cx + dx, top: base - BASELINE * maxFs * k }, 'title',
             Math.min(l.onlyScript ? Infinity : l.serif * k, l.script * k),
             [base - Math.max(m.serif.asc, m.script.asc) * k, base + Math.max(m.serif.desc, m.script.desc) * k])
+          c.theme = keep
         } })
     } else if (it.kind === 'caps') {
       if (!it.text.trim()) continue
@@ -697,11 +714,13 @@ export function renderDesign(canvas: StaticCanvas, d: Design, a: Assets): Layout
     const box = { ...z, x: z.x + d.offset.x, y: z.y + d.offset.y }
     const title = f.title.filter((l) => l.length).map((words) => ({ kind: 'title' as const, words }))
     const singer: Item = { kind: 'caps', text: f.singer, size: 46, role: 'singer' }
+    // khẩu hiệu nhỏ giữa hai gạch ngay dưới tên bài (trống thì stack bỏ qua)
+    const tag: Item = { kind: 'caps', text: f.tagline ?? '', size: 24, role: 'tagline' }
     const items: Item[] = d.template === 'mv'
       ? d.style.kickerBelow
-        ? [...title, { kind: 'swash' }, { kind: 'ornament' }, singer, { kind: 'caps', text: f.kicker, size: 24, role: 'kicker' }]
-        : [{ kind: 'caps', text: f.kicker, size: 30, role: 'kicker' }, ...title, { kind: 'swash' }, { kind: 'ornament' }, singer]
-      : [...title, { kind: 'swash' }, { kind: 'ornament' }, { kind: 'credit' }, { kind: 'caps', text: f.kicker, size: 24, role: 'kicker' }]
+        ? [...title, tag, { kind: 'swash' }, { kind: 'ornament' }, singer, { kind: 'caps', text: f.kicker, size: 24, role: 'kicker' }]
+        : [{ kind: 'caps', text: f.kicker, size: 30, role: 'kicker' }, ...title, tag, { kind: 'swash' }, { kind: 'ornament' }, singer]
+      : [...title, tag, { kind: 'swash' }, { kind: 'ornament' }, { kind: 'credit' }, { kind: 'caps', text: f.kicker, size: 24, role: 'kicker' }]
     stack(c, box, items, 'center', box.h)
   }
 

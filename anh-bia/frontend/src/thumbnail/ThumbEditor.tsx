@@ -3,7 +3,7 @@ import type { StaticCanvas } from 'fabric'
 import { ApiError } from '../api'
 import { UserMenu, useAuth } from '../auth'
 import { timeAgo, useToast } from '../util'
-import { CAPS_FONTS, DEFAULT_LOGO, FONT_PAIRS, SCRIPT_FONTS, SERIF_FONTS, THEMES, designFonts, ensureFonts, fontById, fontsLoaded } from './engine/brand'
+import { ACCENT_THEMES, CAPS_FONTS, DEFAULT_LOGO, FONT_PAIRS, SCRIPT_FONTS, SERIF_FONTS, THEMES, designFonts, ensureFonts, fontById, fontsLoaded } from './engine/brand'
 import type { ThemeId } from './engine/brand'
 import { DEFAULT_PERSON, DEFAULT_STYLE, H, TEMPLATE_LABELS, W, applyPreset, defaultDesign, parseTracks, splitTitle, titleText } from './engine/design'
 import type { Design, LogoPos, Ornament, Side, TemplateId } from './engine/design'
@@ -84,7 +84,7 @@ export function partLabel(key: string, template: TemplateId, kickerBelow = false
   const t = key.match(/^title-(\d+)$/)
   if (t) return `${template === 'album' ? 'Tên album' : 'Tên bài'} – dòng ${+t[1] + 1}`
   const names: Record<string, string> = {
-    kicker: template === 'mv' && !kickerBelow ? 'Dòng nhỏ phía trên' : 'Dòng nhỏ phía dưới', swash: 'Nét lượn', ornament: 'Họa tiết', singer: 'Tên ca sĩ',
+    kicker: template === 'mv' && !kickerBelow ? 'Dòng nhỏ phía trên' : 'Dòng nhỏ phía dưới', tagline: 'Khẩu hiệu', swash: 'Nét lượn', ornament: 'Họa tiết', singer: 'Tên ca sĩ',
     credit: 'Sáng tác', label: 'Chữ "Album"', subtitle: 'Dòng phụ', tracks: 'Danh sách bài',
   }
   return names[key] ?? key
@@ -968,6 +968,7 @@ export default function ThumbEditor({ id }: { id: string }) {
                       {d.template === 'mv' && !d.style.kickerBelow && <label>Dòng nhỏ phía trên<input value={d.fields.kicker} onChange={(e) => setField('kicker', e.target.value)} placeholder="MV OFFICIAL" /></label>}
                       <label htmlFor="f-title" className="block">Tên bài</label>
                       <TitleEditor id="f-title" value={d.fields.title} onChange={(v) => setField('title', v)} placeholder="Giọt nước mắt ngà" suggestions={songTitles} />
+                      <label title="Dòng chữ nhỏ in hoa có gạch hai bên, ngay dưới tên bài. Để trống = không có.">Khẩu hiệu dưới tên bài<input value={d.fields.tagline ?? ''} onChange={(e) => setField('tagline', e.target.value)} placeholder="BOLERO XƯA · PHỐI MỚI (để trống: không có)" /></label>
                       {d.template === 'mv' ? (
                         <label>Ca sĩ<input value={d.fields.singer} list="thumb-singers" onChange={(e) => setField('singer', e.target.value.normalize('NFC'))} placeholder="Thúy Lan" /></label>
                       ) : (
@@ -1027,6 +1028,29 @@ export default function ThumbEditor({ id }: { id: string }) {
                     ))}
                   </div>
                   {suggest && <div className="muted small">Gợi ý theo màu ảnh: {THEMES[suggest.theme].label}</div>}
+                  {d.fields.title.filter((l) => l.length).length > 1 && (
+                    <div className="row accent-row">
+                      <span className="lbl" title="Tô một dòng tên bài bằng tông khác — vd. dòng viết tay đỏ son dưới chữ in hoa vàng kim">Dòng nhấn màu</span>
+                      <select aria-label="Dòng nhấn màu" value={d.style.accentTheme && d.style.accentLine != null ? d.style.accentLine : -1}
+                        onChange={(e) => {
+                          const n = +e.target.value
+                          update((x) => ({ ...x, style: { ...x.style, accentLine: n < 0 ? undefined : n,
+                            accentTheme: n < 0 ? undefined : x.style.accentTheme && x.style.accentTheme !== x.theme ? x.style.accentTheme : ACCENT_THEMES.find((t) => t !== x.theme) } }))
+                        }}>
+                        <option value={-1}>Không</option>
+                        {d.fields.title.filter((l) => l.length).map((l, i) => <option key={i} value={i}>Dòng {i + 1}: {l.map((w) => w.text).join(' ')}</option>)}
+                      </select>
+                      {d.style.accentTheme && d.style.accentLine != null && (
+                        <div className="row mini-swatches" role="group" aria-label="Tông của dòng nhấn">
+                          {ACCENT_THEMES.filter((t) => t !== d.theme).map((t) => (
+                            <button key={t} title={THEMES[t].label} aria-label={THEMES[t].label} aria-pressed={d.style.accentTheme === t}
+                              className={`swatch mini ${d.style.accentTheme === t ? 'on' : ''}`} style={{ background: THEMES[t].swatch }}
+                              onClick={() => setStyle('accentTheme', t)} />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
                 {d.template !== 'album' && (
                   <div className="card">
@@ -1066,6 +1090,10 @@ export default function ThumbEditor({ id }: { id: string }) {
                     title="Khoảng cách giữa các dòng chữ — 0: sát nhau nhưng không chồng lên nhau" />
                   <Slider label="Độ sáng chữ" min={0} max={1.5} value={d.style.glow} onChange={(v) => setStyle('glow', v, 'slider:glow')} />
                   <Slider label="Làm tối nền sau chữ" min={0} max={0.8} value={d.style.shade} onChange={(v) => setStyle('shade', v, 'slider:shade')} />
+                  <Slider label="Viền chữ" min={0} max={1} value={d.style.outline ?? 0} onChange={(v) => setStyle('outline', v, 'slider:outline')}
+                    title="Viền tối quanh nét chữ — chữ rõ trên nền sáng hoặc rối (kiểu áp phích). 0 = không viền" />
+                  <Slider label="Bóng đổ" min={0} max={1} value={d.style.dropShadow ?? 0} onChange={(v) => setStyle('dropShadow', v, 'slider:dropShadow')}
+                    title="Bóng tối lệch xuống dưới chữ, chữ nổi khối. 0 = không có" />
                   <div className="checks-row">
                     <label className="inline"><input type="checkbox" checked={d.style.sparkle} onChange={(e) => setStyle('sparkle', e.target.checked)} /> Ngôi sao</label>
                     {d.template !== 'album' && <label className="inline"><input type="checkbox" checked={d.style.swash} onChange={(e) => setStyle('swash', e.target.checked)} /> Nét lượn</label>}

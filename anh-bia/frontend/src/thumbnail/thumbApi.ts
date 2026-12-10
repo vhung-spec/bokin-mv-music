@@ -99,6 +99,12 @@ export interface AiProposal {
   ornament?: Ornament
   kicker_below?: boolean
   background_scene?: string
+  /** thêm sau nữa: bóng đổ, viền chữ, dòng nhấn màu (-1 = không), khẩu hiệu dưới tên bài */
+  drop_shadow?: number
+  outline?: number
+  accent_line?: number
+  accent_theme?: ThemeId
+  tagline?: string
 }
 /** gửi Claude xem lại: 1–3 ảnh vẽ thử (JPEG data URL), phương án đã vẽ, cảnh báo tự động của từng bản */
 /** Ảnh bìa nhiều lượt xem của kênh tương tự mà Claude được cho xem mô tả để tham khảo. */

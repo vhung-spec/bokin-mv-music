@@ -464,6 +464,23 @@ const EXPECTED = [/409/, /Conflict/i, /net::ERR_FAILED/, /Failed to load resourc
     for (let i = 0; i < (below ? 3 : 2); i++) await undoBtn(p).click();
     rec = await waitRec(p, id, (x) => x.design.theme !== 'kim' && (x.design.style.ornament ?? 'none') === 'none');
     ok('Hoàn tác trang trí → về như cũ', rec.design.theme !== 'kim' && (rec.design.style.ornament ?? 'none') === 'none' && !rec.design.style.kickerBelow, rec.design.style);
+    // tông mới (học từ ~420 bìa) + dòng nhấn màu: một dòng tên bài tô tông khác
+    ok('Có 9 tông, gồm Bạc / Đỏ son / Trắng tinh / Vàng rực', sw.length >= 9 && ['Bạc', 'Đỏ son', 'Trắng tinh', 'Vàng rực'].every((x) => sw.includes(x)), sw);
+    const acc = p.locator('#panel-layout select[aria-label="Dòng nhấn màu"]');
+    if (await acc.count()) {
+      const th = rec.design.theme;
+      await acc.selectOption('0');
+      rec = await waitRec(p, id, (x) => x.design.style.accentLine === 0 && !!x.design.style.accentTheme);
+      // bấm một tông KHÁC tông đang nhấn (để đúng 2 bước hoàn tác)
+      const want = [['do', 'Đỏ son'], ['vangdam', 'Vàng rực'], ['bac', 'Bạc']].find(([t]) => t !== th && t !== rec.design.style.accentTheme);
+      await p.click(`#panel-layout .swatch.mini[aria-label="${want[1]}"]`);
+      rec = await waitRec(p, id, (x) => x.design.style.accentTheme === want[0]);
+      ok('Dòng nhấn màu: chọn dòng 1 + tông nhấn khác tông chung', rec.design.style.accentLine === 0
+        && rec.design.style.accentTheme === want[0] && rec.design.style.accentTheme !== th, rec.design.style);
+      await shot(p, '06c_dong_nhan');
+      await undoBtn(p).click(); await undoBtn(p).click();
+      rec = await waitRec(p, id, (x) => x.design.style.accentLine === undefined || x.design.style.accentLine === null);
+    }
   }
 
   // ================================================================ AI: chỉ chạy khi bấm, vẫn sửa trong lúc chờ, 1 bước hoàn tác
