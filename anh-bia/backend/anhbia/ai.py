@@ -122,6 +122,11 @@ hồng), "dem-trang" (trăng sao), "mua-dem" (mưa phố đêm), "tet-do" (Tết
 xanh tím có cành đào), "hoa-mai" (xuân vàng hoa mai), "noel" (cây thông, tuyết), "thanh-duong" (nhà thờ, nến, kính màu), \
 "blur" (ảnh gốc làm mờ). Không có "nguoi_tach_nen" thì person_behind = false, rim_light = 0, background_dim = 0, \
 background_scene = "".
+- Điều đã kiểm chứng khi vẽ thử: (1) nền "dem-trang" có mặt trăng sáng ở khoảng x 0,72, y 0,26 — chữ bên phải sẽ đè \
+trăng, khi đó chọn nền khác hoặc giữ nền gốc; (2) tên bài một dòng bị giới hạn theo bề ngang khối chữ nên tăng text_scale \
+gần như không to thêm — muốn chữ to hãy tách thành 2 tầng (vd. "Đêm | Đông"); (3) font viết tay mảnh (pinyon, imperial, \
+allura, italianno…) làm dấu chồng (Ề, Ồ, Ấ, Ỗ) bay xa khỏi chữ và khó đọc khi nhỏ — từ có dấu chồng dùng "great-vibes" \
+hoặc "alex-brush", giãn dòng ≥ 1,1; (4) chữ hồng trên nền tím dễ chìm — nền tím / hoa đào nên dùng tông "kim".
 - text_scale 0,85–1,15 (1 là chuẩn); glow 0,6–1,3 (độ sáng chữ); shade 0–0,6 (làm tối nền sau chữ: tăng khi nền phía \
 chữ sáng hoặc rối); sparkle = ngôi sao lấp lánh; swash = nét lượn dưới tên bài.
 - "mau_tham_khao" (nếu có): mô tả chữ của vài ảnh bìa NHIỀU LƯỢT XEM nhất thuộc các kênh bolero / nhạc xưa phối AI tương \
