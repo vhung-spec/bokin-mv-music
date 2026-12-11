@@ -67,6 +67,8 @@ export interface LayoutInfo {
   trackCols: number
   /** ca sĩ dời / thu nhỏ làm lộ đường cắt ở mép ảnh gốc (tóc / vai bị cắt thẳng) */
   personCut: ('trên' | 'dưới' | 'trái' | 'phải')[]
+  /** dời ca sĩ bao nhiêu (điểm ảnh) cho đường cắt ra khỏi khung; grow: cắt cả hai cạnh đối nhau -> phải phóng to thêm */
+  personCutFix?: { dx: number; dy: number; grow: boolean }
 }
 
 /** Khung đặt chữ khi chữ nằm bên PHẢI; bên trái thì lật gương. */
@@ -628,6 +630,7 @@ export function renderDesign(canvas: StaticCanvas, d: Design, a: Assets): Layout
     caps: fontById(CAPS_FONTS, d.style.caps), objs: [], placed: [], parts: [] }
   const faces: Box[] = []
   const personCut: LayoutInfo['personCut'] = []
+  let personCutFix: LayoutInfo['personCutFix']
 
   // 1. ảnh nền (hoặc "nền mới" khi ghép ca sĩ lên nền khác)
   const px = d.person ?? { keep: false, dim: 0, rim: 0, behind: false, swap: false, scene: 'upload', x: 0, y: 0, scale: 1, flip: false }
@@ -653,6 +656,13 @@ export function renderDesign(canvas: StaticCanvas, d: Design, a: Assets): Layout
       const leftCut = pb.x <= e, rightCut = pb.x + pb.w >= 1 - e
       if ((flip ? rightCut : leftCut) && tb.x > m) personCut.push('trái')
       if ((flip ? leftCut : rightCut) && tb.x + tb.w < W - m) personCut.push('phải')
+      if (personCut.length) {
+        const has = (s: string) => personCut.includes(s as never)
+        const grow = (has('trên') && has('dưới')) || (has('trái') && has('phải'))
+        personCutFix = { grow,
+          dx: has('trái') && has('phải') ? 0 : has('trái') ? -tb.x : has('phải') ? W - (tb.x + tb.w) : 0,
+          dy: has('trên') && has('dưới') ? 0 : has('trên') ? -tb.y : has('dưới') ? H - (tb.y + tb.h) : 0 }
+      }
     }
     for (const f of a.faces) faces.push(xfBox(t, { x: r.x + f.x * r.w, y: r.y + f.y * r.h, w: f.w * r.w, h: f.h * r.h }))
     if (person) {
@@ -750,6 +760,7 @@ export function renderDesign(canvas: StaticCanvas, d: Design, a: Assets): Layout
     trackSize: trackInfo?.size ?? null,
     trackCols: trackInfo?.cols ?? 0,
     personCut,
+    personCutFix,
   }
 }
 

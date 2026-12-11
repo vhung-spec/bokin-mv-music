@@ -135,12 +135,12 @@ def _mock_thumb_proposals(ctx: dict) -> dict:
     if person:  # có vùng người: phương án đầu thêm viền sáng + làm tối nền, phương án 2 đặt chữ sau ca sĩ
         props[0].update(rim_light=0.45, background_dim=0.3)
         props[1].update(person_behind=True)
-        props[2].update(background_scene="hoa-dao", theme="kim")
+        props[2].update(background_scene="hoa-dao", theme="kim", person_x=-0.08, person_y=0.05, person_scale=1.15)
         if person["khung"]["x"] + person["khung"]["w"] / 2 >= 0.5:
             for p in props:
                 p["side"] = "left"
     else:  # mô phỏng Claude "lỡ" bật hiệu ứng khi chưa tách nền: máy chủ phải tắt
-        props[2].update(person_behind=True, rim_light=0.5, background_scene="noel")
+        props[2].update(person_behind=True, rim_light=0.5, background_scene="noel", person_x=0.3, person_scale=1.4, person_flip=True)
     return {"image_notes": f"(giả lập) Ca sĩ ở bên {'trái' if side == 'right' else 'phải'}, bên kia còn trống.",
             "proposals": props, "background_advice": "(giả lập) Ảnh nền đủ dùng; nên chừa thêm khoảng trống phía chữ.",
             "background_prompt": "(mock) Cinematic portrait of a singer holding a vintage microphone, soft purple stage "

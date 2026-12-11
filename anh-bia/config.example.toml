@@ -31,6 +31,7 @@ price_out_per_mtok = 20.0     # USD / 1 triệu token ra
 # máy chủ không ra được Internet thì tải trước:  cd backend && python -m anhbia.segment --download
 enabled = true
 auto = true                   # tự tách nền khi tạo ảnh bìa / đổi ảnh nền
+ai = true                     # bấm "Gợi ý bố cục" khi ảnh chưa tách nền: tự tách trước rồi mới gửi Claude
 model = "isnet-general-use"   # ~1–2 giây / ảnh, RAM ~0,9 GB. Đẹp hơn ở tóc: "birefnet-lite" (~13 giây, RAM ~6,5 GB)
 # models_dir = ""             # trống = data/models
 # download = true             # false: không tự tải, phải chép tệp model vào models_dir

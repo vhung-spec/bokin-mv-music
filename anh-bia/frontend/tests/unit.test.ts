@@ -364,3 +364,38 @@ test('phương án Claude → thiết kế: bóng đổ, viền, dòng nhấn m�
   assert.equal(old.style.dropShadow, 0.5)
   assert.equal(old.fields.tagline, 'BOLERO XƯA')
 })
+
+test('phương án Claude → thiết kế: đổi nền kèm dời / phóng / lật ca sĩ; giữ ảnh gốc thì không đụng', () => {
+  const cur = defaultDesign({ title: 'Mưa chiều' })
+  const base = { label: 'A', why: '', template: 'mv' as const, side: 'right' as const, theme: 'kim' as const,
+    title_lines: splitTitle('Mưa chiều'), kicker: '', singer: 'Ngọc Miên', credit_label: '', composer: '',
+    album_label: '', subtitle: '', serif_font: 'playfair', script_font: 'great-vibes', text_scale: 1, glow: 1, shade: 0.3,
+    sparkle: true, swash: true }
+  const d = proposalToDesign({ ...base, background_scene: 'phong-tra', person_x: -0.1, person_y: 0.05, person_scale: 1.2, person_flip: true }, cur)
+  assert.equal(d.person.swap, true)
+  assert.equal(d.person.scene, 'phong-tra')
+  assert.equal(d.person.x, -128)
+  assert.equal(d.person.y, 36)
+  assert.equal(d.person.scale, 1.2)
+  assert.equal(d.person.flip, true)
+  // giữ ảnh gốc (''): không dời ca sĩ (trên ảnh gốc chỗ cũ vẫn còn ca sĩ)
+  const keep = proposalToDesign({ ...base, background_scene: '', person_x: 0.2, person_scale: 1.3 }, cur)
+  assert.equal(keep.person.swap, false)
+  assert.equal(keep.person.x, 0)
+  assert.equal(keep.person.scale, 1)
+})
+
+test('lộ đường cắt của ảnh gốc: "Kéo ca sĩ che đường cắt" dời vừa đủ; cắt hai cạnh đối nhau thì phóng to', () => {
+  const d = { ...design(), person: { ...design().person, swap: true, scene: 'phong-tra', x: -60, y: 30, scale: 1 } }
+  const iss = runChecks(d, info({ personCut: ['trên'], personCutFix: { dx: 0, dy: -30, grow: false } }), null, null).find((i) => /đường cắt/.test(i.text))!
+  assert.equal(iss.fix!.label, 'Kéo ca sĩ che đường cắt')
+  const f = iss.fix!.apply(d)
+  assert.equal(f.person.y, -1)
+  assert.equal(f.person.x, -60)
+  assert.equal(f.person.scale, 1)
+  const both = runChecks(d, info({ personCut: ['trên', 'dưới'], personCutFix: { dx: 0, dy: 0, grow: true } }), null, null).find((i) => /đường cắt/.test(i.text))!
+  assert.equal(both.fix!.apply(d).person.scale, 1.08)
+  // không có số liệu dời (bản cũ): về chỗ cũ
+  const old = runChecks(d, info({ personCut: ['trái'] }), null, null).find((i) => /đường cắt/.test(i.text))!
+  assert.equal(old.fix!.label, 'Ca sĩ về chỗ cũ')
+})

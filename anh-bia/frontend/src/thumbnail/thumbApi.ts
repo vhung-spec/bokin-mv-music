@@ -105,6 +105,11 @@ export interface AiProposal {
   accent_line?: number
   accent_theme?: ThemeId
   tagline?: string
+  /** dời (tỉ lệ khung) / phóng quanh chân / lật ca sĩ — chỉ khi đổi nền (ca sĩ đã tách, ghép lên nền mới) */
+  person_x?: number
+  person_y?: number
+  person_scale?: number
+  person_flip?: boolean
 }
 /** gửi Claude xem lại: 1–3 ảnh vẽ thử (JPEG data URL), phương án đã vẽ, cảnh báo tự động của từng bản */
 /** Ảnh bìa nhiều lượt xem của kênh tương tự mà Claude được cho xem mô tả để tham khảo. */
@@ -136,7 +141,7 @@ export interface AiBasis {
 }
 export interface AiJob {
   id: string
-  status: 'queued' | 'running' | 'done' | 'error'
+  status: 'queued' | 'segmenting' | 'running' | 'done' | 'error'
   basis: AiBasis
   result?: (AiRun & { calls: number; total_cost_usd: number }) | null
   error?: string | null

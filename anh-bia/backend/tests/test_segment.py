@@ -4,6 +4,7 @@ vùng người. Model thật không chạy trong test (thay bằng mặt nạ gi
 import hashlib
 import io
 import os
+import time
 from pathlib import Path
 
 import httpx
@@ -256,6 +257,8 @@ def test_claude_gets_person(client, key, mock, mock_url, fake):
     assert "nguoi_tach_nen" not in ctx
     props = r.json()["result"]["proposals"]
     assert all(p["person_behind"] is False and p["rim_light"] == 0 and p["background_dim"] == 0 for p in props)
+    # chưa tách nền: không dời / phóng / lật ca sĩ được (Claude giả lập "lỡ" đề xuất)
+    assert all((p["person_x"], p["person_y"], p["person_scale"], p["person_flip"]) == (0, 0, 1, False) for p in props)
 
     client.post(f"/api/thumbnails/{tid}/cutout")
     done(client, tid)
@@ -266,6 +269,64 @@ def test_claude_gets_person(client, key, mock, mock_url, fake):
     assert "nguoi_tach_nen" in req["system"] and "person_behind" in req["system"]
     props = r.json()["result"]["proposals"]
     assert props[0]["rim_light"] == 0.45 and props[0]["background_dim"] == 0.3 and props[1]["person_behind"] is True
+    # đổi nền: dời / phóng ca sĩ; giữ ảnh gốc: không dời
+    assert (props[2]["background_scene"], props[2]["person_x"], props[2]["person_y"], props[2]["person_scale"]) == ("hoa-dao", -0.08, 0.05, 1.15)
+    assert (props[0]["person_x"], props[0]["person_scale"]) == (0, 1)
+    assert "person_flip" in req["system"]
+
+
+def _job(client, tid, body=None):
+    j = client.post(f"/api/thumbnails/{tid}/suggest-jobs", json=body or {}).json()
+    seen = {j["status"]}
+    for _ in range(200):
+        j = client.get(f"/api/thumbnails/{tid}/suggest-jobs/{j['id']}").json()
+        seen.add(j["status"])
+        if j["status"] in ("done", "error"):
+            return j, seen
+        time.sleep(0.05)
+    raise AssertionError(j)
+
+
+def test_ai_job_segments_first(client, key, mock, mock_url, fake, seg_cfg, monkeypatch):
+    """Bấm "Gợi ý bố cục" khi ảnh chưa tách nền: máy chủ tự tách trước (trang thấy "segmenting") rồi mới gửi Claude."""
+    seg_cfg(ai=True)
+    slow = fake_mask
+
+    def predict(img):
+        time.sleep(0.4)  # đủ lâu để trang kịp thấy trạng thái "đang tách nền"
+        return slow(img)
+    monkeypatch.setattr(S, "predict", predict)
+    tid = create(client)["id"]
+    assert not client.get(f"/api/thumbnails/{tid}").json().get("cutout")
+    j, seen = _job(client, tid)
+    assert j["status"] == "done", j
+    assert "segmenting" in seen
+    assert client.get(f"/api/thumbnails/{tid}").json()["cutout"]["status"] == "done"
+    assert "nguoi_tach_nen" in claude_requests(mock_url)[-1]["context"]
+    assert j["result"]["result"]["proposals"][2]["person_scale"] == 1.15
+    # đã có mặt nạ: không tách lại
+    n = len(claude_requests(mock_url))
+    j, seen = _job(client, tid)
+    assert j["status"] == "done" and "segmenting" not in seen and len(claude_requests(mock_url)) == n + 1
+
+
+def test_ai_job_no_segment_when_off_or_failed(client, key, mock, mock_url, seg_cfg, monkeypatch):
+    calls = []
+    monkeypatch.setattr(S, "predict", lambda img: calls.append(1) or fake_mask(img))
+    tid = create(client)["id"]
+    j, _ = _job(client, tid)  # [segment] ai = false (cấu hình test): gửi Claude luôn
+    assert j["status"] == "done" and not calls and "nguoi_tach_nen" not in claude_requests(mock_url)[-1]["context"]
+    # tách lỗi lần trước: không tự tách lại mỗi lần bấm (nhân viên tách lại ở thẻ Ca sĩ)
+    seg_cfg(ai=True)
+
+    def boom(img):
+        raise S.SegmentError("hỏng")
+    monkeypatch.setattr(S, "predict", boom)
+    client.post(f"/api/thumbnails/{tid}/cutout")
+    assert done(client, tid)["cutout"]["status"] == "error"
+    monkeypatch.setattr(S, "predict", lambda img: calls.append(1) or fake_mask(img))
+    j, seen = _job(client, tid)
+    assert j["status"] == "done" and not calls and "segmenting" not in seen
 
 
 @pytest.mark.skipif(not os.environ.get("ANHBIA_TEST_MODELS"), reason="đặt ANHBIA_TEST_MODELS = thư mục có isnet-general-use.onnx")

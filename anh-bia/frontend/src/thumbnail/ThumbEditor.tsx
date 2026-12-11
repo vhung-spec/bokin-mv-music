@@ -1080,7 +1080,8 @@ export default function ThumbEditor({ id }: { id: string }) {
               </fieldset>
               {!ro && (
                 <AiSuggest rec={rec} design={d} assets={assets} fontsOk={fontsOk} basis={basis} check={checkDesign} sceneFor={sceneFor}
-                  onApply={(nd) => update(() => nd)} onRun={(ai) => setRec((old) => (old ? { ...old, ai } : old))} />
+                  onApply={(nd) => update(() => nd)} onRun={(ai) => setRec((old) => (old ? { ...old, ai } : old))}
+                  onCut={(r) => r.background.url === bgUrlRef.current && setRec((old) => (old ? { ...old, cutout: r.cutout } : old))} />
               )}
               <fieldset disabled={ro} className="plain">
                 <details className="card more">

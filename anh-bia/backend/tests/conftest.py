@@ -61,6 +61,7 @@ enabled = false
 base_url = "{mock_url}"
 [segment]
 auto = false
+ai = false
 base_url = "{mock_url}/models/"
 [youtube]
 token_url = "{mock_url}/oauth2/token"
@@ -81,7 +82,7 @@ def auth_app():
     from anhbia import auth
     from anhbia.main import create_app
     saved = {k: os.environ.get(k) for k in ENV_KEYS}
-    use_config("[auth]\nenabled = true\n[segment]\nauto = false\n")
+    use_config("[auth]\nenabled = true\n[segment]\nauto = false\nai = false\n")
     auth._FAILS.clear()
     try:
         yield create_app()

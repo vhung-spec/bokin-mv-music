@@ -110,7 +110,15 @@ export function runChecks(d: Design, info: LayoutInfo, catalog: Catalog | null, 
   fix: { label: 'Giãn dòng thêm', apply: (x) => ({ ...x, style: { ...x.style, lineGap: Math.min(3, (x.style.lineGap ?? 1) + 0.6) } }) } })
   if (info.personCut?.length)
     out.push({ level: 'warn', text: `Mép ${info.personCut.join(', ')} của ảnh gốc cắt ngang ca sĩ — đường cắt đang lộ ra (kéo ca sĩ sát mép đó hoặc phóng to)`,
-      fix: { label: 'Ca sĩ về chỗ cũ', apply: (x) => ({ ...x, person: { ...x.person, x: 0, y: 0, scale: 1 } }) } })
+      fix: info.personCutFix
+        ? { label: 'Kéo ca sĩ che đường cắt', apply: (x) => {
+          // dời vừa đủ cho đường cắt ra khỏi khung (+1 px cho chắc); cắt cả hai cạnh đối nhau thì phóng to thêm
+          const f = info.personCutFix!
+          const sg = (v: number) => (v ? v + Math.sign(v) : 0)
+          return { ...x, person: { ...x.person, x: Math.round((x.person.x || 0) + sg(f.dx)), y: Math.round((x.person.y || 0) + sg(f.dy)),
+            scale: f.grow ? Math.min(2, +((x.person.scale || 1) * 1.08).toFixed(3)) : x.person.scale } }
+        } }
+        : { label: 'Ca sĩ về chỗ cũ', apply: (x) => ({ ...x, person: { ...x.person, x: 0, y: 0, scale: 1 } }) } })
   // dời ca sĩ ra hẳn ngoài khung
   if (person && person.cx === null && d.person?.swap)
     out.push({ level: 'warn', text: 'Ca sĩ đã ra ngoài khung ảnh',

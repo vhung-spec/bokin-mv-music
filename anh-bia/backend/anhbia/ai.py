@@ -134,6 +134,18 @@ hồng), "dem-trang" (trăng sao), "mua-dem" (mưa phố đêm), "tet-do" (Tết
 xanh tím có cành đào), "hoa-mai" (xuân vàng hoa mai), "noel" (cây thông, tuyết), "thanh-duong" (nhà thờ, nến, kính màu), \
 "blur" (ảnh gốc làm mờ). Không có "nguoi_tach_nen" thì person_behind = false, rim_light = 0, background_dim = 0, \
 background_scene = "".
+- Dời / phóng / lật ca sĩ (chỉ khi có "nguoi_tach_nen" VÀ background_scene khác "" — ca sĩ được cắt ra ghép lên nền mới; \
+giữ ảnh gốc thì person_x = 0, person_y = 0, person_scale = 1, person_flip = false): person_x / person_y = dời ca sĩ theo \
+tỉ lệ khung (dương = sang phải / xuống dưới), person_scale = phóng quanh chân (giữa mép dưới khung người), person_flip = \
+lật ngang tại chỗ. Dùng để: đẩy ca sĩ ra gần mép phía KHÔNG có chữ cho khối chữ rộng rãi (mặt ca sĩ ở khoảng 1/4 – 1/3 \
+bề ngang tính từ mép đó, người chiếm ~40–50 % bề ngang); phóng 1,1–1,35 khi ca sĩ nhỏ / xa (ti_le_dien_tich < 0,2), \
+thu 0,8–0,9 khi ca sĩ quá to lấn chỗ chữ; lật khi ca sĩ đang nhìn / quay ra ngoài khung thay vì về phía chữ. Muốn chuyển ca \
+sĩ sang hẳn bên kia: person_flip + person_x lớn, và nhớ đổi "side" của chữ. Không để lộ đường cắt thẳng của ảnh gốc \
+("khung" chạm mép ảnh = người bị cắt ở mép đó): chạm mép dưới (y + h ≈ 1) thì KHÔNG dời lên (person_y ≥ 0; phóng / thu \
+quanh chân nên đáy người vẫn ở mép dưới); chạm mép trên (y ≈ 0: tóc / đầu bị cắt) thì không thu nhỏ và phần dời xuống \
+không vượt phần phóng to: person_y ≤ (person_scale − 1) × h; chạm mép trái / phải thì \
+không dời rời khỏi mép đó (chạm trái: person_x ≤ 0; chạm phải: person_x ≥ 0; lật ngang thì đổi bên). Dời vừa phải: \
+|person_x| thường ≤ 0,25. Công cụ tự kiểm tra và tự kéo ca sĩ che đường cắt nếu bạn tính lệch.
 - Điều đã kiểm chứng khi vẽ thử: (1) nền "dem-trang" có mặt trăng sáng ở khoảng x 0,72, y 0,26 — chữ bên phải sẽ đè \
 trăng, khi đó chọn nền khác hoặc giữ nền gốc; (2) tên bài một dòng bị giới hạn theo bề ngang khối chữ nên tăng text_scale \
 gần như không to thêm — muốn chữ to hãy tách thành 2 tầng (vd. "Đêm | Đông"); (3) font viết tay mảnh (pinyon, imperial, \
@@ -181,7 +193,8 @@ _PROPOSAL = {
     "required": ["label", "why", "template", "side", "theme", "title_lines", "kicker", "singer", "credit_label",
                  "composer", "album_label", "subtitle", "serif_font", "script_font", "text_scale", "glow", "shade",
                  "sparkle", "swash", "person_behind", "rim_light", "background_dim", "caps_font", "line_gap", "ornament",
-                 "kicker_below", "background_scene", "drop_shadow", "outline", "accent_line", "accent_theme", "tagline"],
+                 "kicker_below", "background_scene", "drop_shadow", "outline", "accent_line", "accent_theme", "tagline",
+                 "person_x", "person_y", "person_scale", "person_flip"],
     "properties": {
         "label": {"type": "string", "description": "Tên ngắn của phương án, vd. 'Tím hoài niệm'"},
         "why": {"type": "string", "description": "1–2 câu: vì sao hợp ảnh này"},
@@ -215,6 +228,10 @@ _PROPOSAL = {
         "accent_line": {"type": "integer", "description": "Dòng tên bài nhấn màu (từ 0); -1 = không"},
         "accent_theme": {"type": "string", "enum": list(THEMES), "description": "Tông của dòng nhấn (= theme khi không nhấn)"},
         "tagline": {"type": "string", "description": "Khẩu hiệu nhỏ giữa hai gạch dưới tên bài (mv / mv-credit); '' = không"},
+        "person_x": {"type": "number", "description": "Dời ca sĩ ngang, tỉ lệ bề ngang khung (-0,4…0,4); chỉ khi đổi nền"},
+        "person_y": {"type": "number", "description": "Dời ca sĩ dọc, tỉ lệ chiều cao khung (-0,2…0,4); chỉ khi đổi nền"},
+        "person_scale": {"type": "number", "description": "Phóng ca sĩ quanh chân 0,7–1,5 (1 = giữ); chỉ khi đổi nền"},
+        "person_flip": {"type": "boolean", "description": "Lật ngang ca sĩ; chỉ khi đổi nền"},
     },
 }
 SCHEMA = {
@@ -401,7 +418,16 @@ def clean_proposal(p: dict, has_person: bool = True) -> dict | None:
         "drop_shadow": _num(p.get("drop_shadow"), 0.0, 1.0, 0.0), "outline": _num(p.get("outline"), 0.0, 1.0, 0.0),
         **_accent(p, theme, len(lines)),
         "tagline": _txt(p.get("tagline"), 60),
+        **_person_move(p, has_person),
     }
+
+
+def _person_move(p: dict, has_person: bool) -> dict:
+    """Dời / phóng / lật ca sĩ: chỉ có nghĩa khi ca sĩ đã tách nền VÀ ghép lên nền mới (trên ảnh gốc chỗ cũ vẫn còn ca sĩ)."""
+    if not has_person or not _pick(p.get("background_scene"), SCENES, ""):
+        return {"person_x": 0.0, "person_y": 0.0, "person_scale": 1.0, "person_flip": False}
+    return {"person_x": round(_num(p.get("person_x"), -0.4, 0.4, 0.0), 3), "person_y": round(_num(p.get("person_y"), -0.2, 0.4, 0.0), 3),
+            "person_scale": round(_num(p.get("person_scale"), 0.7, 1.5, 1.0), 3), "person_flip": p.get("person_flip") is True}
 
 
 def _accent(p: dict, theme: str, n: int) -> dict:
@@ -552,7 +578,8 @@ def suggest(tid: str, note: str | None, user: str | None, review: dict | None = 
 
 # ------------------------------------------------------------------ chạy nền: trang không phải giữ kết nối 15–60 giây
 # POST /suggest-jobs trả ngay {id, status: queued}; trang hỏi GET /suggest-jobs/{id} mỗi giây: queued (đang chờ lượt —
-# tối đa 2 yêu cầu Claude cùng lúc trên máy chủ) → running (Claude đang xem ảnh) → done (kèm kết quả) | error (kèm lý do).
+# tối đa 2 yêu cầu Claude cùng lúc trên máy chủ) → segmenting (ảnh chưa tách nền ca sĩ: đang tự tách, xem
+# segment.ensure_for_ai) → running (Claude đang xem ảnh) → done (kèm kết quả) | error (kèm lý do).
 # Trạng thái chỉ giữ trong bộ nhớ (máy chủ khởi động lại thì trang báo lỗi, bấm đề xuất lại); kết quả đã xong vẫn nằm
 # ở bản ghi ảnh bìa (mục ai.last) như cách cũ.
 
@@ -579,8 +606,11 @@ def start_job(tid: str, note: str | None, user: str | None, review: dict | None 
         _JOBS[job["id"]] = job
 
     def run():
-        job.update(status="running", started_at=now())
+        job["started_at"] = now()
         try:
+            if not review:  # chưa tách nền ca sĩ: tách trước (trang báo "Đang tách nền ca sĩ…") rồi mới gửi Claude
+                segment.ensure_for_ai(tid, on_wait=lambda: job.update(status="segmenting"))
+                job["status"] = "running"
             job.update(result=suggest(tid, note, user, review), status="done")
         except (ProviderError, BadRequest, NotFound) as e:
             job.update(error=str(e), status="error")

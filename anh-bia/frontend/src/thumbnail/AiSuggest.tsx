@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../auth'
 import { timeAgo, useToast } from '../util'
 import { THEMES, designFonts, ensureFonts } from './engine/brand'
-import { TEMPLATE_LABELS, titleText } from './engine/design'
+import { H, TEMPLATE_LABELS, W, titleText } from './engine/design'
 import type { Design } from './engine/design'
 import { createCanvas, renderDesign } from './engine/render'
 import type { Assets, LayoutInfo, Src } from './engine/render'
@@ -59,7 +59,10 @@ export function proposalToDesign(p: AiProposal, cur: Design): Design {
       // nền vẽ sẵn Claude chọn (chỉ khi đã tách nền): ghép ca sĩ lên nền đó. '' = Claude thấy ảnh gốc đã đẹp → bỏ nền vẽ
       // sẵn đang ghép (nếu có) để hiện đúng ảnh gốc như Claude đã xem; nền nhân viên tự tải lên thì giữ.
       // Đề xuất cũ không có trường này (undefined) thì giữ như đang có.
-      ...(p.background_scene ? { swap: true, scene: p.background_scene }
+      // ca sĩ ghép lên nền mới: dời / phóng / lật theo Claude (tỉ lệ khung → điểm ảnh 1280×720)
+      ...(p.background_scene ? { swap: true, scene: p.background_scene,
+        x: p.person_x === undefined ? cur.person.x : Math.round(p.person_x * W), y: p.person_y === undefined ? cur.person.y : Math.round(p.person_y * H),
+        scale: p.person_scale ?? cur.person.scale, flip: p.person_flip ?? cur.person.flip }
         : p.background_scene === '' && cur.person.swap && cur.person.scene !== 'upload' ? { swap: false } : {}),
     },
   }
@@ -111,9 +114,10 @@ export function staleReason(made: Partial<Basis> | null | undefined, now: Basis)
   return why.join(' và ')
 }
 
-type Phase = 'idle' | 'sending' | 'queued' | 'running' | 'done' | 'error'
+type Phase = 'idle' | 'sending' | 'queued' | 'segmenting' | 'running' | 'done' | 'error'
 const PHASE_TEXT: Record<Phase, string> = {
   idle: '', sending: 'Đang gửi yêu cầu…', queued: 'Đang chờ lượt (máy chủ đang làm đề xuất khác)…',
+  segmenting: 'Đang tách nền ca sĩ (để Claude biết chính xác người ở đâu, được đổi nền / dời ca sĩ)…',
   running: 'Claude đang xem ảnh và soạn 3 phương án…', done: 'Đã có đề xuất', error: 'Đề xuất lỗi',
 }
 
@@ -127,6 +131,8 @@ interface Props {
   basis: Basis
   onApply: (d: Design) => void
   onRun: (ai: NonNullable<ThumbRecord['ai']>) => void
+  /** máy chủ tự tách nền ca sĩ trước khi gửi Claude: báo bản ghi mới (mục cutout) để khung chính tải mặt nạ */
+  onCut?: (r: ThumbRecord) => void
   /** bộ kiểm tra của khung chính (chồng dòng, đè mặt / người, ô giờ video…) cho một thiết kế đã vẽ */
   check?: (d: Design, li: LayoutInfo, a: Assets) => Issue[]
   /** ảnh nền vẽ sẵn theo mã (để vẽ thử phương án có nền mới) */
@@ -139,7 +145,7 @@ function assetsFor(d: Design, a: Assets, sceneFor?: (id: string) => Src | null):
   return { ...a, backdrop: sceneFor(d.person.scene) ?? a.backdrop }
 }
 
-export default function AiSuggest({ rec, design, assets, fontsOk, basis, onApply, onRun, check, sceneFor }: Props) {
+export default function AiSuggest({ rec, design, assets, fontsOk, basis, onApply, onRun, onCut, check, sceneFor }: Props) {
   const bg = assets.bg
   const toast = useToast()
   const [st, setSt] = useState<AiStatus | null>(null)
@@ -166,7 +172,7 @@ export default function AiSuggest({ rec, design, assets, fontsOk, basis, onApply
   basisRef.current = basis
   const promptEl = useRef<HTMLTextAreaElement>(null)
   const alive = useRef(true)
-  const busy = phase === 'sending' || phase === 'queued' || phase === 'running'
+  const busy = phase === 'sending' || phase === 'queued' || phase === 'segmenting' || phase === 'running'
   const stale = run ? staleReason(made, basis) : ''
 
   useEffect(() => {
@@ -243,9 +249,15 @@ export default function AiSuggest({ rec, design, assets, fontsOk, basis, onApply
     setErr('')
     try {
       let job = await thumbApi.suggestJob(rec.id, note.trim() || undefined, rv)
-      let fails = 0
-      while (alive.current && (job.status === 'queued' || job.status === 'running')) {
+      let fails = 0, cut = false
+      const refreshCut = () => thumbApi.get(rec.id).then((r) => alive.current && onCut?.(r)).catch(() => {})
+      while (alive.current && (job.status === 'queued' || job.status === 'segmenting' || job.status === 'running')) {
         setPhase(job.status)
+        // máy chủ bắt đầu tự tách nền: khung chính theo dõi để hiện ca sĩ đã tách ngay khi xong
+        if (job.status === 'segmenting' && !cut) {
+          cut = true
+          refreshCut()
+        }
         await new Promise((r) => setTimeout(r, 1000))
         if (!alive.current) return
         try {
@@ -256,6 +268,7 @@ export default function AiSuggest({ rec, design, assets, fontsOk, basis, onApply
         }
       }
       if (!alive.current) return
+      if (cut) refreshCut()
       if (job.status === 'error' || !job.result) throw new Error(job.error || 'Claude không trả về kết quả')
       const r = job.result
       setRun(r)

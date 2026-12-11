@@ -80,6 +80,14 @@ Cách nhanh nhất: **chọn ảnh → gõ tên bài, ca sĩ → xem kết quả
     in hoa to, từ mềm viết tay, chọn tông theo màu nền phía chữ, chọn họa tiết / dòng nhỏ / giãn dòng / font dòng nhỏ, và
     — khi đã tách nền ca sĩ — có thể đề xuất **nền vẽ sẵn** (Tết, hoa đào, Noel…) nếu nền gốc xấu hoặc rối. Claude cũng
     chọn được các font / tông mới, **bóng đổ**, **viền chữ**, **dòng nhấn màu** và **khẩu hiệu dưới tên bài**.
+  - **Tự tách nền ca sĩ trước khi gợi ý**: ảnh chưa tách nền thì bấm gợi ý là máy chủ tự tách trước (báo *Đang tách nền
+    ca sĩ…*, 1–15 giây; lần đầu có thể lâu hơn vì tải model) rồi mới gửi Claude — Claude biết chính xác tóc, vai, micro ở
+    đâu nên đặt chữ chuẩn hơn và được dùng các hiệu ứng theo người. Tách lỗi lần trước thì không tự tách lại (tách lại ở
+    thẻ **Ca sĩ**). Quản trị tắt được bằng `ai = false` ở mục `[segment]` trong config.toml.
+  - **Dời / phóng / lật ca sĩ**: khi phương án đổi sang nền vẽ sẵn, Claude có thể đẩy ca sĩ ra sát mép cho khối chữ rộng
+    hơn, phóng to ca sĩ nhỏ / xa, thu nhỏ ca sĩ quá to, hoặc **lật ca sĩ sang bên kia** (chữ đổi bên theo). Nếu dời làm lộ
+    đường cắt thẳng của ảnh gốc (tóc, vai bị cắt ở mép ảnh), công cụ **tự kéo ca sĩ che đường cắt** trước khi vẽ thử. Áp
+    dụng xong vẫn chỉnh tay được ở thẻ **Ca sĩ** (kéo trên ảnh, + / − đổi cỡ).
   - **Học từ kênh tương tự**: app có sẵn thư viện mô tả **hơn 420 ảnh bìa nhiều lượt xem** của gần 150 kênh bolero / nhạc
     xưa / nhạc Trịnh / tình ca phối AI (Quỳnh Ngân Bolero, Tâm Như Bolero, Trạm Nhạc 9x, Bolero 1999, BOLERO Cát Bụi, 1992
     BOLERO và hơn 140 kênh khác): cách chia dòng, chữ viết tay / in hoa, **kiểu font** (chữ khắc La Mã, didone, nét cọ…),

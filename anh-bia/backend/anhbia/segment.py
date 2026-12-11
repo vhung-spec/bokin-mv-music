@@ -61,6 +61,7 @@ MODELS: dict[str, dict[str, Any]] = {
 DEFAULTS: dict[str, Any] = {
     "enabled": True,          # tắt hẳn tính năng (thẻ "Ca sĩ" báo đang tắt)
     "auto": True,             # tự tách nền khi tạo ảnh bìa / đổi ảnh nền
+    "ai": True,               # bấm "Gợi ý bố cục" khi ảnh chưa tách nền: tự tách trước rồi mới gửi Claude
     "model": "isnet-general-use",
     "models_dir": "",         # trống = data_dir/models; tương đối = so với thư mục anh-bia/
     "download": True,         # cho phép tự tải model khi chưa có
@@ -325,6 +326,35 @@ def schedule(tid: str, keep: bool = False) -> dict:
     _Q.put((tid, job))
     start()
     return _row(tid)
+
+
+def ensure_for_ai(tid: str, on_wait=None, timeout: float = 240.0) -> None:
+    """Trước khi nhờ Claude gợi ý: ảnh bìa chưa tách nền ca sĩ thì tự tách (nếu máy chủ bật [segment] ai) và chờ xong —
+    có mặt nạ người Claude mới biết chính xác tóc / vai / micro ở đâu, và được đề xuất đổi nền, dời / phóng / lật ca sĩ.
+    Đang tách (tự tách khi tạo ảnh) thì chờ cho xong. Tách lỗi lần trước / tắt / chưa có model: gửi Claude luôn, không tách.
+    on_wait(): gọi một lần khi bắt đầu phải chờ (trang báo "Đang tách nền ca sĩ…")."""
+    c = cfg()
+    if not c["enabled"] or not c.get("ai", True):
+        return
+    cur = (_row(tid).get("cutout") or {}).get("status")
+    if cur in ("done", "error"):
+        return
+    if cur not in ("pending", "running"):
+        st = status()
+        if not st.get("ready"):
+            return
+        try:
+            schedule(tid)
+        except BadRequest:
+            return
+    if on_wait:
+        on_wait()
+    end = time.time() + timeout
+    while time.time() < end:
+        if ((_row(tid).get("cutout") or {}).get("status")) not in ("pending", "running"):
+            return
+        time.sleep(0.3)
+    log.warning("Tách nền %s quá %d giây — gửi Claude không có mặt nạ người", tid, timeout)
 
 
 def background_changed(tid: str) -> None:
